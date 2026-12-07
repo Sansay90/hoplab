@@ -567,6 +567,7 @@ class Controller:
                 with self._lock:
                     self.active = {"program": program, "encoded": encoded}
                     self.device_recipe_raw = encoded
+                    self._additions_pending = []         # новая программа — новая варка: хвосты прошлой не нужны
                     self.memory.update(active=self.active, recipe_raw=encoded)
                     self._emit_state()
         fut.add_done_callback(done)

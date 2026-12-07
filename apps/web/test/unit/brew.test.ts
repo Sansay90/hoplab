@@ -178,6 +178,9 @@ describe('nextAction', () => {
     })
     expect(next(snapshot({ ...due, deviceRecipe: { steps: STEPS } })).kind).toBe('additionNow')
     expect(next(snapshot({ additionsPending: [SLOTS[2]!] })).title).toBe('Время закладки')
+    expect(next(snapshot({ ...due })).description).toBe('Закладка за 30 мин до конца кипячения')
+    // в конце кипячения (и вирпул) — не «за 0 мин»
+    expect(next(snapshot({ additionsPending: [{ ...SLOTS[1]!, minutes: 0 }] })).description).toBe('Закладка в конце кипячения')
   })
 
   it('кипячение: обратный отсчёт до следующей закладки', () => {

@@ -152,6 +152,17 @@ def test_last_step_start_is_not_end(idle, brewery, recorder):
     assert "end" not in recorder.events() and idle.brew_id is not None
 
 
+def test_new_program_drops_old_reminders(idle, brewery, recorder):
+    """Закладку «в конце кипячения» не подтвердили — напоминание ждёт и после конца программы, но в следующую
+    варку не переходит: загрузка новой программы его снимает."""
+    start_program(idle, brewery)
+    brewery.push({"144": 2, "6": 1, "10": 1000})
+    brewery.push({"6": 0, "1": False, "104": 0, "144": 0})
+    assert [a["minutes"] for a in idle.snapshot()["additionsPending"]] == [2, 0]
+    upload(idle)
+    assert eventually(lambda: idle.snapshot()["additionsPending"] == [])
+
+
 def test_end_in_one_packet(idle, brewery, recorder):
     start_program(idle, brewery)
     brewery.push({"144": 2, "6": 1, "10": 1000})

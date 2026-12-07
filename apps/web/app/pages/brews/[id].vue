@@ -140,7 +140,17 @@ async function remove() {
     confirmIcon: 'i-lucide-trash-2',
     color: 'error',
   })) return
-  if (await exec(() => $api('/api/brews/{bid}', { method: 'DELETE', path: { bid: id.value } }))) await navigateTo('/brews')
+  // удаление варки пивоварню не трогает: если она включена для этой варки — спросить, выключить ли её
+  const powered = connected.value && !!brewery.snapshot?.online && !!brewery.snapshot.power
+  if (!await exec(() => $api('/api/brews/{bid}', { method: 'DELETE', path: { bid: id.value } }))) return
+  if (powered && await confirm({
+    title: 'Выключить пивоварню?',
+    description: 'Варка удалена, а пивоварня ещё включена.',
+    items: brewery.snapshot?.pump ? [{ icon: 'i-lucide-waves', text: 'насос работает', tone: 'text-warning' }] : [],
+    confirmLabel: 'Выключить',
+    confirmIcon: 'i-lucide-power',
+  })) await exec(() => brewery.setPower(false), 'Пивоварня выключена')
+  await navigateTo('/brews')
 }
 
 const menu = computed(() => [[

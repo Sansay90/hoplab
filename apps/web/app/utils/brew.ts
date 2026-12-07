@@ -3,7 +3,7 @@
 import type { Addition, DeviceStep, HistoryPoint, Snapshot } from '~/types'
 import { slotIcon } from '~/utils/additions'
 import { fmtTemp } from '~/utils/format'
-import { fmtMinutes, plural, SEP } from '@hoplab/core'
+import { fmtMinutes, plural, SEP, whenInBoil } from '@hoplab/core'
 
 export type Tone = 'primary' | 'success' | 'warning' | 'error' | 'info' | 'neutral'
 
@@ -198,7 +198,7 @@ export function nextAction({ s, phase, remaining, eta, steps, additions, total, 
     return {
       kind: 'additionNow',
       title: due.items.length ? `Заложите: ${due.label}` : 'Время закладки',
-      description: `Закладка за ${due.minutes} мин до конца кипячения`,
+      description: `Закладка ${whenInBoil(due.minutes, undefined)}${due.minutes ? ' кипячения' : ''}`,
       icon: slotIcon(due.items),
       tone: 'warning',
       attention: true,
