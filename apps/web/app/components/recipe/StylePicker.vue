@@ -13,15 +13,15 @@ const groups = computed<SelectMenuItem[][]>(() => {
   const byCategory = new Map<string, SelectMenuItem[]>()
   for (const s of STYLES) {
     const list = byCategory.get(s.category) ?? []
-    list.push({ label: `${s.code}${SEP}${s.name}`, value: s.code })
+    list.push({ label: `${s.code}${SEP}${s.name}`, value: styleKey(s) })
     byCategory.set(s.category, list)
   }
   return [...byCategory].map(([category, items]) => [{ type: 'label' as const, label: category }, ...items])
 })
 
-const code = computed({
-  get: () => model.value?.code ?? undefined,
-  set: (value?: string) => { model.value = value ? { code: value, name: styleByCode(value)!.name } : null },
+const selected = computed({
+  get: () => { const s = styleOf(model.value); return s ? styleKey(s) : undefined },
+  set: (value?: string) => { const s = styleByKey(value); model.value = s ? { code: s.code, name: s.name } : null },
 })
 
 const customName = computed({
@@ -45,7 +45,7 @@ function setCustom(on: boolean) {
     <UInput v-if="custom" v-model="customName" placeholder="Название стиля — необязательно" class="min-w-0 flex-1" />
     <USelectMenu
       v-else
-      v-model="code"
+      v-model="selected"
       :items="groups"
       value-key="value"
       :search-input="{ placeholder: 'Код или название: 5B, Kölsch…' }"

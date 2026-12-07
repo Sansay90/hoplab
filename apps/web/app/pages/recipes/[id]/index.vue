@@ -19,7 +19,7 @@ const failure = (e: unknown) => createError({
 if (error.value) throw failure(error.value)
 watch(error, e => e && !auth.expiredOn && showError(failure(e)))   // вход истёк — поверх панель входа
 
-const style = computed(() => styleByCode(recipe.value?.style?.code))
+const style = computed(() => styleOf(recipe.value?.style))
 const volumes = computed(() => waterVolumes(recipe.value ?? {}, equipment.value?.evaporation))
 // показатели — по ингредиентам, как в редакторе (сохранённые targets — снимок для списка); цифры — в панели «Стиль»
 const calc = computed(() => (recipe.value ? calcRecipe(recipe.value) : null))

@@ -6,7 +6,7 @@ import { adjustable, fitBase, fitEbc, fitFg, fitIbu, fitOg, totalKg } from '@hop
 const draft = defineModel<RecipeDraft>({ required: true })
 defineProps<{ calc: RecipeCalc | null }>()
 
-const style = computed(() => styleByCode(draft.value.style?.code))
+const style = computed(() => styleOf(draft.value.style))
 const canAdjust = computed(() => adjustable(draft.value))
 
 // ползунки рамок стиля: подгонка от снимка ингредиентов на начало перетаскивания

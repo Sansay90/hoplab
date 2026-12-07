@@ -16,10 +16,23 @@ export interface BjcpStyle {
 }
 
 export const STYLES = data as BjcpStyle[]
-const BY_CODE = new Map(STYLES.map(s => [s.code, s]))
 
-export function styleByCode(code: string | null | undefined) {
-  return code ? BY_CODE.get(code) ?? null : null
+/** Ключ стиля в справочнике: под одним кодом бывает несколько стилей — подстили 21B Specialty IPA. */
+export function styleKey(style: { code: string; name: string }) {
+  return `${style.code}|${style.name}`
+}
+
+const BY_KEY = new Map(STYLES.map(s => [styleKey(s), s]))
+const BY_CODE = new Map([...STYLES].reverse().map(s => [s.code, s]))   // первый под кодом — сам стиль, без подстиля
+
+export function styleByKey(key: string | null | undefined) {
+  return key ? BY_KEY.get(key) ?? null : null
+}
+
+/** Стиль рецепта в справочнике: по коду и названию; название не из справочника — по одному коду. */
+export function styleOf(style: { code?: string | null; name: string } | null | undefined) {
+  if (!style?.code) return null
+  return BY_KEY.get(styleKey({ code: style.code, name: style.name })) ?? BY_CODE.get(style.code) ?? null
 }
 
 /** Где значение относительно рамок стиля: ниже, в рамках, выше; null — сравнивать не с чем. */

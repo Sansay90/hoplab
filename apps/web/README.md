@@ -62,7 +62,7 @@ app/
             brew.ts      экран варки: фазы, таймеры, что делать дальше — чистые функции от снимка
             additions.ts закладки: иконки и цвета · equipment.ts — иконки видов · styles.ts — стили BJCP · format.ts · photo.ts · api.ts
             seo.ts       описание рецепта для превью ссылок и поисковиков
-  data/     bjcp-2021.json — стили BJCP 2021 (scripts/bjcp.py, источник — beerjson/bjcp-json, MIT)
+  data/     bjcp-2021.json — стили BJCP 2021 (scripts/bjcp.py, источник — beerjson/bjcp-json, MIT; подстили 21B Specialty IPA — в самом скрипте)
   components/  app/ — меню, витрины, подтверждение · auth/ — панель входа
                brew/ — карточки экрана варки · settings/ — карточки настроек
                recipe/ — карточка, бокал, фото, рамки стиля; editor/ — разделы редактора; view/ — разделы страницы рецепта
