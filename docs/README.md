@@ -12,6 +12,7 @@
 | [development.md](./development.md) | запуск, проверки, как вносить изменения |
 | [operations.md](./operations.md) | сервер: выкатка и откат, частые операции, «что делать, если…» |
 | [roadmap.md](./roadmap.md) | куда идём: этапы, идеи, что не решено |
+| [bugs.md](./bugs.md) | найденные и ещё не исправленные баги |
 | [glossary.md](./glossary.md) | словарь: пиво, пивоварня, система |
 
 По папкам: [service/](../service/README.md) — API и настройки сервиса, [agent/](../agent/README.md) — агент и протокол с сервисом ([протокол пивоварни](../agent/PROTOCOL.md)), [apps/web/](../apps/web/README.md) — интерфейс, [shared/](../shared/README.md) — общие примеры, [deploy/](../deploy/README.md) — сервер.
