@@ -1,7 +1,7 @@
-import type { BrewEvent } from '~/types'
-import { BELL_IDLE, RING_MS, bellActive, ringBell, type BellInput } from '~/utils/bell'
+import type { BrewEvent, Snapshot } from '~/types'
+import { BELL_IDLE, RING_MS, bellActive, eventKey, ringBell, waitingKeys, type BellInput } from '~/utils/bell'
 
-/** Звук на события варки и напоминание, пока подсказка не подтверждена — на любой странице. Когда звучать —
+/** Звук на события варки и напоминание, пока подсказка или закладка не подтверждена — на любой странице. Когда звучать —
  *  решает ringBell (utils/bell.ts): старые события (вкладка спала) молчат, повторы — только следом за свежим событием. */
 export default defineNuxtPlugin({
   name: 'notifications',
@@ -27,22 +27,35 @@ export default defineNuxtPlugin({
       timer = undefined
     }
 
-    brewery.$onAction(({ name, args }) => {
+    const offAction = brewery.$onAction(({ name, args }) => {
+      // снимок несёт время агента (timer.at) — по нему вкладка узнаёт сдвиг часов
+      if (name === 'applySnapshot') feed({ type: 'clock', at: (args[0] as Snapshot).timer.at, now: nowS() })
       if (name !== 'pushEvent') return
       const e = args[0] as BrewEvent
-      feed({ type: 'event', kind: e.kind, at: e.at, now: nowS() })
+      feed({ type: 'event', kind: e.kind, key: eventKey(e), at: e.at, now: nowS() })
       // подтвердили в приложении — системное уведомление больше не нужно
       if (e.kind === 'added' && e.addition) push.close(`addition-${e.addition.minutes}`)
       else if (e.kind === 'alertCleared') push.close('alert')
     })
 
-    // подсказка пивоварни или закладка хмеля без подтверждения — сигнал повторяется, всего не больше RING_TIMES раз,
+    // подсказка пивоварни или закладка без подтверждения — сигнал повторяется, всего не больше RING_TIMES раз,
     // дальше тишина: подтверждения ждёт сама пивоварня
-    const waiting = computed(() => (brewery.snapshot?.alert ? 'alert' : brewery.snapshot?.additionsPending.length ? 'addition' : null))
-    watch(waiting, kind => feed({ type: 'waiting', waiting: kind, now: nowS() }))
+    const waiting = computed(() => waitingKeys(brewery.snapshot).join(' '))
+    const stopWatch = watch(waiting, () => feed({ type: 'waiting', keys: waitingKeys(brewery.snapshot), now: nowS() }))
 
-    document.addEventListener('visibilitychange', () => {
+    const onVisible = () => {
       if (document.visibilityState === 'visible') feed({ type: 'visible', now: nowS() })
-    })
+    }
+    document.addEventListener('visibilitychange', onVisible)
+
+    // повторная инициализация (горячая замена модуля) — старые подписки и таймер снимаем
+    if (import.meta.hot) {
+      import.meta.hot.dispose(() => {
+        document.removeEventListener('visibilitychange', onVisible)
+        offAction()
+        stopWatch()
+        clearInterval(timer)
+      })
+    }
   },
 })

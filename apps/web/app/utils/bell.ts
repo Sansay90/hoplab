@@ -1,6 +1,7 @@
-// Звук событий варки: какой сигнал у события, звучать ли ему и сколько раз повторять сигнал подсказки, которая ждёт
-// подтверждения. Чистые правила без таймеров и браузера — плагин уведомлений кормит их событиями и тиками и играет то,
-// что они вернули. Время — unix-секунды: у события — часы пивоварни (`at`), остальное — часы этой вкладки.
+// Звук событий варки: какой сигнал у события, звучать ли ему и сколько раз повторять сигнал того, что ждёт
+// подтверждения (подсказка пивоварни, закладка). Чистые правила без таймеров и браузера — плагин уведомлений кормит их
+// кадрами потока и тиками и играет то, что они вернули. Время — unix-секунды: `at` — часы агента пивоварни, `now` —
+// часы этой вкладки; часы могут расходиться на минуты, поэтому возраст события считается относительно их сдвига.
 
 export const SOUND_KINDS = ['alert', 'addition', 'end', 'problem'] as const
 export type SoundKind = typeof SOUND_KINDS[number]
@@ -11,6 +12,8 @@ export const RING_MS = 4_000
 /** Событие старше — пропущено, пока вкладка спала (браузер заморозил фоновую вкладку, поток пришёл пачкой) или
  *  связь с пивоварней прерывалась и события дослали позже: такое событие не звучит. */
 export const FRESH_S = 20
+/** Повтор следом за свежим событием — только пока идёт его звон; заснувшая вкладка этот срок пропускает. */
+const RING_WINDOW_S = RING_TIMES * RING_MS / 1000
 
 /** Сигнал события варки; null — событие без звука. */
 export function eventSound(kind: string): SoundKind | null {
@@ -19,65 +22,123 @@ export function eventSound(kind: string): SoundKind | null {
   return null
 }
 
-/** Что ждёт подтверждения в пивоварне: подсказка или закладка. */
-export type Waiting = 'alert' | 'addition' | null
+/** Что ждёт подтверждения — ключ: `alert:<код подсказки>` или `addition:<минуты закладки>`. */
+export type WaitKey = `alert:${string}` | `addition:${number}`
 
-export interface Bell {
-  waiting: Waiting
-  /** когда вкладка узнала об этом ожидании */
-  since: number
-  /** сколько сигналов по нему прозвучало, вместе с сигналом события */
-  rung: number
-  /** последнее прозвучавшее свежее событие: повторы идут только следом за ним — пивовар слышит «живой» звон */
-  heard: { kind: SoundKind; at: number } | null
+/** Ключ ожидания, о котором событие (подсказка, закладка); у остальных событий — null. */
+export function eventKey(e: { kind: string; alert?: string | null; addition?: { minutes: number } | null }): WaitKey | null {
+  if (e.kind === 'alert') return `alert:${e.alert ?? ''}`
+  if (e.kind === 'addition' && e.addition) return `addition:${e.addition.minutes}`
+  return null
 }
 
-export const BELL_IDLE: Bell = { waiting: null, since: 0, rung: 0, heard: null }
+/** Что ждёт подтверждения по снимку: подсказка, затем закладки по порядку. */
+export function waitingKeys(s: { alert?: string | null; additionsPending?: { minutes: number }[] } | null | undefined): WaitKey[] {
+  const keys: WaitKey[] = s?.alert ? [`alert:${s.alert}`] : []
+  for (const a of s?.additionsPending ?? []) keys.push(`addition:${a.minutes}`)
+  return keys
+}
+
+const keySound = (key: WaitKey): SoundKind => (key.startsWith('alert:') ? 'alert' : 'addition')
+
+/** Звон по одному ожиданию. */
+interface Ring {
+  /** когда вкладка узнала, что оно ждёт (null — событие пришло раньше снимка) */
+  since: number | null
+  /** сколько сигналов прозвучало, вместе с сигналом события */
+  rung: number
+  /** когда прозвучало свежее событие о нём — повторы идут только следом за ним */
+  heardAt: number | null
+}
+
+export interface Bell {
+  /** сдвиг часов: наименьшее (now − at) по всем кадрам с временем агента — задержка доставки плюс разница часов */
+  offset: number | null
+  waiting: WaitKey[]
+  rings: Partial<Record<WaitKey, Ring>>
+}
+
+export const BELL_IDLE: Bell = { offset: null, waiting: [], rings: {} }
 
 export type BellInput
-  = | { type: 'event'; kind: string; at: number; now: number }
-    | { type: 'waiting'; waiting: Waiting; now: number }
+  = | { type: 'event'; kind: string; key: WaitKey | null; at: number; now: number }
+    | { type: 'clock'; at: number; now: number }
+    | { type: 'waiting'; keys: WaitKey[]; now: number }
     | { type: 'tick'; now: number }
     | { type: 'visible'; now: number }
 
-/** Повтор следом за свежим событием — только пока идёт его звон; заснувшая вкладка этот срок пропускает. */
-const ringing = (bell: Bell, now: number) =>
-  bell.heard !== null && bell.heard.kind === bell.waiting && now - bell.heard.at <= RING_TIMES * RING_MS / 1000
+const withOffset = (bell: Bell, at: number, now: number) =>
+  (at > 0 ? Math.min(bell.offset ?? Infinity, now - at) : bell.offset)
 
 /** Следующее состояние звонка и что сыграть сейчас.
- *  - событие звучит, только если свежее (не старше FRESH_S);
- *  - ожидание после свежего события своего вида повторяет сигнал раз в RING_MS, всего RING_TIMES раз;
+ *  - кадр с временем агента (событие, снимок) уточняет сдвиг часов — бегущий минимум (now − at);
+ *  - событие звучит, только если свежее: (now − at) − сдвиг не больше FRESH_S. Пачка после заморозки вкладки — старая:
+ *    сдвиг набран кадрами до заморозки (или первым, свежим снимком после подключения);
+ *  - ожидание после свежего события о нём повторяет сигнал раз в RING_MS, всего RING_TIMES раз — у каждой подсказки и
+ *    закладки свой счёт: конец программы не глушит повторы закладки «в конце кипячения»;
  *  - ожидание без свежего события (открыли страницу, вкладка проснулась, события пришли с опозданием) — один сигнал
  *    на первом тике, дальше тишина: подсказка и так на экране;
- *  - вкладка снова видна, а ожидание давнее — повторов больше нет, и не больше одного сигнала, если ещё не звучало. */
+ *  - вкладка снова видна, а ожидание давнее — повторов больше нет. */
 export function ringBell(bell: Bell, input: BellInput): { bell: Bell; play: SoundKind | null } {
   switch (input.type) {
+    case 'clock':
+      return { bell: { ...bell, offset: withOffset(bell, input.at, input.now) }, play: null }
     case 'event': {
+      const offset = withOffset(bell, input.at, input.now)
+      const next = { ...bell, offset }
       const sound = eventSound(input.kind)
-      if (!sound || input.now - input.at > FRESH_S) return { bell, play: null }
-      const heard = { kind: sound, at: input.now }
-      return { bell: { ...bell, heard, rung: sound === bell.waiting ? bell.rung + 1 : bell.rung }, play: sound }
+      if (!sound || input.now - input.at - (offset ?? 0) > FRESH_S) return { bell: next, play: null }
+      if (input.key) {
+        const ring = bell.rings[input.key] ?? { since: null, rung: 0, heardAt: null }
+        next.rings = { ...bell.rings, [input.key]: { ...ring, rung: ring.rung + 1, heardAt: input.now } }
+      }
+      return { bell: next, play: sound }
     }
     case 'waiting': {
-      if (input.waiting === bell.waiting) return { bell, play: null }
-      const next = { ...bell, waiting: input.waiting, since: input.now, rung: 0 }
-      // событие пришло раньше снимка с ожиданием — его сигнал засчитан этому ожиданию
-      if (next.heard && next.heard.kind === next.waiting && input.now - next.heard.at <= FRESH_S) next.rung = 1
-      return { bell: next, play: null }
+      const rings: Bell['rings'] = {}
+      for (const key of input.keys) rings[key] = { since: input.now, rung: 0, heardAt: null, ...bell.rings[key] }
+      for (const key of input.keys) rings[key]!.since ??= input.now
+      // о чём событие пришло раньше снимка — помним, пока свежее; подтверждённое — забываем
+      for (const [key, ring] of Object.entries(bell.rings) as [WaitKey, Ring][]) {
+        if (!rings[key] && ring.heardAt !== null && input.now - ring.heardAt <= FRESH_S && ring.since === null) rings[key] = ring
+      }
+      return { bell: { ...bell, waiting: input.keys, rings }, play: null }
     }
     case 'tick': {
-      if (!bell.waiting || bell.rung >= RING_TIMES) return { bell, play: null }
-      if (ringing(bell, input.now)) return { bell: { ...bell, rung: bell.rung + 1 }, play: bell.waiting }
-      // ожидание без свежего события — один сигнал (если ещё не звучал), дальше тишина
-      return { bell: { ...bell, rung: RING_TIMES }, play: bell.rung ? null : bell.waiting }
+      const rings = { ...bell.rings }
+      let play: SoundKind | null = null
+      // повтор следом за свежим событием — первому такому ожиданию
+      for (const key of bell.waiting) {
+        const ring = rings[key]!
+        if (ring.rung < RING_TIMES && ring.heardAt !== null && input.now - ring.heardAt <= RING_WINDOW_S) {
+          rings[key] = { ...ring, rung: ring.rung + 1 }
+          play = keySound(key)
+          break
+        }
+      }
+      for (const key of bell.waiting) {
+        const ring = rings[key]!
+        if (ring.rung >= RING_TIMES || (ring.heardAt !== null && input.now - ring.heardAt <= RING_WINDOW_S)) continue
+        // без свежего события: ещё не звучало — один сигнал (в этот тик ничего не звучало — сейчас, иначе на следующем),
+        // уже звучало — тишина
+        if (ring.rung || !play) {
+          if (!ring.rung) play = keySound(key)
+          rings[key] = { ...ring, rung: RING_TIMES }
+        }
+      }
+      return { bell: { ...bell, rings }, play }
     }
     case 'visible': {
-      // ещё не звучало — остаётся один сигнал на тике (как у любого ожидания без свежего события)
-      if (!bell.waiting || input.now - bell.since <= FRESH_S || !bell.rung) return { bell, play: null }
-      return { bell: { ...bell, rung: RING_TIMES }, play: null }
+      const rings = { ...bell.rings }
+      for (const key of bell.waiting) {
+        const ring = rings[key]!
+        // ещё не звучало — остаётся один сигнал на тике (как у любого ожидания без свежего события)
+        if (ring.rung && ring.since !== null && input.now - ring.since > FRESH_S) rings[key] = { ...ring, rung: RING_TIMES }
+      }
+      return { bell: { ...bell, rings }, play: null }
     }
   }
 }
 
 /** Звонок ещё может зазвучать — тики нужны. */
-export const bellActive = (bell: Bell) => bell.waiting !== null && bell.rung < RING_TIMES
+export const bellActive = (bell: Bell) => bell.waiting.some(key => (bell.rings[key]?.rung ?? 0) < RING_TIMES)
