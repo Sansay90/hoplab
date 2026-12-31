@@ -181,8 +181,10 @@ export async function changeRole(db: Db, initiatorId: string, allow: (initiator:
     allow(initiator ?? null)
     const [user] = await tx.select().from(users).where(eq(users.id, id)).for('update')
     if (!user || user.email === null) return 'not_found' as const
-    if (user.role === 'admin' && role !== 'admin') {
-      const admins = await tx.select({ id: users.id }).from(users).where(eq(users.role, 'admin')).for('update')
+    // последний — среди тех, у кого есть права: роль admin и подтверждённая почта (isAdmin в access.ts — менять вместе)
+    if (user.role === 'admin' && user.emailVerifiedAt !== null && role !== 'admin') {
+      const admins = await tx.select({ id: users.id }).from(users)
+        .where(and(eq(users.role, 'admin'), isNotNull(users.emailVerifiedAt))).for('update')
       if (admins.length <= 1) return 'last_admin' as const
     }
     await tx.update(users).set({ role }).where(eq(users.id, id))

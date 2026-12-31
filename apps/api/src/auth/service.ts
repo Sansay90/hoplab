@@ -2,9 +2,10 @@
 //
 // Кто администратор. Сервис в интернете (задан APP_URL): ADMIN_EMAILS — почты администраторов, остальные регистрируются
 // пользователями. Установка у себя (APP_URL пуст): без ADMIN_EMAILS администратор — первый зарегистрировавшийся.
+// Регистрация даёт роль, права администратора — только с подтверждённой почтой (isAdmin в access.ts).
 // Данные, заведённые до входа, принадлежат пользователю без почты: его забирает регистрация администратора (без
 // ADMIN_EMAILS — первая), если других пользователей нет, — так владелец не теряет рецепты и пивоварню.
-import { ADMIN, USER, isAdmin } from '../access'
+import { ADMIN, USER, effectiveRole, isAdmin } from '../access'
 import type { Actor, Role } from '../access'
 import type { Deps } from '../deps'
 import { AppError, Conflict, Forbidden, Invalid, NotFound, TooMany, Unauthorized } from '../errors'
@@ -50,7 +51,7 @@ export function toMe(user: Account): Me {
     name: user.name,
     avatar: avatarUrl(user.id, user.avatarVersion, user.hasAvatar),
     emailVerified: user.emailVerifiedAt !== null,
-    role: user.role as Role,
+    role: effectiveRole(user),
   }
 }
 
