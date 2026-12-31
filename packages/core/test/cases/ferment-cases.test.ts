@@ -1,8 +1,8 @@
-// Расписание брожения — как у сервиса (shared/ferment-cases.json).
+// Расписание брожения — закреплённые образцы (cases/ferment-cases.json).
 import { describe, it } from 'vitest'
 import type { Fact, PlanIn } from '../../src'
 import { fermentAdvice, fermentCalm, fermentPlan } from '../../src'
-import fermentCases from '../../../../shared/ferment-cases.json'
+import fermentCases from './ferment-cases.json'
 import { same } from './helpers'
 
 interface FermentCase {
@@ -14,7 +14,7 @@ interface FermentCase {
   expected: unknown
 }
 
-describe('расписание брожения — как у сервиса (shared/ferment-cases.json)', () => {
+describe('расписание брожения — закреплённые образцы (cases/ferment-cases.json)', () => {
   it.each((fermentCases as unknown as FermentCase[]).map(c => [c.name, c] as const))('%s', (_, c) => {
     const p = fermentPlan(c.plan, c.start, c.now, null, c.entries)
     const advice = fermentAdvice(p, c.plan, c.entries)

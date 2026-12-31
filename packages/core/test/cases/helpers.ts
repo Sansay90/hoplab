@@ -1,12 +1,12 @@
-// Общие примеры (hoplab/shared/*.json): по ним до переключения на Node сверяет себя и сервис на Python
-// (service/tests/test_shared.py). Файлы остаются в shared/ — на шаге 8 они переедут в packages/core/test/cases/.
+// Закреплённые образцы (cases/*.json): ожидания посчитал прежний сервис на Python, по ним он и core сверяли друг
+// друга. Пересчитать больше нечем — правило изменилось намеренно: поправить ожидания в JSON руками, в том же коммите.
 import { expect } from 'vitest'
 
 export interface Case<E> { name: string; recipe: unknown; expected: E }
 
 export const cases = <E>(data: unknown) => (data as Case<E>[]).map(c => [c.name, c] as const)
 
-/** Глубокое сравнение: числа — приблизительно, остальное — точно; у сервиса в JSON нет undefined — его нет и здесь. */
+/** Глубокое сравнение: числа — приблизительно, остальное — точно; в JSON нет undefined — его нет и здесь. */
 export function same(got: unknown, expected: unknown, path = '') {
   if (Array.isArray(expected)) {
     expect(Array.isArray(got), path).toBe(true)

@@ -1,7 +1,7 @@
-// Каталог оборудования и проверка параметров — как у сервиса (service/app/brewery/kinds.py, service/tests/test_equipment.py).
+// Каталог оборудования и проверка параметров — как у прежнего сервиса на Python (kinds.py, test_equipment.py; история — в git).
 import { describe, expect, it } from 'vitest'
 import { catalogView, checkParams, checkValues, HEATED, InvalidEquipmentError, isSystem, KIND_IDS, kindOf, KINDS, SYSTEMS } from '../src'
-import kinds from '../../../shared/kinds.json'
+import kinds from './cases/kinds.json'
 
 const message = (fn: () => unknown) => {
   try {
@@ -13,7 +13,7 @@ const message = (fn: () => unknown) => {
 }
 
 describe('каталог видов', () => {
-  it('равен тому, что отдаёт сервис (shared/kinds.json)', () => {
+  it('равен образцу — тому, что отдаёт GET /api/equipment/kinds (cases/kinds.json)', () => {
     expect(catalogView()).toEqual(kinds)
   })
 

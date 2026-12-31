@@ -1,7 +1,7 @@
 // Брожение по плану варки: план и начало брожения в партии, напоминания — вовремя, без повторов, старое молча,
 // после розлива и «вылито» — тишина, push — по настройке, в ленте — kind brew, вкладкам — notice; одновременные
 // проходы и перезапуск не дают дублей (service/tests/test_reminders.py; правила и тексты — packages/core,
-// test/reminders.test.ts и общие примеры shared/reminder-cases.json).
+// test/reminders.test.ts и образцы test/cases/reminder-cases.json).
 import { eq } from 'drizzle-orm'
 import { expect, it } from 'vitest'
 import { remindFerment } from '../src/brews'

@@ -1,5 +1,5 @@
 // Программа пивоварни и закладки: шаги, таймеры, закладки по минутам кипячения, мощность и ограничения пивоварни.
-// Выводятся из рецепта так же, как в сервисе (service/app/recipes/program.py); общие примеры — shared/program-cases.json.
+// Выводятся из рецепта — одни для интерфейса и API; образцы — test/cases/program-cases.json.
 import { ADDITION_KINDS, unitLabel } from './additions'
 import { ruNum } from './format'
 import type { AdditionInput, Recipe, RecipeInput } from './schema'
