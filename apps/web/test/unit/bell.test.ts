@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BELL_IDLE, FRESH_S, RING_MS, RING_TIMES, bellActive, eventKey, eventSound, ringBell, waitingKeys,
+  BELL_IDLE, FRESH_S, OFFSET_WINDOW_S, RING_MS, RING_TIMES, bellActive, eventKey, eventSound, ringBell, waitingKeys,
   type Bell, type BellInput, type SoundKind, type WaitKey,
 } from '~/utils/bell'
 
@@ -30,6 +30,9 @@ const clocks = (skew: number) => ({
     ({ type: 'event', kind, key, at: BASE + now + skew - agentAgo, now }),
 })
 const wait = (keys: WaitKey[], now: number): BellInput => ({ type: 'waiting', keys, now })
+/** Снимки раз в 2 с с from по to (включительно) — поток во время варки. */
+const snaps = (skew: number, from: number, to: number): BellInput[] =>
+  Array.from({ length: Math.floor((to - from) / 2) + 1 }, (_, i) => clocks(skew).snap(from + i * 2))
 
 describe('звук событий варки', () => {
   it('сигнал и ключ события, ключи ожиданий по снимку', () => {
@@ -78,6 +81,49 @@ describe('звук событий варки', () => {
       // повторы свежей подсказки идут, как без сдвига
       const ring = run([c.snap(100), wait(['alert:malt'], 100), c.ev('alert', 0.1, 100.1, 'alert:malt'), ...ticks(100, 4)])
       expect(ring.played).toHaveLength(RING_TIMES)
+    })
+  }
+
+  it('часы агента убежали вперёд, потом их поправили: через окно свежее снова звучит, старое — нет', () => {
+    const ahead = clocks(300)
+    const fixed = clocks(0)
+    const before = run(snaps(300, 0, 200))
+    // часы поправили — поток не прерывался; первое время события кажутся старыми (минимум ещё помнит сдвиг)
+    const right = run([...snaps(0, 202, 210), fixed.ev('end', 0.2, 211)], before.bell)
+    expect(right.played).toEqual([])
+    expect(run([ahead.ev('end', 0.2, 211)], before.bell).played).toHaveLength(1) // по прежним часам — было бы свежим
+    // не позже двух окон сдвиг восстанавливается сам, без перезагрузки страницы
+    const later = 212 + 2 * OFFSET_WINDOW_S
+    const healed = run(snaps(0, 212, later), right.bell)
+    expect(run([fixed.ev('end', 0.2, later + 1)], healed.bell).played).toEqual([[later + 1, 'end']])
+    expect(run([fixed.ev('end', FRESH_S + 5, later + 1)], healed.bell).played).toEqual([])
+  })
+
+  it('поток переподключился: сдвиг часов набирается заново сразу', () => {
+    const fixed = clocks(0)
+    const before = run(snaps(300, 0, 200))
+    const { played } = run([
+      { type: 'open' }, fixed.snap(260), fixed.ev('end', 0.2, 261), fixed.ev('end', FRESH_S + 5, 262),
+    ], before.bell)
+    expect(played).toEqual([[261, 'end']])
+  })
+
+  for (const skew of [0, 300]) {
+    it(`долгая заморозка вкладки: пачка старая и после часов простоя, и после второй заморозки (сдвиг ${skew} с)`, () => {
+      const c = clocks(skew)
+      // до заморозки поток шёл дольше окна — сдвиг уже пересчитывался по окну
+      const before = run(snaps(skew, 0, 3 * OFFSET_WINDOW_S))
+      const wake = 7200
+      const first = run([
+        c.ev('end', 3600, wake), c.ev('addition', 600, wake + 0.01, 'addition:5'), c.ev('end', 50, wake + 0.02),
+        { type: 'clock', at: BASE + wake - 40 + skew, now: wake + 0.03 },
+      ], before.bell)
+      expect(first.played).toEqual([])
+      // вкладку снова заморозили почти сразу; вторая пачка тоже старая: опоздавшие кадры первой сдвиг не увеличили
+      const again = 9000
+      const second = run([c.ev('end', 60, again), c.ev('alert', FRESH_S + 1, again + 0.01)], first.bell)
+      expect(second.played).toEqual([])
+      expect(run([c.ev('end', 0.3, again + 1)], second.bell).played).toHaveLength(1) // живое после пачки — звучит
     })
   }
 
