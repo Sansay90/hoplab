@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { EquipmentValues } from '@hoplab/core'
+import type { WlMenuItem } from 'legato-ui'
 import { equipmentBody, equipmentValues, SEP } from '@hoplab/core'
+import { WlAlert, WlButton, WlCard, WlEmpty, WlField, WlIconButton, WlInput, WlMenu, WlSkeleton, WlTag, WlTextarea } from 'legato-ui'
 // Единица оборудования: что это, параметры вида и заметки — правятся здесь же; у варочной системы — основная она
 // или нет (основная — в новые рецепты и расчёт воды); у Easy Brew — подключение и калибровка датчика, если сайт
 // управляет именно этой пивоварней. Удалить — из меню (подключённую пивоварню — нельзя). Вида уже нет в каталоге —
@@ -62,119 +64,150 @@ async function remove() {
 // подключена к сайту, но сайт управляет другой пивоварней — какой
 const controlledName = computed(() => list.value.find(e => e.controlled)?.name ?? null)
 
-const menu = computed(() => [[
-  ...(item.value?.system && !item.value.main ? [{ label: 'Сделать основной', icon: 'i-lucide-star', onSelect: makeMain }] : []),
-  { label: 'Удалить', icon: 'i-lucide-trash-2', color: 'error' as const, disabled: !!item.value?.connected, onSelect: remove },
-]])
+const menu = computed<WlMenuItem[]>(() => [
+  ...(item.value?.system && !item.value.main ? [{ key: 'main', label: 'Сделать основной', icon: 'i-lucide-star', command: makeMain }] : []),
+  { key: 'remove', label: 'Удалить', icon: 'i-lucide-trash-2', danger: true, disabled: !!item.value?.connected, command: remove },
+])
 </script>
 
 <template>
-  <UDashboardPanel id="equipment-item">
+  <PagePanel id="equipment-item">
     <template #header>
-      <UDashboardNavbar :title="item?.name ?? 'Оборудование'">
+      <PageNavbar :title="item?.name ?? 'Оборудование'">
         <template #leading>
-          <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" to="/equipment" aria-label="Всё оборудование" />
+          <WlIconButton icon="i-lucide-arrow-left" to="/equipment" aria-label="Всё оборудование" />
         </template>
         <template #right>
-          <UDropdownMenu v-if="item" :items="menu">
-            <UButton icon="i-lucide-ellipsis-vertical" color="neutral" variant="ghost" aria-label="Ещё" />
-          </UDropdownMenu>
+          <WlMenu v-if="item" popup :items="menu" placement="bottom" align="end" aria-label="Ещё">
+            <template #trigger="{ toggle, attrs }">
+              <WlIconButton v-bind="attrs" icon="i-lucide-ellipsis-vertical" aria-label="Ещё" @click="toggle" />
+            </template>
+          </WlMenu>
         </template>
-      </UDashboardNavbar>
+      </PageNavbar>
     </template>
 
     <template #body>
       <div v-if="item && kind" class="mx-auto w-full max-w-3xl space-y-6">
-        <UCard :ui="{ body: 'p-5 sm:p-6' }">
+        <WlCard>
           <div class="flex items-start gap-4">
             <span class="grid size-14 shrink-0 place-items-center rounded-xl" :class="item.main ? 'bg-primary/15 text-primary' : 'bg-elevated text-muted'">
-              <UIcon :name="equipmentIcon(item.kind)" class="size-8" />
+              <Icon :name="equipmentIcon(item.kind)" class="size-8" />
             </span>
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
                 <h1 class="text-2xl font-semibold text-highlighted">{{ item.name }}</h1>
-                <UBadge v-if="item.main" label="основная" color="primary" variant="subtle" />
-                <UBadge v-if="item.kind === 'easybrew'" :label="item.connected ? 'подключена' : 'не подключена'" :color="item.connected ? 'success' : 'neutral'" variant="subtle" />
+                <WlTag v-if="item.main" tone="accent">основная</WlTag>
+                <WlTag v-if="item.kind === 'easybrew'" :tone="item.connected ? 'success' : 'neutral'">{{ item.connected ? 'подключена' : 'не подключена' }}</WlTag>
               </div>
               <div class="mt-1 text-base text-muted">{{ kind.label }}{{ SEP }}{{ categoryLabel.get(item.category) }}</div>
-              <div class="mt-0.5 text-sm text-dimmed">{{ kind.hint }}</div>
+              <div class="mt-0.5 text-sm text-muted">{{ kind.hint }}</div>
             </div>
           </div>
-          <div v-if="item.system" class="mt-5 flex flex-wrap items-center gap-3 rounded-lg bg-elevated/60 px-4 py-3">
-            <UIcon :name="item.main ? 'i-lucide-star' : 'i-lucide-star-off'" class="size-5" :class="item.main ? 'text-primary' : 'text-dimmed'" />
+          <div v-if="item.system" class="mt-5 flex flex-wrap items-center gap-3 rounded-lg bg-elevated px-4 py-3">
+            <Icon :name="item.main ? 'i-lucide-star' : 'i-lucide-star-off'" class="size-5 shrink-0" :class="item.main ? 'text-primary' : 'text-muted'" />
             <span class="min-w-0 flex-1 text-base text-toned">
               {{ item.main ? 'Основная: её цифры — в новых рецептах и расчёте воды' : 'Варить на ней можно, в новые рецепты идут цифры основной' }}
             </span>
-            <UButton v-if="!item.main" label="Сделать основной" icon="i-lucide-star" color="neutral" variant="outline" :loading="pending" @click="makeMain" />
+            <WlButton v-if="!item.main" :loading="pending" @click="makeMain">
+              <template #icon><Icon name="i-lucide-star" class="size-5" /></template>
+              Сделать основной
+            </WlButton>
           </div>
-        </UCard>
+        </WlCard>
 
-        <UCard :ui="{ body: 'p-5 sm:p-6' }">
-          <template #header>
+        <WlCard>
+          <template #title>
             <h2 class="text-xl font-semibold text-highlighted">Параметры</h2>
           </template>
           <form id="equipment-item-form" class="space-y-4" @submit.prevent="save">
-            <UFormField label="Название">
-              <UInput v-model="form.name" size="lg" maxlength="60" class="w-full" :disabled="!editable" />
-            </UFormField>
+            <WlField v-slot="field" label="Название">
+              <WlInput
+                :id="field.inputId"
+                v-model="form.name"
+                size="lg"
+                maxlength="60"
+                class="w-full"
+                :disabled="!editable"
+                :aria-describedby="field.ariaDescribedby"
+              />
+            </WlField>
             <EquipmentFields v-model="form.values" :kind="kind" />
-            <UFormField label="Заметки" help="Модель, где куплено, особенности">
-              <UTextarea v-model="form.notes" :rows="2" autoresize maxlength="2000" size="lg" class="w-full" :disabled="!editable" />
-            </UFormField>
+            <WlField v-slot="field" label="Заметки" hint="Модель, где куплено, особенности">
+              <WlTextarea
+                :id="field.inputId"
+                v-model="form.notes"
+                :rows="2"
+                auto-resize
+                maxlength="2000"
+                class="w-full"
+                :disabled="!editable"
+                :aria-describedby="field.ariaDescribedby"
+              />
+            </WlField>
           </form>
-          <UAlert v-if="!editable" icon="i-lucide-info" color="neutral" variant="subtle" class="mt-4" title="Этого вида больше нет в каталоге — править пока нельзя" />
+          <WlAlert v-if="!editable" tone="neutral" live="off" class="mt-4" title="Этого вида больше нет в каталоге — править пока нельзя" />
           <template v-if="dirty && editable" #footer>
-            <div class="flex justify-end gap-2">
-              <UButton label="Отменить" color="neutral" variant="ghost" size="lg" @click="reset" />
-              <UButton type="submit" form="equipment-item-form" label="Сохранить" icon="i-lucide-check" size="lg" :loading="pending" :disabled="!form.name.trim()" />
+            <div class="flex w-full justify-end gap-2">
+              <WlButton variant="ghost" size="lg" @click="reset">Отменить</WlButton>
+              <WlButton type="submit" form="equipment-item-form" variant="primary" size="lg" :loading="pending" :disabled="!form.name.trim()">
+                <template #icon><Icon name="i-lucide-check" class="size-5" /></template>
+                Сохранить
+              </WlButton>
             </div>
           </template>
-        </UCard>
+        </WlCard>
 
         <template v-if="item.kind === 'easybrew'">
           <template v-if="item.controlled">
             <EquipmentConnectionCard />
             <EquipmentCalibrationCard />
           </template>
-          <UCard v-else-if="item.connected" :ui="{ body: 'p-5 sm:p-6' }">
+          <WlCard v-else-if="item.connected">
             <div class="flex items-start gap-3">
-              <UIcon name="i-lucide-plug" class="mt-0.5 size-5 shrink-0 text-muted" />
+              <Icon name="i-lucide-plug" class="mt-0.5 size-5 shrink-0 text-muted" />
               <p class="text-base text-toned">
                 Подключена к сайту, но управление с сайта сейчас у {{ controlledName ? `«${controlledName}»` : 'другой пивоварни' }}:
                 подключение и калибровка — на её странице.
               </p>
             </div>
-          </UCard>
-          <UCard v-else :ui="{ body: 'p-5 sm:p-6' }">
+          </WlCard>
+          <WlCard v-else>
             <div class="flex items-start gap-3">
-              <UIcon name="i-lucide-plug" class="mt-0.5 size-5 shrink-0 text-muted" />
+              <Icon name="i-lucide-plug" class="mt-0.5 size-5 shrink-0 text-muted" />
               <p class="text-base text-toned">
                 Чтобы управлять пивоварней с сайта, рядом с ней должна работать программа-агент. Подключение в пару
                 шагов прямо отсюда скоро появится — пока его настраивает администратор сервиса.
               </p>
             </div>
-          </UCard>
+          </WlCard>
         </template>
       </div>
-      <UEmpty
-        v-else-if="failed"
-        icon="i-lucide-cloud-off"
-        title="Не удалось загрузить оборудование"
-        :actions="[{ label: 'Повторить', icon: 'i-lucide-rotate-cw', onClick: retry }]"
-        variant="naked"
-      />
-      <UEmpty
+      <WlEmpty v-else-if="failed" icon="i-lucide-cloud-off" title="Не удалось загрузить оборудование">
+        <template #action>
+          <WlButton size="lg" @click="retry">
+            <template #icon><Icon name="i-lucide-rotate-cw" class="size-5" /></template>
+            Повторить
+          </WlButton>
+        </template>
+      </WlEmpty>
+      <WlEmpty
         v-else-if="!loading && !item"
         icon="i-lucide-search-x"
         title="Оборудование не найдено"
         description="Его удалили или это чужое оборудование."
-        :actions="[{ label: 'Всё оборудование', to: '/equipment', icon: 'i-lucide-arrow-left' }]"
-        variant="naked"
-      />
+      >
+        <template #action>
+          <WlButton size="lg" to="/equipment">
+            <template #icon><Icon name="i-lucide-arrow-left" class="size-5" /></template>
+            Всё оборудование
+          </WlButton>
+        </template>
+      </WlEmpty>
       <div v-else class="mx-auto w-full max-w-3xl space-y-6">
-        <USkeleton class="h-36 w-full" />
-        <USkeleton class="h-64 w-full" />
+        <WlSkeleton height="9rem" border-radius="var(--wl-card-radius)" />
+        <WlSkeleton height="16rem" border-radius="var(--wl-card-radius)" />
       </div>
     </template>
-  </UDashboardPanel>
+  </PagePanel>
 </template>
