@@ -176,12 +176,12 @@ export function dropNulls(value: unknown): unknown {
   return value
 }
 
-/** Создать (rid = null) или сохранить рецепт → id. Мощность ТЭНа у рецепта не хранится, показатели считает сервис —
- *  присланные не сохраняются. Программа проверяется до записи: пивоварня должна её принять (limits — её ограничения). */
+/** Создать (rid = null) или сохранить рецепт → id. Название — без пробелов по краям, пустое — отказ (checkRecipe).
+ *  Мощность ТЭНа у рецепта не хранится, показатели считает сервис — присланные не сохраняются. Программа проверяется до записи: пивоварня должна её принять (limits — её ограничения). */
 export async function saveRecipe(
   deps: Context, viewer: Viewer, rid: string | null, input: Recipe, limits?: Limits,
 ): Promise<string> {
-  const plain = withoutWatts(input)
+  const plain = withoutWatts({ ...input, name: input.name.trim() })
   const doc = { ...plain, targets: targetsOf(plain) }
   // ограничения пивоварни пользователя (сообщает агент; без пивоварни — по умолчанию), как Brewery.check у Python
   const problem = checkRecipe(doc, limits ?? await limitsOf(deps, await currentDevice(deps, viewer.id)))

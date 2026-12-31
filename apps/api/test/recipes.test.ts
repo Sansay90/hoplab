@@ -90,6 +90,25 @@ describeDb('рецепты', () => {
     expect((await owner.post('/recipes', { name: 'Черновик' })).status).toBe(200)
   })
 
+  it('название обязательно: пустое и из пробелов — 400 и ничего не сохранено; пробелы по краям обрезаются', async () => {
+    const { owner } = await people(db())
+    for (const name of ['', '   ', '\t\n']) {
+      const res = await owner.post('/recipes', { ...shortRecipe, name })
+      expect(res.status).toBe(400)
+      expect(res.body.detail).toBe('нужно название рецепта')
+    }
+    expect((await owner.get('/recipes?mine=true')).body).toEqual([])
+    const rid = (await owner.post('/recipes', { ...shortRecipe, name: '  Пилс  ' })).body.id
+    expect((await owner.get(`/recipes/${rid}`)).body.name).toBe('Пилс')
+    const put = await owner.put(`/recipes/${rid}`, { ...shortRecipe, name: ' ' })
+    expect([put.status, put.body.detail]).toEqual([400, 'нужно название рецепта'])
+    expect((await owner.get(`/recipes/${rid}`)).body.name).toBe('Пилс')
+    // сохранённый раньше документ с пустым названием читается
+    const me = (await owner.get('/auth/me')).body
+    const [old] = await db().insert(recipes).values({ userId: me.id, name: '', doc: { name: '' } }).returning({ id: recipes.id })
+    expect((await owner.get(`/recipes/${old?.id}`)).body.name).toBe('')
+  })
+
   it('в базе — документ без пустых полей и без мощности ТЭНа, с версией формата; читается с полным набором полей', async () => {
     const { owner } = await people(db())
     const rid = (await owner.post('/recipes', { ...shortRecipe, heat: { watts: 1500 } })).body.id
