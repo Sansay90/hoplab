@@ -1,6 +1,6 @@
 // SQL раздела: пользователи, сессии, ссылки из писем, аватары. Прав и HTTP здесь нет.
 import { and, asc, count, eq, getTableColumns, gt, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
-import { authTokens, recipes, sessions, userAvatars, users } from '../db/schema'
+import { authTokens, pushSubscriptions, recipes, sessions, userAvatars, users } from '../db/schema'
 import type { Db } from '../db/client'
 import type { User } from '../db'
 import type { LinkKind } from './tokens'
@@ -71,11 +71,6 @@ export interface NewAccount {
 
 /** Первые пользователи, как их видит регистрация: хватает, чтобы понять «пусто» и «единственный без почты». */
 export type Owner = Pick<User, 'id' | 'email'>
-/** Решение регистрации: чьи данные забрать (claim — пользователь без почты) и какую роль выдать (undefined — не менять). */
-export interface RegistrationPlan {
-  claim?: string
-  role?: 'user' | 'admin'
-}
 export interface SessionRow { tokenHash: string; userAgent: string | null; expiresAt: Date }
 export interface LinkRow { tokenHash: string; expiresAt: Date }
 
@@ -83,37 +78,60 @@ export interface LinkRow { tokenHash: string; expiresAt: Date }
 export type Registered = { user: Account } | 'email_taken' | 'nick_taken' | 'duplicate'
 
 /**
- * Регистрация одной транзакцией: пользователь (или владелец данных до входа), сессия и ссылка подтверждения почты.
- * Транзакции регистраций идут по очереди (advisory-блокировка, она же — на пустой таблице), поэтому выбор «первый /
- * администратор / забрать данные до входа» (plan) и запись не перебивают друг друга. Хэш пароля считают до вызова:
- * scrypt не должен держать блокировку.
+ * Регистрация одной транзакцией: новый пользователь, сессия и ссылка подтверждения почты. Учётку без почты (владелец
+ * данных до входа) регистрация не трогает никогда — почту ей назначает оператор (assignPreLoginEmail). Транзакции
+ * регистраций идут по очереди (advisory-блокировка, она же — на пустой таблице), поэтому выбор роли «первый /
+ * администратор» (role — по свежему списку первых пользователей; undefined — по умолчанию) и запись не перебивают друг
+ * друга. Хэш пароля считают до вызова: scrypt не должен держать блокировку.
  */
 export async function registerAccount(
-  db: Db, data: NewAccount, plan: (existing: Owner[]) => RegistrationPlan, session: SessionRow, verify: LinkRow,
+  db: Db, data: NewAccount, role: (existing: Owner[]) => 'user' | 'admin' | undefined, session: SessionRow, verify: LinkRow,
 ): Promise<Registered> {
   try {
     return await db.transaction(async (tx): Promise<Registered> => {
       await lock(tx, LOCK_REGISTER)
       const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, data.email))
       if (taken) return 'email_taken'
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const { claim, role } = plan(await firstUsers(tx))
-        if (data.nameKey && await nickTaken(tx, data.nameKey, claim)) return 'nick_taken'
-        const values = { ...data, ...(role ? { role } : {}) }
-        // забрать данные до входа можно, только пока почты у пользователя нет; опоздали — обычная регистрация
-        const [row] = claim
-          ? await tx.update(users).set(values).where(and(eq(users.id, claim), isNull(users.email))).returning({ id: users.id })
-          : await tx.insert(users).values(values).returning({ id: users.id })
-        if (!row) continue
-        await tx.insert(sessions).values({ ...session, userId: row.id })
-        await tx.insert(authTokens).values({ ...verify, userId: row.id, kind: 'verify' })
-        const user = await accountById(tx, row.id)
-        return user ? { user } : 'duplicate'
-      }
-      return 'duplicate'
+      if (data.nameKey && await nickTaken(tx, data.nameKey)) return 'nick_taken'
+      const given = role(await firstUsers(tx))
+      const [row] = await tx.insert(users).values({ ...data, ...(given ? { role: given } : {}) }).returning({ id: users.id })
+      if (!row) return 'duplicate'
+      await tx.insert(sessions).values({ ...session, userId: row.id })
+      await tx.insert(authTokens).values({ ...verify, userId: row.id, kind: 'verify' })
+      const user = await accountById(tx, row.id)
+      return user ? { user } : 'duplicate'
     })
   } catch (e) {
     if (isDuplicate(e, [UNIQUE_EMAIL, UNIQUE_NICK])) return 'duplicate'
+    throw e
+  }
+}
+
+/** Итог назначения почты учётке без почты: её id или почему нет. */
+export type Assigned = { id: string } | 'none' | 'many' | 'email_taken'
+
+/**
+ * Назначить почту единственной учётке без почты (владелец данных, заведённых до входа) — команда оператора `owner`.
+ * Почта не подтверждена, пароля нет: владелец задаёт его через «Забыли пароль», сброс подтверждает почту. role — роль
+ * (undefined — не менять). id не меняется, данные остаются на месте. Под той же advisory-блокировкой, что и
+ * регистрация: почта не займётся между проверкой и записью.
+ */
+export async function assignPreLoginEmail(db: Db, email: string, role: 'user' | 'admin' | undefined): Promise<Assigned> {
+  try {
+    return await db.transaction(async (tx): Promise<Assigned> => {
+      await lock(tx, LOCK_REGISTER)
+      const owners = await tx.select({ id: users.id }).from(users).where(isNull(users.email)).limit(2).for('update')
+      const [owner] = owners
+      if (!owner) return 'none'
+      if (owners.length > 1) return 'many'
+      const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email))
+      if (taken) return 'email_taken'
+      await tx.update(users).set({ email, passwordHash: null, emailVerifiedAt: null, ...(role ? { role } : {}) })
+        .where(eq(users.id, owner.id))
+      return { id: owner.id }
+    })
+  } catch (e) {
+    if (isDuplicate(e, [UNIQUE_EMAIL])) return 'email_taken'
     throw e
   }
 }
@@ -280,6 +298,8 @@ export async function confirmEmail(db: Db, tokenHash: string, now: Date, revoke:
         ? eq(sessions.userId, id)
         : and(eq(sessions.userId, id), ne(sessions.tokenHash, plan.keepSession)))
     }
+    // отозвали всё — и подписки push: браузер, подписавшийся до подтверждения, не должен получать уведомления учётки
+    if (plan?.dropPassword) await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, id))
     return { id, revoked: plan }
   })
   const user = done ? await accountById(db, done.id) : null
@@ -312,6 +332,8 @@ export async function resetPassword(db: Db, tokenHash: string, passwordHash: str
     await tx.update(authTokens).set({ usedAt: now })
       .where(and(eq(authTokens.userId, id), eq(authTokens.kind, 'reset'), isNull(authTokens.usedAt)))
     await tx.delete(sessions).where(eq(sessions.userId, id))
+    // прежние входы закрыты — и подписки push этих браузеров (новый вход подпишется заново)
+    await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, id))
     await tx.insert(sessions).values({ ...session, userId: id })
     return id
   })

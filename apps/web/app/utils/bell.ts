@@ -14,6 +14,12 @@ export const RING_MS = 4_000
 export const FRESH_S = 20
 /** Повтор следом за свежим событием — только пока идёт его звон; заснувшая вкладка этот срок пропускает. */
 const RING_WINDOW_S = RING_TIMES * RING_MS / 1000
+/** Сдвиг часов — наименьшее (now − at) за окно: кадры, шедшие без перерыва столько секунд часов вкладки. Уменьшается
+ *  сдвиг сразу, а увеличивается (часы агента поправили назад) — только по целому окну. */
+export const OFFSET_WINDOW_S = 60
+/** Перерыв между кадрами дольше — окно начинается заново: вкладку замораживали (пачка после неё приходит разом, её
+ *  кадры опоздали) или кадров просто не было. По такому окну сдвиг не увеличивается. */
+export const OFFSET_GAP_S = 30
 
 /** Сигнал события варки; null — событие без звука. */
 export function eventSound(kind: string): SoundKind | null {
@@ -51,27 +57,47 @@ interface Ring {
   heardAt: number | null
 }
 
+/** Кадры, шедшие без перерыва дольше OFFSET_GAP_S: с какого и по какой момент часов вкладки, наименьшее (now − at). */
+interface OffsetWindow { from: number; to: number; min: number }
+
 export interface Bell {
-  /** сдвиг часов: наименьшее (now − at) по всем кадрам с временем агента — задержка доставки плюс разница часов */
+  /** сдвиг часов: наименьшее (now − at) по кадрам с временем агента — задержка доставки плюс разница часов */
   offset: number | null
+  /** окно, по которому сдвиг пересчитывается (null — кадров ещё не было) */
+  window: OffsetWindow | null
+  /** поток (пере)подключился, а снимка ещё не было: первый снимок — из памяти сервиса, он может быть давним, и по нему
+   *  о свежести не судят */
+  cached: boolean
   waiting: WaitKey[]
   rings: Partial<Record<WaitKey, Ring>>
 }
 
-export const BELL_IDLE: Bell = { offset: null, waiting: [], rings: {} }
+export const BELL_IDLE: Bell = { offset: null, window: null, cached: false, waiting: [], rings: {} }
 
 export type BellInput
   = | { type: 'event'; kind: string; key: WaitKey | null; at: number; now: number }
     | { type: 'clock'; at: number; now: number }
+    | { type: 'open'; now: number }
     | { type: 'waiting'; keys: WaitKey[]; now: number }
     | { type: 'tick'; now: number }
     | { type: 'visible'; now: number }
 
-const withOffset = (bell: Bell, at: number, now: number) =>
-  (at > 0 ? Math.min(bell.offset ?? Infinity, now - at) : bell.offset)
+/** Сдвиг часов с кадром (время агента at, вкладки now): меньше прежнего — сразу; окно кадров без перерыва набрало
+ *  OFFSET_WINDOW_S — сдвиг становится его минимумом (и больше прежнего, если часы агента поправили назад), окно — заново.
+ *  Пачка после заморозки вкладки начинает окно с перерыва, её опоздавшие кадры сдвиг не увеличивают. */
+function withClock(bell: Bell, at: number, now: number): Pick<Bell, 'offset' | 'window'> {
+  if (!(at > 0)) return { offset: bell.offset, window: bell.window }
+  const d = now - at
+  const w = bell.window
+  const window = !w || now - w.to > OFFSET_GAP_S ? { from: now, to: now, min: d } : { from: w.from, to: now, min: Math.min(w.min, d) }
+  if (now - window.from >= OFFSET_WINDOW_S) return { offset: window.min, window: { from: now, to: now, min: d } }
+  return { offset: Math.min(bell.offset ?? Infinity, d), window }
+}
 
 /** Следующее состояние звонка и что сыграть сейчас.
- *  - кадр с временем агента (событие, снимок) уточняет сдвиг часов — бегущий минимум (now − at);
+ *  - кадр с временем агента (событие, снимок) уточняет сдвиг часов — минимум (now − at) за окно OFFSET_WINDOW_S
+ *    (withClock); поток переподключился — сдвиг не сбрасывается (окно поправит его само), а первый снимок после
+ *    подключения сдвиг не уточняет: сервис отдаёт последний известный, он может быть давним;
  *  - событие звучит, только если свежее: (now − at) − сдвиг не больше FRESH_S. Пачка после заморозки вкладки — старая:
  *    сдвиг набран кадрами до заморозки (или первым, свежим снимком после подключения);
  *  - ожидание после свежего события о нём повторяет сигнал раз в RING_MS, всего RING_TIMES раз — у каждой подсказки и
@@ -82,10 +108,14 @@ const withOffset = (bell: Bell, at: number, now: number) =>
 export function ringBell(bell: Bell, input: BellInput): { bell: Bell; play: SoundKind | null } {
   switch (input.type) {
     case 'clock':
-      return { bell: { ...bell, offset: withOffset(bell, input.at, input.now) }, play: null }
+      if (bell.cached) return { bell: { ...bell, cached: false }, play: null }
+      return { bell: { ...bell, ...withClock(bell, input.at, input.now) }, play: null }
+    case 'open':
+      return { bell: { ...bell, cached: true }, play: null }
     case 'event': {
-      const offset = withOffset(bell, input.at, input.now)
-      const next = { ...bell, offset }
+      const clock = withClock(bell, input.at, input.now)
+      const { offset } = clock
+      const next = { ...bell, ...clock }
       const sound = eventSound(input.kind)
       if (!sound || input.now - input.at - (offset ?? 0) > FRESH_S) return { bell: next, play: null }
       if (input.key) {

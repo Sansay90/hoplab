@@ -81,6 +81,7 @@ user=$(dc run --rm -T --no-deps --entrypoint id api -un)
 dc run --rm -T --no-deps api node dist/cli/vapid.mjs | grep -Eq '^VAPID_PRIVATE_KEY=.{40,}$' && ok "vapid печатает ключ" || fail "vapid печатает ключ"
 dc run --rm -T --no-deps api node dist/cli/openapi.mjs /tmp/openapi.json | grep -q 'OpenAPI записан' && ok "openapi выгружает схему" || fail "openapi выгружает схему"
 dc run --rm -T --no-deps api node dist/cli/import-legacy.mjs --help | grep -q -- '--verify-only' && ok "import-legacy --help" || fail "import-legacy --help"
+dc run --rm -T --no-deps api node dist/cli/owner.mjs --help | grep -q 'Забыли пароль' && ok "owner --help" || fail "owner --help"
 
 step "Перенос данных: как на сервере"
 dc run --rm -T api node dist/cli/import-legacy.mjs --dry-run | tail -3
