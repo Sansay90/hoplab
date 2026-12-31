@@ -1,6 +1,6 @@
 // /docs и /openapi.json показывают эндпоинты входа, рецептов, обсуждения, уведомлений, оборудования и журнала варок с тегами и описаниями, как у Python-сервиса.
 import { describe, expect, it } from 'vitest'
-import { deref } from './contract-lib'
+import { deref } from './openapi'
 import { makeApp } from './helpers'
 
 const EXPECTED: [method: string, path: string, tag: string, summary: string][] = [

@@ -12,7 +12,7 @@
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "typecheck": "nuxt typecheck",
-    "api:schema": "node scripts/api-schema.mjs",
+    "api:schema": "pnpm --filter @hoplab/api openapi ../web/openapi.json",
     "api:types": "pnpm api:schema && nuxt prepare"
   },
   "dependencies": {

@@ -9,6 +9,5 @@ coverage
 .output
 .data
 
-# выгрузка OpenAPI нового API (pnpm --filter @hoplab/api openapi) и временная копия интерфейса для check:web-types
+# выгрузка OpenAPI без пути (pnpm --filter @hoplab/api openapi); интерфейсу нужна apps/web/openapi.json — pnpm api:types
 apps/api/openapi.json
-apps/.web-types
