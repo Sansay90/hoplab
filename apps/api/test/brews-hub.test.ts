@@ -1,20 +1,17 @@
-// Партии сквозь хаб: настоящий сервис на порту, агент (быстрый TS-агент по протоколу или настоящий Python-агент с
-// имитацией пивоварни) и журнал варок по HTTP (service/tests/test_brewery.py: test_readings_after_program,
-// test_batch_brewed_on_the_brewery, test_brew, test_brews_of_published_recipe_counted_for_all; test_resume.py:
-// test_agent_restart_mid_brew, test_brew_finished_while_service_down). Маршрутов управления пивоварней и /upload ещё
-// нет (следующий этап): программу в Python-агента загружают и запускают командами хаба (runCommand), TS-агент сам
-// присылает то, что прислал бы агент после «Загрузить» и «Старт».
+// Партии сквозь хаб на быстром TS-агенте: настоящий сервис на порту, агент присылает то, что прислал бы после
+// «Загрузить» и «Старт» (service/tests/test_brewery.py: test_readings_after_program, test_batch_brewed_on_the_brewery,
+// test_brew, test_brews_of_published_recipe_counted_for_all — по протоколу, без пивоварни). Те же сценарии через HTTP
+// целиком и с настоящим Python-агентом — test/brewery-http.test.ts.
 import { additionSlots, deviceTimers, programOf, recipeSchema } from '@hoplab/core'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createAgent, runCommand } from '../src/brewery'
+import { createAgent } from '../src/brewery'
 import { brews, readings } from '../src/db/schema'
 import { testDatabaseUrl, useTestDb } from './db'
 import { createClient } from './helpers'
 import type { Client, TestApp } from './helpers'
 import { shortRecipe } from './recipe'
-import { eventually, TestAgent, waitFor } from './support/agent'
-import { hasPythonAgent, IDLE, PythonAgent } from './support/python-agent'
+import { TestAgent, waitFor } from './support/agent'
 import { TestServer } from './support/server'
 
 const now = () => Date.now() / 1000
@@ -176,97 +173,5 @@ describe.skipIf(testDatabaseUrl() === undefined)('партии сквозь ха
     expect((await ok(guest, 'GET', '/recipes'))[0].brewsTotal).toBe(1)
     expect((await ok(author, 'GET', `/recipes/${rid}`)).meta.brewsTotal).toBe(1)
     expect(s.port).toBeGreaterThan(0)
-  })
-
-  describe.skipIf(!hasPythonAgent)('с настоящим Python-агентом', () => {
-    /** Python-агент на связи с пивоварней в простое. */
-    async function pyOnline(state?: string) {
-      const ctx = await service()
-      const agent = await PythonAgent.start(ctx.s.agentUrl, ctx.token, state ? { state } : {})
-      cleanup.push(() => agent.stop())
-      await agent.online()
-      await agent.push(IDLE)
-      const deviceId = await eventually(async () => (await db().$client.query<{ id: string }>('select id from devices')).rows[0]?.id, 10_000, 'пивоварня')
-      await waitFor(() => ctx.s.hub.snapshot(deviceId).online, 10_000, 'в сети')
-      return { ...ctx, agent, deviceId }
-    }
-
-    /** «Сварить», загрузить программу партии и запустить: варка идёт в партию. */
-    async function startBrew(ctx: Awaited<ReturnType<typeof pyOnline>>, doc: object = shortRecipe) {
-      const rid = (await ok(ctx.brewer, 'POST', '/recipes', doc)).id
-      const bid = (await ok(ctx.brewer, 'POST', '/brews', { recipeId: rid })).id
-      await runCommand(ctx.s.hub, ctx.deviceId, 'upload', { program: programOfBatch(rid, bid, doc) })
-      await waitFor(() => ctx.s.hub.snapshot(ctx.deviceId).deviceRecipe?.brewId === bid, 10_000, 'программа в пивоварне')
-      await runCommand(ctx.s.hub, ctx.deviceId, 'startRecipe', {})
-      await ctx.agent.push({ 104: 2, 144: 1, 6: 2, 10: 250 })
-      await eventually(async () => {
-        const b = (await ctx.brewer.get(`/brews/${bid}`)).body
-        return b.status === 'running' && b.manual === false && b
-      }, 10_000, 'варка в партии')
-      return { rid, bid }
-    }
-
-    const temps = async (c: Client, bid: string) => (await ok(c, 'GET', `/brews/${bid}/readings`)).map((p: number[]) => p[1])
-
-    it('полная варка: загрузка, старт, засыпь, закладка, конец — в партии всё по событиям пивоварни', async () => {
-      const ctx = await pyOnline()
-      const { s, agent, deviceId, brewer } = ctx
-      const { rid, bid } = await startBrew(ctx)
-      for (const t of [260, 280, 300]) await agent.push({ 10: t })
-      await agent.push({ 143: 1 })                                                               // подсказка: засыпь солода
-      await waitFor(() => s.hub.snapshot(deviceId).alert === 'malt', 10_000, 'подсказка')
-      await runCommand(s.hub, deviceId, 'confirmAlert', {})
-      await agent.push({ 144: 4, 6: 3, 10: 1000 })                                               // кипячение, отсчёт пошёл
-      await agent.push({ 6: 2 })                                                                 // закладка «за 2 мин»
-      await waitFor(() => s.hub.snapshot(deviceId).additionsPending.length > 0, 10_000, 'закладка ждёт')
-      await runCommand(s.hub, deviceId, 'ackAddition', { minutes: 2 })
-      await agent.push({ 6: 0 })
-      await agent.push({ 1: false, 104: 0, 144: 0 })                                             // конец программы
-      const detail = await eventually(async () => {
-        const b = (await brewer.get(`/brews/${bid}`)).body
-        return b.status === 'finished' && b
-      }, 15_000, 'варка завершена')
-      expect(detail).toMatchObject({ recipeId: rid, manual: false, equipment: { name: 'Имитация' }, recipe: { id: rid, brewId: bid } })
-      const kinds = new Set(detail.events.map((e: { kind: string }) => e.kind))
-      for (const k of ['alert', 'alertCleared', 'step', 'addition', 'added', 'end']) expect(kinds, k).toContain(k)
-      expect((await temps(brewer, bid)).slice(0, 4)).toEqual([25, 26, 28, 30])
-      expect(detail.brewDay[detail.currentStep].kind).toBe('chill')
-      expect(detail.brewDay.filter((st: { kind: string }) => ['heat', 'mash_in', 'boil'].includes(st.kind)).every((st: { at: number | null }) => st.at !== null)).toBe(true)
-      expect((await ok(brewer, 'GET', '/brews')).length).toBe(1)
-      await eventually(async () => (await agent.buffer()) === 0, 10_000, 'всё подтверждено')
-    })
-
-    it('перезапуск агента посреди варки: варка подхвачена из памяти, сервис её не закрыл', async () => {
-      const ctx = await pyOnline()
-      const { bid } = await startBrew(ctx)
-      await ctx.agent.stop(true)                                                                 // та же память
-      cleanup.push(() => ctx.agent.remove())
-      const again = await PythonAgent.start(ctx.s.agentUrl, ctx.token, { state: ctx.agent.stateFile })
-      cleanup.push(() => again.stop())
-      await again.online()
-      await again.push({ ...IDLE, 1: true, 104: 2, 101: 1, 144: 2, 6: 2, 10: 400 })
-      await eventually(async () => (await temps(ctx.brewer, bid)).includes(40), 15_000, 'показание в партии')
-      expect((await ok(ctx.brewer, 'GET', `/brews/${bid}`)).status).toBe('running')
-    })
-
-    it('конец варки, пока сервис стоял: после перезапуска — завершена, а не прервана', async () => {
-      const ctx = await pyOnline()
-      const { bid } = await startBrew(ctx)
-      await ctx.s.stop()
-      await ctx.agent.push({ 144: 4, 6: 1, 10: 1000 })
-      await ctx.agent.push({ 6: 0 })
-      await ctx.agent.push({ 1: false, 104: 0, 144: 0 })
-      await ctx.s.start()
-      const brewer = ctx.client()                                                                // новое приложение — войти заново
-      await ok(brewer, 'POST', '/auth/login', { email: 'brewer@test.local', password: 'password123' })
-      const brew = await eventually(async () => {
-        const b = (await brewer.get(`/brews/${bid}`)).body
-        return b && b.status !== 'running' && b
-      }, 15_000, 'варка закрыта')
-      expect(brew.status).toBe('finished')
-      expect(brew.events.some((e: { kind: string }) => e.kind === 'end')).toBe(true)
-      expect(await temps(brewer, bid)).toContain(100)
-      expect((await ok(brewer, 'GET', '/brews')).length).toBe(1)
-    })
   })
 })

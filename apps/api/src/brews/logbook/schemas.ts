@@ -2,15 +2,11 @@
 // BrewDayStep, BrewEvent, DeviceRecipe) → OpenAPI. Имена схем и обязательность полей — как у Python (`X | None = None` —
 // `.nullish()`, поле со значением по умолчанию — `.default()`); ответ присылает все ключи, пустые — null. Плотность —
 // SG, время — unix-секунды. Рецепт партии — recipeSchema из core.
-import { additionSlotSchema, BREW_PHASES, BREW_STATUSES, ENTRY_KINDS, recipeSchema } from '@hoplab/core'
+import { BREW_PHASES, BREW_STATUSES, ENTRY_KINDS, recipeSchema } from '@hoplab/core'
 import { z } from 'zod'
+import { brewEventSchema, deviceRecipeSchema } from '../../schemas'
 
 const entryKind = z.enum(ENTRY_KINDS)
-
-/** Виды событий пивоварни в контракте (Literal EventKind у Python): в OpenAPI — это перечисление, как у Python. Сам
- *  словарь протокола агента открыт (events.kind без check, у перенесённых варок есть прежний вид start), поэтому при
- *  отдаче проверяется только строка: Python на такой партии отдал бы 500, здесь страница открывается. */
-const EVENT_KINDS = ['alert', 'alertCleared', 'step', 'addition', 'added', 'end', 'powerOff', 'error', 'offline', 'online'] as const
 
 const equipmentRefSchema = z.object({ id: z.string(), name: z.string() }).describe('Оборудование, на котором варили.')
   .meta({ id: 'EquipmentRef' })
@@ -66,22 +62,6 @@ export const brewPlanSchema = z.object({
   dryHops: z.array(dryHopDaySchema).nullish().describe('сухое охмеление по дням брожения'),
 }).describe('Что задумано по рецепту на момент варки.').meta({ id: 'BrewPlan' })
 
-const deviceStepSchema = z.object({
-  temp: z.number(),
-  minutes: z.int(),
-  watts: z.int(),
-  additions: z.array(z.int()).describe('таймеры закладок, мин до конца шага'),
-  boil: z.boolean(),
-  name: z.string().nullish(),
-}).meta({ id: 'DeviceStep' })
-
-export const deviceRecipeSchema = z.object({
-  name: z.string().nullish().describe('известно, если рецепт загружен из приложения'),
-  id: z.string().nullish(),
-  brewId: z.string().nullish().describe('партия, под которую загружена программа («Сварить»)'),
-  steps: z.array(deviceStepSchema),
-}).meta({ id: 'DeviceRecipe' })
-
 const brewDayAdditionSchema = z.object({
   minutes: z.int().describe('минут до конца кипячения'),
   label: z.string().describe('«Magnum 26 г, Чиллер»'),
@@ -99,15 +79,6 @@ const brewDayStepSchema = z.object({
   additions: z.array(brewDayAdditionSchema).default([]).describe('закладки на кипячении, от ранних к поздним'),
   at: z.number().nullish().describe('когда начат по факту (последний переход к нему), unix-время'),
 }).describe('Шаг варочного дня из рецепта партии (brewday.py).').meta({ id: 'BrewDayStep' })
-
-const brewEventSchema = z.object({
-  kind: z.string().meta({ enum: [...EVENT_KINDS] }),
-  text: z.string(),
-  at: z.number(),
-  alert: z.string().nullish(),
-  step: z.int().nullish(),
-  addition: additionSlotSchema.nullish(),
-}).meta({ id: 'BrewEvent' })
 
 export const entryOutSchema = z.object({
   id: z.string(),
@@ -162,9 +133,6 @@ export const listQuery = z.object({
   // десятичное целое, как int в FastAPI: «0x10», «1e2», «16.0» — 422 (z.coerce.number принял бы их)
   limit: z.preprocess(v => (typeof v === 'string' && /^\s*[+-]?\d+\s*$/.test(v) ? Number(v) : v), z.int().min(1).max(200).default(200)),
 })
-
-/** Точки графика температуры: [unix-время, °C, цель °C]. */
-export const readingsSchema = z.array(z.tuple([z.number(), z.number(), z.number().nullable()]))
 
 export const brewParams = z.object({ bid: z.string() })
 export const entryParams = z.object({ bid: z.string(), eid: z.string() })

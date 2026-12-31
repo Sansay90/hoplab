@@ -1,11 +1,12 @@
 // Смысл раздела: кто что видит и может с рецептом, его фото, избранным и голосами (service/app/recipes/store.py,
 // discussion.py — голоса). Права — только через access.ts. NotFound — рецепта не видно (чужого личного не выдаём даже
 // существованием), Forbidden — видно, но этого нельзя.
-import { checkRecipe, DEFAULT_LIMITS, programOf, recipeSchema, targetsOf, withoutWatts } from '@hoplab/core'
+import { checkRecipe, programOf, recipeSchema, targetsOf, withoutWatts } from '@hoplab/core'
 import type { Limits, Recipe } from '@hoplab/core'
 import { PRIVATE, PUBLIC, canEdit, canModerate, canPublish, canView } from '../access'
 import { avatarUrl, nickKey } from '../auth'
 import type { Viewer } from '../auth'
+import { currentDevice, limitsOf } from '../brewery'
 import type { DbOrTx } from '../db'
 import type { Deps } from '../deps'
 import { Conflict, Forbidden, Invalid, NotFound, Unauthorized } from '../errors'
@@ -178,11 +179,12 @@ export function dropNulls(value: unknown): unknown {
 /** Создать (rid = null) или сохранить рецепт → id. Мощность ТЭНа у рецепта не хранится, показатели считает сервис —
  *  присланные не сохраняются. Программа проверяется до записи: пивоварня должна её принять (limits — её ограничения). */
 export async function saveRecipe(
-  deps: Context, viewer: Viewer, rid: string | null, input: Recipe, limits: Limits = DEFAULT_LIMITS,
+  deps: Context, viewer: Viewer, rid: string | null, input: Recipe, limits?: Limits,
 ): Promise<string> {
   const plain = withoutWatts(input)
   const doc = { ...plain, targets: targetsOf(plain) }
-  const problem = checkRecipe(doc, limits)
+  // ограничения пивоварни пользователя (сообщает агент; без пивоварни — по умолчанию), как Brewery.check у Python
+  const problem = checkRecipe(doc, limits ?? await limitsOf(deps, await currentDevice(deps, viewer.id)))
   if (problem) throw new Invalid(problem)
   const stored = dropNulls(doc) as Record<string, unknown>
   if (rid === null) return q.insertRecipe(deps.db, viewer.id, doc.name, stored)

@@ -47,6 +47,6 @@ export async function limitsOf({ db }: { db: DbOrTx }, deviceId: string | null |
 }
 
 /** Пивоварня пользователя, которой управляет сайт (пока она у него одна — последняя заведённая), или null. */
-export async function currentDevice({ db }: Pick<Deps, 'db'>, userId: string): Promise<string | null> {
+export async function currentDevice({ db }: { db: DbOrTx }, userId: string): Promise<string | null> {
   return await latestDeviceOf(db, userId) ?? null
 }

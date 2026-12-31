@@ -152,8 +152,11 @@ describeDb('поток SSE', () => {
     expect(ownerStream.res.headers.get('x-accel-buffering')).toBe('no')
     expect(ownerStream.res.headers.get('access-control-allow-origin')).toBe('http://localhost:3000')
     expect(ownerStream.res.headers.get('access-control-allow-credentials')).toBe('true')
-    await ownerStream.until('retry: 2000\n\n')
-    await secondStream.until('retry: 2000\n\n')
+    // сразу после retry — свежее состояние пивоварни (пивоварни нет — «не в сети»), как у Python
+    await ownerStream.until('retry: 2000\n\nevent: state\ndata: {"online":false')
+    await secondStream.until('retry: 2000\n\nevent: state\ndata: {"online":false')
+    await secondStream.until('"energy":{"wh":0,"watts":0}}\n\n')                       // кадр целиком
+    const opening = secondStream.text
 
     // комментарий пишем через этот же сервер: уведомление публикуется в его шину
     const rid = await publishedRecipe(owner)
@@ -162,7 +165,7 @@ describeDb('поток SSE', () => {
     })
     expect(posted.status).toBe(200)
     await ownerStream.until('event: notice\ndata: {}\n\n')
-    expect(secondStream.text).toBe('retry: 2000\n\n') // автору комментария о своём не сообщают
+    expect(secondStream.text).toBe(opening) // автору комментария о своём не сообщают
   })
 
   it('пинг раз в заданный интервал', async () => {

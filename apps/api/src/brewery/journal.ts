@@ -18,6 +18,7 @@
 //                  дня по событиям пивоварни (brewday.py brewery_steps/progress, PROGRESS_EVENTS) — шаг 6.
 // Транзакция tx — та же, в которой хаб пишет показание или событие: партия и запись — вместе или никак.
 // Возвращаемые BrewChange хаб рассылает после commit (в Python — Journal.on_brew → Streams.brew).
+import { additionSlotSchema } from '@hoplab/core'
 import type { Deps } from '../deps'
 import type { Tx } from '../db'
 import type { BrewEvent, BrewFinished, BrewStarted, BrewUpdated } from './protocol'
@@ -75,9 +76,18 @@ export async function history({ db }: Pick<Deps, 'db'>, deviceId: string | null,
   return rows.map(r => [toUnix(r.at), r.temp, r.target] as [number, number, number | null])
 }
 
-/** Событие пивоварни для API (BrewEvent): data, а поверх — kind, text, at (event_view в logbook.py). */
+/** Событие пивоварни для API (BrewEvent, event_view в logbook.py): вид, текст, время и известные поля из data — на
+ *  месте, null, если их нет или они не той формы (как ключи модели у Python). Вид — открытый словарь протокола: у
+ *  перенесённых варок есть и прежний start. */
 export function eventView(e: { at: Date; kind: string; text: string; data: Record<string, unknown> | null }) {
-  return { ...e.data, kind: e.kind, text: e.text, at: toUnix(e.at) }
+  const d = e.data ?? {}
+  const addition = additionSlotSchema.safeParse(d.addition)
+  return {
+    kind: e.kind, text: e.text, at: toUnix(e.at),
+    alert: typeof d.alert === 'string' ? d.alert : null,
+    step: typeof d.step === 'number' && Number.isInteger(d.step) ? d.step : null,
+    addition: addition.success ? addition.data : null,
+  }
 }
 
 const RECENT_EVENTS = 200

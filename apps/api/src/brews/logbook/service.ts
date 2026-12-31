@@ -8,14 +8,14 @@
 // её пивовар; чужая и мусорный id — NotFound. Запреты, зависящие от программы пивоварни (удалить, закончить день,
 // «вылито»), проверяются по строке партии под замком — в той же транзакции, что и сам переход.
 import {
-  abvOf, additionSlotSchema, afterEntryAdded, afterEntryMoved, afterEntryRemoved, batchRecipe, BrewError, brewPhase, checkAt,
-  checkEntry, DAY_ENDS, endDay, ENTRIES_MAX, fermentStart, isSystem, isTransition, MANUAL, planOf, progress, recipeSchema,
+  abvOf, afterEntryAdded, afterEntryMoved, afterEntryRemoved, batchRecipe, BrewError, brewPhase, checkAt,
+  checkEntry, DAY_ENDS, deviceProgram, endDay, ENTRIES_MAX, fermentStart, isSystem, isTransition, MANUAL, planOf, progress, recipeSchema,
   stageName, stepName, stepsOf, SUMMARY_KINDS, summaryOf,
 } from '@hoplab/core'
 import type { BrewPlan, BrewTotals, DayPatch, DayState, Limits, Recipe } from '@hoplab/core'
 import { canManageBrew } from '../../access'
 import type { Viewer } from '../../auth'
-import { limitsOf } from '../../brewery'
+import { eventView, limitsOf, runCommand } from '../../brewery'
 import type { Deps } from '../../deps'
 import { controlledDevice, equipmentOfUser, mainEquipment, ownEquipment } from '../../equipment'
 import { Conflict, Invalid, NotFound } from '../../errors'
@@ -23,7 +23,8 @@ import { parseId } from '../../ids'
 import { dropNulls, recipeForBrew } from '../../recipes'
 import * as q from './queries'
 import type { BrewPatch, BrewRow, BrewSummaryRow, EntryRow } from './queries'
-import { brewPlanSchema, deviceRecipeSchema } from './schemas'
+import { deviceRecipeSchema } from '../../schemas'
+import { brewPlanSchema } from './schemas'
 import type { BrewDetail, BrewIn, BrewSummary, EntryEdit, EntryIn, EntryOut, ListQuery } from './schemas'
 
 type Store = Pick<Deps, 'db'>
@@ -76,19 +77,6 @@ function programFrom(row: Pick<BrewRow, 'program'>): BrewDetail['recipe'] {
   if (!parsed?.success) return null
   const r = parsed.data
   return { name: r.name ?? null, id: r.id ?? null, brewId: r.brewId ?? null, steps: r.steps.map(s => ({ ...s, name: s.name ?? null })) }
-}
-
-/** Событие пивоварни для API: data, поверх — вид, текст, время (event_view); вид — открытый словарь протокола агента
- *  (у старых варок есть, например, start); известные поля — на месте (null, если нет или не той формы). */
-function eventView(e: { kind: string; text: string; at: Date; data: Record<string, unknown> | null }): BrewDetail['events'][number] {
-  const d = e.data ?? {}
-  const addition = additionSlotSchema.safeParse(d.addition)
-  return {
-    kind: e.kind, text: e.text, at: unix(e.at),
-    alert: typeof d.alert === 'string' ? d.alert : null,
-    step: typeof d.step === 'number' && Number.isInteger(d.step) ? d.step : null,
-    addition: addition.success ? addition.data : null,
-  }
 }
 
 /** Что про варочный день знают правила core — в unix-секундах. */
@@ -307,4 +295,15 @@ export async function batchForUpload(deps: Store, viewer: Viewer, bid: string) {
   const recipe = batchFrom(b)
   if (!recipe) throw new Invalid('у этой варки нет рецепта партии')
   return { brewId: b.id, recipeId: b.recipeId, recipe }
+}
+
+/** Загрузить программу рецепта партии в свою пивоварню (POST /brews/{bid}/upload, upload_brew и Brewery.program у
+ *  Python): программа несёт id партии — запущенная, она идёт варкой в эту партию. Шагу без мощности — потолок модели;
+ *  пивоварня программу не примет — 400; варочный день позади — 409; агента нет на связи — 503. */
+export async function uploadBatch(deps: Pick<Deps, 'db' | 'hub'>, viewer: Viewer, bid: string) {
+  const { brewId, recipeId, recipe } = await batchForUpload(deps, viewer, bid)
+  const device = await controlledDevice(deps, viewer.id)
+  const built = deviceProgram(recipeId ?? '', recipe, brewId, await limitsOf(deps, device))
+  if ('error' in built) throw new Invalid(built.error)
+  return runCommand(deps.hub, device, 'upload', { program: { ...built.program } })
 }

@@ -1,12 +1,12 @@
-// HTTP журнала варок (service/app/brewery/router.py, «журнал варок»). Загрузка программы партии в пивоварню
-// (POST /brews/{bid}/upload) — с хабом, на шаге 6 плана.
+// HTTP журнала варок (service/app/brewery/router.py, «журнал варок»), в том числе загрузка программы партии в
+// пивоварню (POST /brews/{bid}/upload).
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { requireUser, viewerOf } from '../../auth'
-import { okSchema } from '../../schemas'
+import { okSchema, readingsSchema } from '../../schemas'
 import {
   brewDetailSchema, brewInSchema, brewParams, brewSummarySchema, entryEditSchema, entryInSchema, entryOutSchema, entryParams,
-  listQuery, readingsSchema,
+  listQuery,
 } from './schemas'
 import * as service from './service'
 
@@ -57,6 +57,17 @@ export const logbookRoutes: FastifyPluginAsyncZod = async (app) => {
       response: { 200: readingsSchema },
     },
   }, request => service.brewReadings(deps, viewerOf(request), request.params.bid))
+
+  app.post('/brews/:bid/upload', {
+    onRequest: requireUser,
+    schema: {
+      tags: [TAG],
+      summary: 'Загрузить программу партии в пивоварню',
+      description: 'Программа рецепта партии с её id: запущенная, она идёт варкой в эту партию.',
+      params: brewParams,
+      response: { 200: okSchema },
+    },
+  }, request => service.uploadBatch(deps, viewerOf(request), request.params.bid))
 
   app.post('/brews/:bid/finish', {
     onRequest: requireUser,

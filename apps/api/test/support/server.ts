@@ -20,6 +20,8 @@ const FAST: Omit<HubOptions, 'db'> = { helloTimeoutMs: 500, readingFlushMs: 50, 
 export class TestServer {
   port = 0
   app?: App
+  /** Push не уходит наружу, а копится здесь (переживает restart): кому и что. */
+  readonly push = createPushOutbox()
 
   constructor(readonly databaseUrl: string, readonly hubOptions: Omit<HubOptions, 'db'> = {}) {}
 
@@ -30,7 +32,7 @@ export class TestServer {
     try {
       // журнал — по HUB_TEST_LOG=1, когда разбираешь падение
       app = await buildApp({ config: loadConfig({}), db, hub, mailer: createOutbox().mailer, limits: createAuthLimits(),
-        events: createEventBus(), pusher: createPushOutbox().pusher, images: createImageGate() }, { logger: process.env.HUB_TEST_LOG ? { level: 'debug' } : false })
+        events: createEventBus(), pusher: this.push.pusher, images: createImageGate() }, { logger: process.env.HUB_TEST_LOG ? { level: 'debug' } : false })
     } catch (e) {
       await db.$client.end()                       // приложения нет — пул закрываем сами
       throw e

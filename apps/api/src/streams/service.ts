@@ -19,8 +19,9 @@ export const MAX_BUFFER_BYTES = 1024 * 1024
 /** Кадр события: event: <тип>, data: <json>. */
 const frame = (message: BusMessage) => `event: ${message.type}\ndata: ${JSON.stringify(message.data)}\n\n`
 
-/** Поток для вкладки пользователя viewer. */
-export function openStream(deps: Pick<Deps, 'events'>, viewer: Viewer, pingMs = PING_MS): Readable {
+/** Поток для вкладки пользователя viewer; state — снимок его пивоварни: первый кадр сразу после retry (как у Python:
+ *  открытая и переподключившаяся вкладка сразу видит свежее состояние). */
+export function openStream(deps: Pick<Deps, 'events'>, viewer: Viewer, pingMs = PING_MS, state?: unknown): Readable {
   let unsubscribe = () => undefined as void
   const stream = new Readable({
     read() {
@@ -42,8 +43,7 @@ export function openStream(deps: Pick<Deps, 'events'>, viewer: Viewer, pingMs = 
     stream.push(chunk)
   }
   write(`retry: ${RETRY_MS}\n\n`)
-  // Шаг 6 плана: сразу после retry — свежий state пивоварни пользователя (event: state), как у Python:
-  // stream.push(frame({ type: 'state', data: brewery.snapshot(viewer) })).
+  if (state !== undefined) write(frame({ type: 'state', data: state }))
   unsubscribe = deps.events.subscribe(viewer.id, {
     send: message => write(frame(message)),
     close: () => stream.destroy(), // остановка: не ждём вкладку, которая не дочитывает буфер

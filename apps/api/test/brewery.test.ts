@@ -82,8 +82,8 @@ describeDb('агенты и токены', () => {
       { deviceId: old!.id, at: at(5), kind: 'end', text: 'Чужое' },
     ])
     expect(await recentEvents({ db: db() }, cur!.id)).toEqual([
-      { kind: 'end', text: 'Программа завершена', at: at(10).getTime() / 1000 },
-      { alert: 'malt', kind: 'alert', text: 'Засыпьте солод', at: at(50).getTime() / 1000 },
+      { kind: 'end', text: 'Программа завершена', at: at(10).getTime() / 1000, alert: null, step: null, addition: null },
+      { alert: 'malt', kind: 'alert', text: 'Засыпьте солод', at: at(50).getTime() / 1000, step: null, addition: null },
     ])
     expect(await recentEvents({ db: db() }, cur!.id, 1)).toHaveLength(1)
     expect(await recentEvents({ db: db() }, null)).toEqual([])
@@ -91,9 +91,11 @@ describeDb('агенты и токены', () => {
 })
 
 describe('пивоварня без базы', () => {
-  it('событие для API: data, поверх — kind, text, at (unix-секунды)', () => {
+  it('событие для API: kind, text, at (unix-секунды) и известные поля data — null, если нет или не той формы', () => {
     expect(eventView({ at: new Date(1_700_000_000_500), kind: 'step', text: 'Шаг 2', data: { step: 2, kind: 'x' } }))
-      .toEqual({ step: 2, kind: 'step', text: 'Шаг 2', at: 1_700_000_000.5 })
+      .toEqual({ step: 2, kind: 'step', text: 'Шаг 2', at: 1_700_000_000.5, alert: null, addition: null })
+    expect(eventView({ at: new Date(0), kind: 'start', text: 'старое', data: { step: 'x', alert: 5, addition: { a: 1 } } }))
+      .toEqual({ kind: 'start', text: 'старое', at: 0, step: null, alert: null, addition: null })
   })
 
   it('время связи агента — местное, «ещё не подключался» без него', () => {

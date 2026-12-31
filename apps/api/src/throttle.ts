@@ -53,6 +53,29 @@ export function createThrottle(limit: number, windowS: number, now: () => number
   }
 }
 
+/** Одновременных дел на ключ не больше limit: enter — занять место (false — мест нет), leave — освободить. */
+export interface Gate {
+  enter: (key: string) => boolean
+  leave: (key: string) => void
+}
+
+export function createGate(limit: number): Gate {
+  const busy = new Map<string, number>()
+  return {
+    enter(key) {
+      const n = busy.get(key) ?? 0
+      if (n >= limit) return false
+      busy.set(key, n + 1)
+      return true
+    },
+    leave(key) {
+      const n = (busy.get(key) ?? 0) - 1
+      if (n > 0) busy.set(key, n)
+      else busy.delete(key)
+    },
+  }
+}
+
 /** Лимиты входа. По адресу — мягче: за NAT провайдера или шлюзом Docker с одного адреса приходят многие люди. */
 export function createAuthLimits(now?: () => number) {
   return {
@@ -63,6 +86,11 @@ export function createAuthLimits(now?: () => number) {
     signupsByIp: createThrottle(30, 60 * 60, now),
     commentsBurst: createThrottle(5, 60, now), // комментариев от одного человека в минуту (используется с шага 4)
     commentsByUser: createThrottle(60, 60 * 60, now), // и в час
+    // вход агентов пивоварен (WebSocket /api/agent): настоящий агент с неверным токеном переподключается не чаще раза
+    // в несколько секунд и после 403 ждёт (link.py) — 30 неудач за 15 мин с адреса хватает с запасом и пресекает
+    // подбор; проверок токена одновременно с адреса — не больше 10 (агентов за одним адресом — единицы)
+    agentFailsByIp: createThrottle(30, 15 * 60, now),
+    agentHandshakes: createGate(10),
   }
 }
 
