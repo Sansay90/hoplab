@@ -3,10 +3,10 @@ import { computed, ref } from 'vue'
 /** Ошибка поля — как у проверок проекта (checkEmail, checkNick, checkNewPassword): { name, message }. */
 export interface FieldError { name: string; message: string }
 
-/** Проверка формы на Legato (замена UForm :validate): ошибки считаются из состояния, а показываются у поля, которое
+/** Проверка формы на Legato: ошибки считаются из состояния, а показываются у поля, которое
  *  уже трогали (touch — при уходе из поля), и у всех полей после попытки отправить. Отправка с ошибками не идёт.
- *  В разметке: <WlField :error="check.error('name')"> и @blur="check.touch('name')" у поля;
- *  <form @submit.prevent="check.submit(save)">. */
+ *  В разметке: <WlField :hint="check.hint('name', 'Подсказка')" :error="check.error('name')"> и
+ *  @blur="check.touch('name')" у поля; <form @submit.prevent="check.submit(save)">. */
 export function useFormCheck<T>(state: () => T, validate: (s: T) => FieldError[]) {
   const touched = ref<string[]>([])
   const tried = ref(false)
@@ -17,6 +17,10 @@ export function useFormCheck<T>(state: () => T, validate: (s: T) => FieldError[]
   function error(name: string) {
     if (!tried.value && !touched.value.includes(name)) return undefined
     return errors.value.find(e => e.name === name)?.message
+  }
+  /** Подсказка поля — пока у него не видно ошибки: WlField показал бы обе (а «Не короче 8 символов» — дважды). */
+  function hint(name: string, text: string | undefined) {
+    return error(name) ? undefined : text
   }
   function touch(name: string) {
     if (!touched.value.includes(name)) touched.value = [...touched.value, name]
@@ -34,5 +38,5 @@ export function useFormCheck<T>(state: () => T, validate: (s: T) => FieldError[]
     tried.value = false
   }
 
-  return { errors, valid, error, touch, submit, reset }
+  return { errors, valid, error, hint, touch, submit, reset }
 }

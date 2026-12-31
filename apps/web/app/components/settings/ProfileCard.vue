@@ -12,7 +12,6 @@ const name = ref(auth.user?.name ?? '')
 watch(() => auth.user?.name, (n) => { name.value = n ?? '' })
 const changed = computed(() => !!name.value.trim() && name.value.trim() !== auth.user?.name)
 // ник проверяется как раньше (checkNick): ошибка — у поля, после ухода из него или попытки сохранить.
-// checkNick отдаёт FormError Nuxt UI (name необязателен) — приводим к FieldError useFormCheck
 const check = useFormCheck(() => ({ name: name.value }), s => checkNick(s.name))
 
 async function pick(e: Event) {
@@ -50,7 +49,7 @@ async function save() {
     </div>
 
     <form class="mt-6 space-y-4" novalidate @submit.prevent="check.submit(save)">
-      <WlField v-slot="field" label="Ник" :hint="NICK_HELP" :error="check.error('name')">
+      <WlField v-slot="field" label="Ник" :hint="check.hint('name', NICK_HELP)" :error="check.error('name')">
         <div class="flex flex-wrap gap-2">
           <WlInput
             :id="field.inputId"

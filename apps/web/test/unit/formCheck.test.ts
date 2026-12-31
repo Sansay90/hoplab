@@ -30,4 +30,15 @@ describe('проверка формы', () => {
     expect(await check.submit(action)).toBe(true)
     expect(action).toHaveBeenCalledOnce()
   })
+
+  it('подсказка поля прячется, пока видна его ошибка', () => {
+    const state = reactive({ name: '' })
+    const check = useFormCheck(() => state, required)
+    expect(check.hint('name', 'Как в каталоге')).toBe('Как в каталоге')   // ошибка ещё не показана
+    check.touch('name')
+    expect(check.hint('name', 'Как в каталоге')).toBeUndefined()
+    state.name = 'Котёл'
+    expect(check.hint('name', 'Как в каталоге')).toBe('Как в каталоге')
+    expect(check.hint('name', undefined)).toBeUndefined()
+  })
 })

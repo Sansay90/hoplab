@@ -9,7 +9,6 @@ const toast = useWlToast()
 const token = computed(() => (typeof route.query.token === 'string' ? route.query.token : ''))
 const form = reactive({ password: '' })
 const { pending, error, run } = useAuthForm()
-// checkNewPassword отдаёт ошибки в виде Nuxt UI (name необязателен) — useFormCheck ждёт name всегда
 const check = useFormCheck(() => form.password, checkNewPassword)
 
 async function submit() {
@@ -43,7 +42,7 @@ async function submit() {
             <WlField
               v-slot="field"
               label="Новый пароль"
-              :hint="check.error('password') ? undefined : `Не короче ${PASSWORD_MIN} символов`"
+              :hint="check.hint('password', `Не короче ${PASSWORD_MIN} символов`)"
               :error="check.error('password')"
             >
               <AuthPassword
