@@ -14,6 +14,7 @@ import {
 import type { ZodTypeProvider } from 'fastify-type-provider-zod'
 import type { Config } from './config'
 import type { Deps } from './deps'
+import { breweryRoutes } from './brewery'
 import { AppError } from './errors'
 import { healthRoutes } from './health'
 
@@ -110,6 +111,7 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
 
   // разделы
   await app.register(healthRoutes, { prefix: '/api' })
+  await app.register(breweryRoutes, { prefix: '/api' })
 
   return app
 }

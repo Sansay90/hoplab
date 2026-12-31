@@ -1,5 +1,6 @@
 // Зависимости приложения: buildApp(deps) кладёт их в app.deps. Маршрут берёт app.deps и передаёт сервису нужную
 // часть (Pick<Deps, 'db' | 'mailer'>); глобальных синглтонов нет, тесты подменяют зависимости целиком.
+import type { Hub } from './brewery'
 import type { Config } from './config'
 import type { Db } from './db'
 
@@ -7,6 +8,9 @@ export interface Deps {
   config: Config
   /** База: пул pg и Drizzle; закрывается вместе с приложением (app.close()). */
   db: Db
+  /** Хаб агентов пивоварен (brewery/hub.ts): соединения, состояние, запись журнала, команды; app.close() его
+   *  останавливает раньше, чем закрывается база. */
+  hub: Hub
 }
 
 declare module 'fastify' {
