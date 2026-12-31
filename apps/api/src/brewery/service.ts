@@ -47,16 +47,23 @@ export async function checkPushAction(deps: Ctx, viewer: Viewer, ref: { device?:
   if (ref.brew !== undefined && snap.brewId !== ref.brew) throw new Conflict('закладка — от другой варки: откройте приложение')
 }
 
-/** Старт со страницы партии: в пивоварне должна быть программа этой партии. Две вкладки загрузили партии А и Б —
- *  «Запустить» во вкладке А запустил бы Б, загруженную последней; какая партия загружена, сервис знает из снимка
- *  агента (`deviceRecipe.brewId` — партия программы, которую агент записал в пивоварню). Другая или неизвестная
- *  (рецепт сменили в Smart Life) — 409, команда не уходит. Без связи снимок старый — решает сама команда (503).
- *  Без партии — ничего не проверяем. */
-export async function checkLoadedBrew(deps: Ctx, viewer: Viewer, brew: string | undefined) {
-  if (brew === undefined) return
+const OTHER_BREW = 'в пивоварню загружена программа другой партии — загрузите эту заново'
+
+/** Партия, которую запускают со страницы: своя (иначе 404), варочный день не закончен (иначе 409) → её id. Проверяет
+ *  раздел партий; маршрутам пивоварни функцию передаёт buildApp — раздел партий сам зависит от пивоварни. */
+export type BatchForStart = (deps: Pick<Deps, 'db'>, viewer: Viewer, bid: string) => Promise<string>
+
+/** Запустить программу пивоварни. brew — партия со страницы партии (необязательно): две вкладки загрузили партии
+ *  А и Б — «Запустить» во вкладке А не должен запустить Б. Партия проверяется (batch), затем снимок агента
+ *  (`deviceRecipe.brewId` — партия программы, которую агент записал в пивоварню; без связи снимок старый — решает
+ *  сама команда, 503): другая или неизвестная — 409, команда не уходит. Снимок может отставать от агента, поэтому
+ *  партия уходит и в команде — агент сверяет её с загруженной программой до любой записи в пивоварню (тоже 409). */
+export async function startRecipe(deps: Ctx, viewer: Viewer, brew: string | undefined, batch: BatchForStart) {
+  if (brew === undefined) return breweryCommand(deps, viewer, 'startRecipe', {})
+  const brewId = await batch(deps, viewer, brew)
   const snap = deps.hub.snapshot(await deviceOf(deps, viewer))
-  if (!snap.online) return
-  if (snap.deviceRecipe?.brewId !== brew) throw new Conflict('в пивоварню загружена программа другой партии — загрузите эту заново')
+  if (snap.online && snap.deviceRecipe?.brewId !== brewId) throw new Conflict(OTHER_BREW)
+  return breweryCommand(deps, viewer, 'startRecipe', { brewId })
 }
 
 /** Команда своей пивоварне через агента: 400 — неверные данные, 404 — нет такого (options.notFound), 502 / 504 —

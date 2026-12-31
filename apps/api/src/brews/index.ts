@@ -7,6 +7,6 @@
 // claimBrewDayReminder, closeStaleDays.
 export { brewDayTimers, claimBrewDayReminder, closeStaleDays, nextBrewDayAt } from './brewday'
 export { deviceBrews } from './device'
-export { batchForUpload, logbookRoutes as brewRoutes } from './logbook'
+export { batchForStart, batchForUpload, logbookRoutes as brewRoutes } from './logbook'
 export { READINGS_KEEP_DAYS, thinReadings } from './readings'
 export { remindBrewDay, remindFerment } from './reminders'

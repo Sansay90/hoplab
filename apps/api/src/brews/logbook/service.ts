@@ -304,6 +304,14 @@ export async function batchForUpload(deps: Store, viewer: Viewer, bid: string) {
   return { brewId: b.id, recipeId: b.recipeId, equipmentId: b.equipmentId, recipe }
 }
 
+/** Партия, которую запускают со страницы партии (POST /recipe/start?brew=): своя — иначе 404, как несуществующая;
+ *  варочный день позади — 409 (программа такой партии могла остаться в пивоварне после отказа загрузки) → id. */
+export async function batchForStart(deps: Store, viewer: Viewer, bid: string) {
+  const b = await ownBrew(deps, viewer, bid)
+  if (b.dayEndedAt !== null) throw new Conflict('варочный день этой партии позади — запускать её программу не нужно')
+  return b.id
+}
+
 /** Загрузить программу рецепта партии в свою пивоварню (POST /brews/{bid}/upload, upload_brew и Brewery.program у
  *  Python): программа несёт id партии — запущенная, она идёт варкой в эту партию. Шагу без мощности — потолок модели;
  *  пивоварня программу не примет — 400; варочный день позади — 409; агента нет на связи — 503. Партия посчитана под

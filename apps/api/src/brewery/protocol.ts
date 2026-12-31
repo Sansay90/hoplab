@@ -205,7 +205,8 @@ const commandArgsSchemas = {
   power: z.object({ on: z.boolean() }),
   manual: z.object({ setpoint: z.number(), minutes: z.int(), watts: z.int() }),
   run: z.object({ run: z.boolean() }),
-  startRecipe: z.object({}),
+  // brewId — партия, которую запускают (страница партии): агент сверяет её с загруженной программой, иначе 409
+  startRecipe: z.object({ brewId: z.string().optional() }),
   pump: z.object({ on: z.boolean() }),
   flow: z.object({ level: z.int() }),
   settings: z.object({ calibration: nullish(z.number()), boilCompensation: nullish(z.number()) }),

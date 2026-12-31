@@ -5,6 +5,7 @@ from concurrent.futures import Future
 
 from websockets.asyncio.server import serve
 
+from agent.controller import Conflict
 from agent.link import Link
 
 
@@ -28,6 +29,15 @@ class StubController:
 
     def tick(self):
         pass
+
+    def cmd_start_recipe(self, brew_id=None):
+        self.calls.append(("startRecipe", brew_id))
+        if brew_id == "other":
+            raise Conflict("в пивоварню загружена программа другой партии — загрузите эту заново")
+        fut = Future()
+        fut.set_result({"ok": False, "missing": ["2"], "error": "заменили", "status": 409} if brew_id == "late"
+                       else {"ok": True, "missing": []})
+        return fut
 
     def cmd_power(self, on):
         self.calls.append(("power", on))
@@ -124,4 +134,24 @@ def test_commands():
         assert results[7] == {"type": "result", "id": 7, "ok": True}
         assert results[8]["ok"] is False and results[8]["status"] == 400
         assert ctl.calls == [("power", True)]
+    run(scenario, service)
+
+
+def test_start_recipe_conflict():
+    """Партия в команде старта уходит контроллеру; программа другой партии — 409, как и отказ перед самим стартом."""
+    service = FakeService()
+
+    async def scenario(ctl, link):
+        await until(lambda: service.connections)
+        ws = service.connections[0]
+        for i, args in enumerate([{}, {"brewId": "b1"}, {"brewId": "other"}, {"brewId": "late"}]):
+            await ws.send(json.dumps({"type": "command", "id": i + 1, "name": "startRecipe", "args": args}))
+        await until(lambda: len([m for m in service.received if m["type"] == "result"]) == 4)
+        results = {m["id"]: m for m in service.received if m["type"] == "result"}
+        assert results[1]["ok"] is True and results[2]["ok"] is True
+        assert results[3] == {"type": "result", "id": 3, "ok": False, "status": 409,
+                              "error": "в пивоварню загружена программа другой партии — загрузите эту заново"}
+        assert results[4]["ok"] is False and results[4]["status"] == 409
+        expected = [("startRecipe", None), ("startRecipe", "b1"), ("startRecipe", "other"), ("startRecipe", "late")]
+        assert sorted(ctl.calls, key=str) == sorted(expected, key=str)          # команды идут параллельно
     run(scenario, service)

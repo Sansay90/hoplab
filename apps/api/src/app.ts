@@ -15,7 +15,7 @@ import type { Config } from './config'
 import { mergeInputOutput } from './components'
 import type { Deps } from './deps'
 import { adminRoutes, authRoutes, brewerRoutes, installSession } from './auth'
-import { brewRoutes } from './brews'
+import { batchForStart, brewRoutes } from './brews'
 import { breweryRoutes } from './brewery'
 import { discussionRoutes } from './discussion'
 import { equipmentRoutes } from './equipment'
@@ -147,7 +147,8 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   await app.register(streamRoutes, { prefix: '/api', pingMs: options.ssePingMs })
   await app.register(equipmentRoutes, { prefix: '/api' })
   await app.register(brewRoutes, { prefix: '/api' })
-  await app.register(breweryRoutes, { prefix: '/api' })
+  // «Запустить» со страницы партии проверяет партию раздел партий (он сам зависит от пивоварни — передаём функцию)
+  await app.register(breweryRoutes, { prefix: '/api', batchForStart })
 
   return app
 }

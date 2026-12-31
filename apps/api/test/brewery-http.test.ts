@@ -250,11 +250,42 @@ describe.skipIf(testDatabaseUrl() === undefined || !hasPythonAgent)('пивов�
     const refused = await brewer.post(`/recipe/start?brew=${a}`)
     expect(refused.status).toBe(409)
     expect(refused.body).toEqual({ detail: 'в пивоварню загружена программа другой партии — загрузите эту заново' })
-    expect((await brewer.post('/recipe/start?brew=не-партия')).status).toBe(409)
+    // партия проверяется до команды: нет такой или чужая — 404, варочный день позади — 409
+    expect((await brewer.post('/recipe/start?brew=не-партия')).body).toEqual({ detail: 'варка не найдена' })
+    const other = ctx.client()
+    await other.signup('other@test.local')
+    const foreign = (await ok(other, 'POST', '/brews', { recipeId: (await ok(other, 'POST', '/recipes', shortRecipe)).id })).id
+    expect((await brewer.post(`/recipe/start?brew=${foreign}`)).status).toBe(404)
+    const done = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id as string
+    await ok(brewer, 'POST', `/brews/${done}/finish`)
+    const finished = await brewer.post(`/recipe/start?brew=${done}`)
+    expect(finished.status).toBe(409)
+    expect(finished.body).toEqual({ detail: 'варочный день этой партии позади — запускать её программу не нужно' })
     expect(await agent.writes()).toHaveLength(writes)                                           // пивоварне ничего не ушло
     expect((await brewer.post(`/recipe/start?brew=${'x'.repeat(65)}`)).status).toBe(422)
     await ok(brewer, 'POST', `/recipe/start?brew=${b}`)                                         // своя партия — запускается
     expect((await agent.writes()).slice(-3)).toEqual([{ 1: true }, { 101: 1 }, { 2: true }])
+  })
+
+  it('агент уже записал Б, а снимок в хабе ещё А: «Запустить» А — 409 от агента, в пивоварню ничего не записано', async () => {
+    const ctx = await service()
+    const agent = await online(ctx)
+    const { brewer } = ctx
+    const rid = (await ok(brewer, 'POST', '/recipes', shortRecipe)).id
+    const a = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id as string
+    const b = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id as string
+    await ok(brewer, 'POST', `/brews/${b}/upload`)
+    await eventually(async () => (await brewer.get('/state')).body.deviceRecipe?.brewId === b, 10_000, 'программа Б')
+    // снимок в хабе отстал от агента: хаб всё ещё думает, что загружена А
+    const [device] = await db().select().from(devices)
+    const stale = ctx.s.hub.snapshot(device!.id)
+    stale.deviceRecipe = { ...stale.deviceRecipe!, brewId: a }
+    expect((await ok(brewer, 'GET', '/state')).deviceRecipe.brewId).toBe(a)                  // проверку по снимку А проходит
+    const writes = (await agent.writes()).length
+    const refused = await brewer.post(`/recipe/start?brew=${a}`)
+    expect(refused.status).toBe(409)
+    expect(refused.body).toEqual({ detail: 'в пивоварню загружена программа другой партии — загрузите эту заново' })
+    expect(await agent.writes()).toHaveLength(writes)
   })
 
   it('полная варка через HTTP: загрузка, старт, подсказка и кнопка, закладка, конец; поток SSE и push владельцу', async () => {
