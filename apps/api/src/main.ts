@@ -3,21 +3,30 @@ import closeWithGrace from 'close-with-grace'
 import { buildApp } from './app'
 import { ConfigError, loadConfigFromProcess } from './config'
 import { createDb, migrateDb } from './db'
+import { createEventBus } from './events'
 import { createMailer } from './mail'
+import { createPusher } from './push'
 import { createAuthLimits } from './throttle'
 
 try {
   const config = loadConfigFromProcess()
   if (!config.databaseUrl) throw new ConfigError('Не задан DATABASE_URL (переменная окружения или файл .env)')
   // письма пишут в журнал приложения, которого к этому моменту ещё нет: журнал подставляется после сборки
-  const logs: { current?: { warn: (m: string) => void; error: (m: string) => void } } = {}
+  const logs: { current?: { info: (m: string) => void; warn: (m: string) => void; error: (m: string) => void } } = {}
   const mailer = createMailer(config.smtp, {
     warn: message => logs.current ? logs.current.warn(message) : console.warn(message),
     error: message => logs.current ? logs.current.error(message) : console.error(message),
   })
   const db = createDb(config.databaseUrl, { onError: error => console.error('база:', error.message) })
+  const pusher = createPusher(db, config.vapid, {
+    info: message => logs.current ? logs.current.info(message) : console.info(message),
+    warn: message => logs.current ? logs.current.warn(message) : console.warn(message),
+    error: message => logs.current ? logs.current.error(message) : console.error(message),
+  })
+  const events = createEventBus()
+  const deps = { config, db, mailer, limits: createAuthLimits(), events, pusher }
   // не вышло поднять приложение — пул закрываем, иначе процесс не завершится
-  const app = await migrateDb(db).then(() => buildApp({ config, db, mailer, limits: createAuthLimits() })).catch(async (e: unknown) => {
+  const app = await migrateDb(db).then(() => buildApp(deps)).catch(async (e: unknown) => {
     await db.$client.end()
     throw e
   })

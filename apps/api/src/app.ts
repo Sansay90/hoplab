@@ -17,11 +17,15 @@ import type { Deps } from './deps'
 import { adminRoutes, authRoutes, brewerRoutes, installSession } from './auth'
 import { AppError } from './errors'
 import { healthRoutes } from './health'
+import { pushRoutes } from './push'
 import { recipeRoutes } from './recipes'
+import { streamRoutes } from './streams'
 
 export interface BuildOptions {
   /** Журнал pino: true/false или настройки; по умолчанию — уровень из настроек. */
   logger?: boolean | object
+  /** Как часто пинговать поток SSE, мс; по умолчанию 15 с (в тестах — короче). */
+  ssePingMs?: number
 }
 
 const SAFE_METHODS: readonly string[] = ['GET', 'HEAD', 'OPTIONS']
@@ -69,6 +73,14 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   // закрытие приложения закрывает и пул базы
   app.addHook('onClose', async () => {
     await deps.db.$client.end()
+  })
+  // потоки SSE обрываются до закрытия сервера (preClose): иначе он ждёт их вечно
+  app.addHook('preClose', () => {
+    deps.events.close()
+  })
+  // хуки onClose идут в обратном порядке: сначала досылается очередь push (ей нужна база), затем закрывается пул
+  app.addHook('onClose', async () => {
+    await deps.pusher.close()
   })
   app.setValidatorCompiler(validatorCompiler)
   app.setSerializerCompiler(serializerCompiler)
@@ -121,6 +133,8 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   await app.register(adminRoutes, { prefix: '/api' })
   await app.register(brewerRoutes, { prefix: '/api' })
   await app.register(recipeRoutes, { prefix: '/api' })
+  await app.register(pushRoutes, { prefix: '/api' })
+  await app.register(streamRoutes, { prefix: '/api', pingMs: options.ssePingMs })
 
   return app
 }

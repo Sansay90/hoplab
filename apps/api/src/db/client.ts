@@ -19,3 +19,5 @@ export function createDb(url: string, options: DbOptions = {}) {
 export type Db = ReturnType<typeof createDb>
 /** Транзакция Drizzle: те же запросы, что у Db. */
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+/** То, чем пишут запросы: пул или транзакция. Функции, которые зовут и в транзакции, и без неё, принимают его. */
+export type Executor = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>
