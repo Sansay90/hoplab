@@ -1,16 +1,41 @@
-# Hoplab на сервере: Postgres, сервис (API) и интерфейс (сервер Nuxt). Лежит в /opt/hoplab, туда же его кладёт
+# Hoplab на сервере: Postgres, API (Fastify на Node) и интерфейс (сервер Nuxt). Лежит в /opt/hoplab, туда же его кладёт
 # выкатка (.github/workflows/deploy.yml) вместе с новыми образами. Настройки — /opt/hoplab/.env (образец —
-# deploy/.env.example). HTTPS и домен — nginx на сервере (deploy/nginx.conf): /api → app, остальное → web;
-# оба слушают только 127.0.0.1. Агенты пивоварен подключаются извне: wss://<домен>/api/agent.
+# deploy/.env.example). HTTPS и домен — nginx на сервере (deploy/nginx.conf): /api (в том числе WebSocket агентов
+# /api/agent и поток событий) → api, остальное → web; оба слушают только 127.0.0.1.
+# Прежний стек (сервис на Python) — compose.legacy.yaml, только для отката.
 name: hoplab
 
 services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    # памяти у сервера мало: небольшой буфер и немного соединений (пул API — не больше 5)
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=20"]
     environment:
       POSTGRES_DB: hoplab
       POSTGRES_USER: hoplab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+      TZ: ${TZ:-Europe/Moscow}
+    volumes:
+      # новый том: база прежнего сервиса (pgdata) остаётся нетронутой — её читает только legacy-db при переносе данных
+      - pgdata2:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hoplab -d hoplab"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Старая база (сервис на Python) — только для переноса данных; по умолчанию не запускается:
+  #   docker compose --profile migrate up -d --wait legacy-db
+  # Читает том pgdata (на сервере hoplab_pgdata), её ничто не пишет. Переносу нужен адрес LEGACY_DATABASE_URL (у api ниже).
+  legacy-db:
+    image: postgres:17-alpine
+    profiles: ["migrate"]
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=10"]
+    environment:
+      POSTGRES_DB: hoplab
+      POSTGRES_USER: hoplab
+      # том уже инициализирован старым сервисом — пароль остаётся прежним (тем же POSTGRES_PASSWORD)
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
       TZ: ${TZ:-Europe/Moscow}
     volumes:
@@ -21,8 +46,8 @@ services:
       timeout: 3s
       retries: 10
 
-  app:
-    image: ghcr.io/sansay90/hoplab:${APP_TAG:-latest}
+  api:
+    image: ghcr.io/sansay90/hoplab-api:${APP_TAG:-latest}
     restart: unless-stopped
     depends_on:
       db:
@@ -31,23 +56,42 @@ services:
       - "127.0.0.1:8000:8000"
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+psycopg://hoplab:${POSTGRES_PASSWORD}@db:5432/hoplab
+      # пароль — без символов, которым нужно экранирование в адресе (:/@?#%)
+      DATABASE_URL: postgresql://hoplab:${POSTGRES_PASSWORD}@db:5432/hoplab
+      # старая база — для команды переноса данных (import-legacy); сервису не нужна, поднимается профилем migrate
+      LEGACY_DATABASE_URL: postgresql://hoplab:${POSTGRES_PASSWORD}@legacy-db:5432/hoplab
       # запросы приходят только от nginx на этом же сервере и от web — их заголовкам X-Forwarded-* можно верить
       FORWARDED_ALLOW_IPS: "*"
+      # потолок кучи V8 ниже mem_limit: сборщик мусора работает до того, как контейнер убьют (в образ не вшито — он
+      # годится и для команд, и для компьютера с любым объёмом памяти)
+      NODE_OPTIONS: --max-old-space-size=192
+    mem_limit: 256m
+    # приложение закрывается за ≤ 10 с (close-with-grace в main.ts): рвёт потоки событий, дописывает push, закрывает базу
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   web:
     image: ghcr.io/sansay90/hoplab-web:${APP_TAG:-latest}
     restart: unless-stopped
     depends_on:
-      app:
+      api:
         condition: service_healthy
     ports:
       - "127.0.0.1:3000:3000"
     environment:
-      # страницы, которые рендерит сервер, берут данные у сервиса напрямую, по сети compose
-      NUXT_API_SERVER: http://app:8000
+      # страницы, которые рендерит сервер, берут данные у API напрямую, по сети compose
+      NUXT_API_SERVER: http://api:8000
       # перед web — только nginx (порт открыт на 127.0.0.1), он ставит X-Forwarded-For сам: им можно верить
       NUXT_TRUST_PROXY: "1"
+      NODE_OPTIONS: --max-old-space-size=192
+    mem_limit: 256m
 
 volumes:
+  pgdata2:
+  # база прежнего сервиса: хранится, пока не пройдёт месяц после переключения (на сервере — hoplab_pgdata)
   pgdata:

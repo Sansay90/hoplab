@@ -188,13 +188,14 @@ jobs:
           HOST: ${{ secrets.DEPLOY_HOST }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          scp -i ~/.ssh/deploy deploy/compose.yaml "deploy@$HOST:/opt/hoplab/compose.yaml"
+          # compose.legacy.yaml — прежний стек, только для отката (deploy/README.md)
+          scp -i ~/.ssh/deploy deploy/compose.yaml deploy/compose.legacy.yaml "deploy@$HOST:/opt/hoplab/"
           # образ закрытый: вход в реестр — токеном этой выкатки, после неё он уже недействителен и стирается
           printf '%s' "$TOKEN" | ssh -i ~/.ssh/deploy "deploy@$HOST" \
             "docker login ghcr.io -u ${{ github.actor }} --password-stdin \
              && cd /opt/hoplab \
              && export APP_TAG=${{ github.sha }} \
-             && docker compose pull app web \
+             && docker compose pull api web \
              && docker compose up -d --remove-orphans \
              ; status=\$?; docker logout ghcr.io; docker image prune -f; exit \$status"
       - name: Сайт отвечает

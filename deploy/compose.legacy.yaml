@@ -1,0 +1,57 @@
+# ОТКАТ: compose прежнего стека (сервис на Python, образ ghcr.io/sansay90/hoplab, тома hoplab_pgdata).
+# Нужен только на случай возврата с Node-стека (deploy/README.md, «Откат»); выкатка кладёт его на сервер рядом
+# с compose.yaml. Не менять: он должен остаться таким, каким работал до переключения.
+#   cd /opt/hoplab && docker compose down && docker compose -f compose.legacy.yaml up -d
+# Hoplab на сервере: Postgres, сервис (API) и интерфейс (сервер Nuxt). Лежит в /opt/hoplab, туда же его кладёт
+# выкатка (.github/workflows/deploy.yml) вместе с новыми образами. Настройки — /opt/hoplab/.env (образец —
+# deploy/.env.example). HTTPS и домен — nginx на сервере (deploy/nginx.conf): /api → app, остальное → web;
+# оба слушают только 127.0.0.1. Агенты пивоварен подключаются извне: wss://<домен>/api/agent.
+name: hoplab
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hoplab
+      POSTGRES_USER: hoplab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+      TZ: ${TZ:-Europe/Moscow}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hoplab -d hoplab"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    image: ghcr.io/sansay90/hoplab:${APP_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://hoplab:${POSTGRES_PASSWORD}@db:5432/hoplab
+      # запросы приходят только от nginx на этом же сервере и от web — их заголовкам X-Forwarded-* можно верить
+      FORWARDED_ALLOW_IPS: "*"
+
+  web:
+    image: ghcr.io/sansay90/hoplab-web:${APP_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      # страницы, которые рендерит сервер, берут данные у сервиса напрямую, по сети compose
+      NUXT_API_SERVER: http://app:8000
+      # перед web — только nginx (порт открыт на 127.0.0.1), он ставит X-Forwarded-For сам: им можно верить
+      NUXT_TRUST_PROXY: "1"
+
+volumes:
+  pgdata:
