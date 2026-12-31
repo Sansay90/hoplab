@@ -1,17 +1,8 @@
 // Схемы API входа, профиля и администрирования (service/app/auth/schemas.py) → OpenAPI.
 import { z } from 'zod'
+import { text } from '../schemas'
 
 const roleSchema = z.enum(['user', 'admin'])
-
-/**
- * Строка не длиннее max знаков — по кодовым точкам, как len() у Python (а не по единицам UTF-16, как у z.max):
- * пароль из эмодзи, принятый старым сервисом, не должен отказать на входе. maxLength в OpenAPI — те же знаки.
- */
-const text = (max: number) => z.string().superRefine((value, ctx) => {
-  if (value.length > max && [...value].length > max) {
-    ctx.addIssue({ code: 'too_big', origin: 'string', maximum: max, inclusive: true, message: `String should have at most ${max} characters` })
-  }
-}).meta({ maxLength: max })
 
 export const credentialsSchema = z.object({
   email: text(254),
