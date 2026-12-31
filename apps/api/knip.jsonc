@@ -3,5 +3,10 @@
   "entry": ["test/**/*.test.ts"],
   "project": ["src/**/*.ts", "test/**/*.ts"],
   // tsc и knip стоят в корне монорепо
-  "ignoreBinaries": ["tsc", "knip"]
+  "ignoreBinaries": ["tsc", "knip"],
+  "ignoreIssues": {
+    // шов «журнал пивоварни ↔ партии» (BrewChange, DeviceRef — типы для реализации BrewJournal в разделе партий);
+    // маршруты и партии — при достройке шага 6, тогда исключение убрать
+    "src/brewery/index.ts": ["types"]
+  }
 }
