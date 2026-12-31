@@ -14,6 +14,7 @@ const prefs = usePreferencesStore()
 
 const open = ref(false)                               // окно открыто — его события open / close
 const pop = useTemplateRef('pop')
+const trigger = useTemplateRef('trigger')               // обёртка кнопки: после «Подставить» фокус — обратно на неё
 const POP_PT = { root: { style: '--wl-popover-width: 20rem' } }   // у Legato 280 px — поля в нём тесные
 const readingId = useId()
 const canRefract = computed(() => UNFERMENTED.has(props.kind))
@@ -57,6 +58,8 @@ function use() {
   if (canRefract.value) prefs.gravityInstrument = mode.value
   emit('use', result.value)
   pop.value?.hide()
+  // окно закрыли не Escape, а подстановкой — Legato фокус не возвращает: иначе он остался бы в никуда (на body)
+  nextTick(() => trigger.value?.querySelector<HTMLElement>('button, [tabindex]')?.focus())
 }
 </script>
 
@@ -64,7 +67,7 @@ function use() {
   <WlPopover ref="pop" placement="bottom" :pt="POP_PT" aria-label="Пересчитать показание прибора" @open="open = true" @close="open = false">
     <!-- открывает клик по тому, что в слоте: кнопку сюда передаёт поле плотности (BrewGravityField) -->
     <template #trigger="{ attrs, toggle }">
-      <span class="inline-flex" @click="toggle">
+      <span ref="trigger" class="inline-flex" @click="toggle">
         <slot :attrs="attrs">
           <WlIconButton v-bind="attrs" icon="i-lucide-calculator" aria-label="Пересчитать показание прибора" />
         </slot>

@@ -129,6 +129,7 @@ async function create() {
         <WlSelect
           :id="field.inputId"
           v-model="picked"
+          :aria-labelledby="field.labelId"
           :options="items"
           option-label="label"
           option-value="value"

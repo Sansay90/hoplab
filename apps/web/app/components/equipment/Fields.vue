@@ -31,6 +31,7 @@ const set = (key: string, v: EquipmentValue | undefined) => { values.value = { .
       <WlField v-else-if="f.type === 'select'" v-slot="field" :label="f.label" :hint="f.help ?? undefined">
         <WlSelect
           :id="field.inputId"
+          :aria-labelledby="field.labelId"
           :model-value="(values[f.key] as string | null) ?? null"
           :options="f.options ?? []"
           option-label="label"

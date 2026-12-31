@@ -62,6 +62,7 @@ async function save() {
       <WlField v-else v-slot="field" label="Что записать" class="min-w-56 flex-1">
         <WlSelect
           :id="field.inputId"
+          :aria-labelledby="field.labelId"
           :model-value="kind"
           :options="groups"
           option-label="label"
