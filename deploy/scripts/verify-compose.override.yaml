@@ -1,0 +1,10 @@
+# Подмена для проверки на ПК (verify-compose.sh): локальные образы и свободные порты. Остальное — как в deploy/compose.yaml.
+services:
+  api:
+    image: ${VERIFY_API_IMAGE}
+    ports: !override
+      - "127.0.0.1:${VERIFY_API_PORT}:8000"
+  web:
+    image: ${VERIFY_WEB_IMAGE}
+    ports: !override
+      - "127.0.0.1:${VERIFY_WEB_PORT}:3000"
