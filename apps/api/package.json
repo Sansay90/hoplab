@@ -15,7 +15,8 @@
     "knip": "knip",
     "db:generate": "drizzle-kit generate",
     "db:check": "tsx scripts/db-check.ts",
-    "import-legacy": "tsx src/cli/import-legacy.ts"
+    "import-legacy": "tsx src/cli/import-legacy.ts",
+    "new:module": "tsx scripts/new-module.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.6",
