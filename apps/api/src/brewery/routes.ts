@@ -15,6 +15,7 @@ import { agentByToken } from './agents'
 import type { AgentRow } from './agents'
 import {
   ackQuery, additionParams, confirmQuery, flowSchema, historyQuery, limitsSchema, manualSchema, onOffSchema, settingsUpdateSchema, snapshotSchema,
+  startRecipeQuery,
 } from './schemas'
 import * as service from './service'
 import { watchHub } from './watch'
@@ -151,6 +152,10 @@ export const breweryRoutes: FastifyPluginAsyncZod = async (app) => {
   })
 
   app.post('/recipe/start', {
-    onRequest: requireUser, schema: { tags: ['рецепты'], summary: 'Запустить рецепт пивоварни', response: ok },
-  }, request => service.breweryCommand(deps, viewerOf(request), 'startRecipe', {}))
+    onRequest: requireUser,
+    schema: { tags: ['рецепты'], summary: 'Запустить рецепт пивоварни', querystring: startRecipeQuery, response: ok },
+  }, async (request) => {
+    await service.checkLoadedBrew(deps, viewerOf(request), request.query.brew)
+    return service.breweryCommand(deps, viewerOf(request), 'startRecipe', {})
+  })
 }

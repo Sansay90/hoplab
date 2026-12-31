@@ -47,6 +47,18 @@ export async function checkPushAction(deps: Ctx, viewer: Viewer, ref: { device?:
   if (ref.brew !== undefined && snap.brewId !== ref.brew) throw new Conflict('закладка — от другой варки: откройте приложение')
 }
 
+/** Старт со страницы партии: в пивоварне должна быть программа этой партии. Две вкладки загрузили партии А и Б —
+ *  «Запустить» во вкладке А запустил бы Б, загруженную последней; какая партия загружена, сервис знает из снимка
+ *  агента (`deviceRecipe.brewId` — партия программы, которую агент записал в пивоварню). Другая или неизвестная
+ *  (рецепт сменили в Smart Life) — 409, команда не уходит. Без связи снимок старый — решает сама команда (503).
+ *  Без партии — ничего не проверяем. */
+export async function checkLoadedBrew(deps: Ctx, viewer: Viewer, brew: string | undefined) {
+  if (brew === undefined) return
+  const snap = deps.hub.snapshot(await deviceOf(deps, viewer))
+  if (!snap.online) return
+  if (snap.deviceRecipe?.brewId !== brew) throw new Conflict('в пивоварню загружена программа другой партии — загрузите эту заново')
+}
+
 /** Команда своей пивоварне через агента: 400 — неверные данные, 404 — нет такого (options.notFound), 502 / 504 —
  *  пивоварня не подтвердила или не ответила, 503 — агента нет на связи. */
 export async function breweryCommand<N extends CommandName>(deps: Ctx, viewer: Viewer, name: N, args: CommandArgs<N>,

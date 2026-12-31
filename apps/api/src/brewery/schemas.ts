@@ -80,6 +80,10 @@ export const confirmQuery = z.object({
   device: z.string().max(64).optional().describe('пивоварня, от которой подсказка (кнопка в push)'),
   alert: z.string().max(64).optional().describe('какую подсказку подтверждаем (кнопка в push)'),
 })
+/** Старт со страницы партии (необязательно: без параметра — как раньше): какую партию пивовар запускает. */
+export const startRecipeQuery = z.object({
+  brew: z.string().max(64).optional().describe('партия, программу которой запускаем (страница партии)'),
+})
 export const ackQuery = z.object({
   device: z.string().max(64).optional().describe('пивоварня, от которой закладка (кнопка в push)'),
   brew: z.string().max(64).optional().describe('варка, в которой закладка (кнопка в push)'),

@@ -236,6 +236,27 @@ describe.skipIf(testDatabaseUrl() === undefined || !hasPythonAgent)('пивов�
     expect((await brewer.post(`/brews/${batch.id}/upload`)).status).toBe(409)                  // день позади
   })
 
+  it('две загрузки подряд: «Запустить» со страницы партии А, когда загружена Б, — 409, команда не уходит', async () => {
+    const ctx = await service()
+    const agent = await online(ctx)
+    const { brewer } = ctx
+    const rid = (await ok(brewer, 'POST', '/recipes', shortRecipe)).id
+    const a = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id as string
+    const b = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id as string
+    await ok(brewer, 'POST', `/brews/${a}/upload`)
+    await ok(brewer, 'POST', `/brews/${b}/upload`)                                              // вторая вкладка — позже
+    await eventually(async () => (await brewer.get('/state')).body.deviceRecipe?.brewId === b, 10_000, 'программа Б')
+    const writes = (await agent.writes()).length
+    const refused = await brewer.post(`/recipe/start?brew=${a}`)
+    expect(refused.status).toBe(409)
+    expect(refused.body).toEqual({ detail: 'в пивоварню загружена программа другой партии — загрузите эту заново' })
+    expect((await brewer.post('/recipe/start?brew=не-партия')).status).toBe(409)
+    expect(await agent.writes()).toHaveLength(writes)                                           // пивоварне ничего не ушло
+    expect((await brewer.post(`/recipe/start?brew=${'x'.repeat(65)}`)).status).toBe(422)
+    await ok(brewer, 'POST', `/recipe/start?brew=${b}`)                                         // своя партия — запускается
+    expect((await agent.writes()).slice(-3)).toEqual([{ 1: true }, { 101: 1 }, { 2: true }])
+  })
+
   it('полная варка через HTTP: загрузка, старт, подсказка и кнопка, закладка, конец; поток SSE и push владельцу', async () => {
     const ctx = await service()
     const agent = await online(ctx)

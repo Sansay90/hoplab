@@ -92,7 +92,8 @@ export const useBreweryStore = defineStore('brewery', () => {
   const setManual = async (body: ManualMode) => { await $api('/api/manual', { method: 'POST', body }) }
   const start = async () => { await $api('/api/start', { method: 'POST' }) }
   const pause = async () => { await $api('/api/pause', { method: 'POST' }) }
-  const startRecipe = async () => { await $api('/api/recipe/start', { method: 'POST' }) }
+  // brew — партия, со страницы которой запускают: загружена другая — сервис откажет (409), пивоварне ничего не уйдёт
+  const startRecipe = async (brew?: string) => { await $api('/api/recipe/start', { method: 'POST', query: brew ? { brew } : {} }) }
   const confirmAlert = async () => { await $api('/api/alert/confirm', { method: 'POST' }) }
   const saveSettings = async (body: SettingsUpdate) => { await $api('/api/settings', { method: 'POST', body }) }
   const ackAddition = async (minutes: number) => {

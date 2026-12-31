@@ -6454,6 +6454,18 @@
         "tags": [
           "рецепты"
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "in": "query",
+            "name": "brew",
+            "required": false,
+            "description": "партия, программу которой запускаем (страница партии)"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -6461,6 +6473,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
