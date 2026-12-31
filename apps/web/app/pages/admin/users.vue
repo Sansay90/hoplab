@@ -43,7 +43,8 @@ const date = (t: number) => new Date(t * 1000).toLocaleDateString('ru-RU', { day
           <ul class="divide-y divide-default">
             <li v-for="u in users" :key="u.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
               <Icon :name="u.role === 'admin' ? 'i-lucide-shield' : 'i-lucide-circle-user'" class="size-6 shrink-0 text-muted" />
-              <div class="min-w-0 flex-1">
+              <!-- на телефоне выбор роли — строкой ниже, под текстом: иначе почта и подробности сжаты в узкий столбец -->
+              <div class="min-w-48 flex-1">
                 <div class="truncate font-medium text-highlighted">
                   {{ u.email }}<span v-if="u.id === auth.user?.id" class="font-normal text-muted">{{ SEP }}вы</span>
                 </div>
@@ -56,7 +57,7 @@ const date = (t: number) => new Date(t * 1000).toLocaleDateString('ru-RU', { day
                 :options="ROLES"
                 option-label="label"
                 option-value="value"
-                class="w-44"
+                class="w-44 max-sm:ml-10"
                 aria-label="Роль"
                 @update:model-value="v => v && setRole(u, v as Role)"
               />
