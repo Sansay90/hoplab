@@ -118,6 +118,42 @@ describe.skipIf(testDatabaseUrl() === undefined)('партии сквозь ха
     expect((await ok(brewer, 'POST', `/brews/${batch.id}/finish`)).phase).toBe('fermenting')
   })
 
+  it('загрузка и конец дня одновременно: пока команда шла, партию закончили или удалили — 409, программа осталась', async () => {
+    const { brewer, agent } = await tsOnline()
+    const rid = (await ok(brewer, 'POST', '/recipes', shortRecipe)).id
+    // агент «долго пишет» программу: ответ на загрузку — когда скажет тест
+    const uploads: string[] = []
+    agent.onCommand = (msg) => {
+      if (msg.name !== 'upload') return { ok: true }
+      uploads.push(msg.id)
+      return undefined
+    }
+    const answer = (n: number) => agent.send({ type: 'result', id: uploads[n], ok: true })
+
+    const finished = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id as string
+    const first = brewer.post(`/brews/${finished}/upload`)
+    await waitFor(() => uploads.length === 1, 5000, 'команда загрузки у агента')
+    expect((await ok(brewer, 'POST', `/brews/${finished}/finish`)).phase).toBe('fermenting')
+    answer(0)
+    expect(await first).toMatchObject({ status: 409, body: {
+      detail: 'варочный день этой партии уже закончен — программа осталась в пивоварне, запускать её не нужно',
+    } })
+
+    const removed = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id as string
+    const second = brewer.post(`/brews/${removed}/upload`)
+    await waitFor(() => uploads.length === 2, 5000, 'вторая команда загрузки')
+    await ok(brewer, 'DELETE', `/brews/${removed}`)
+    answer(1)
+    expect(await second).toMatchObject({ status: 409, body: { detail: 'партию удалили — программа осталась в пивоварне, запускать её не нужно' } })
+
+    // обычная загрузка — как раньше
+    const live = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id as string
+    const third = brewer.post(`/brews/${live}/upload`)
+    await waitFor(() => uploads.length === 3, 5000, 'третья команда загрузки')
+    answer(2)
+    expect((await third).status).toBe(200)
+  })
+
   it('полная варка на TS-агенте: события, температура, шаги дня по событиям, итог в журнале', async () => {
     const { brewer, agent } = await tsOnline()
     const rid = (await ok(brewer, 'POST', '/recipes', shortRecipe)).id
