@@ -12,7 +12,22 @@ const accountColumns = {
 export type Account = typeof users.$inferSelect & { hasAvatar: boolean }
 
 const UNIQUE_VIOLATION = '23505'
-const isDuplicate = (e: unknown) => typeof e === 'object' && e !== null && 'code' in e && e.code === UNIQUE_VIOLATION
+const UNIQUE_EMAIL = 'users_email_key'
+const UNIQUE_NICK = 'users_name_key_key'
+
+/**
+ * Нарушена уникальность (SQLSTATE 23505). Drizzle оборачивает ошибку драйвера в DrizzleQueryError, SQLSTATE лежит
+ * в cause — ищем по всей цепочке. constraints — имена ограничений, которые считаются «занято»; другое — не наш случай.
+ */
+function isDuplicate(e: unknown, constraints: string[]): boolean {
+  for (let error = e, depth = 0; typeof error === 'object' && error !== null && depth < 5; depth++) {
+    if ('code' in error && error.code === UNIQUE_VIOLATION) {
+      return !('constraint' in error) || typeof error.constraint !== 'string' || constraints.includes(error.constraint)
+    }
+    error = 'cause' in error ? error.cause : undefined
+  }
+  return false
+}
 
 // ── пользователи ──────────────────────────────────────────────────────────────
 
@@ -58,7 +73,7 @@ export async function saveAccount(db: Db, data: NewAccount, claim?: string): Pro
       : await db.insert(users).values(values).returning({ id: users.id })
     return (row && await accountById(db, row.id)) || 'duplicate'
   } catch (e) {
-    if (isDuplicate(e)) return 'duplicate'
+    if (isDuplicate(e, [UNIQUE_EMAIL, UNIQUE_NICK])) return 'duplicate'
     throw e
   }
 }
@@ -67,7 +82,7 @@ export async function renameUser(db: Db, id: string, name: string, nameKey: stri
   try {
     await db.update(users).set({ name, nameKey }).where(eq(users.id, id))
   } catch (e) {
-    if (isDuplicate(e)) return 'duplicate'
+    if (isDuplicate(e, [UNIQUE_NICK])) return 'duplicate'
     throw e
   }
   return (await accountById(db, id)) ?? 'duplicate'

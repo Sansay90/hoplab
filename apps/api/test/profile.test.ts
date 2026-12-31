@@ -74,6 +74,15 @@ describeDb('профиль', () => {
     expect((await client().patch('/auth/me', { name: 'guest' })).status).toBe(401)
   })
 
+  it('одновременная смена на один ник: один выигрывает, остальные — 400 с русским текстом, не 500', async () => {
+    const { client } = await setup()
+    const people = [...Array<unknown>(8)].map(() => client())
+    for (const [i, person] of people.entries()) await person.signup(`p${i}@test.local`, 'password123', `Brewer${i}`)
+    const results = await Promise.all(people.map(person => person.patch('/auth/me', { name: 'Общий_ник' })))
+    expect(results.map(r => r.status).toSorted()).toEqual([200, ...Array<number>(7).fill(400)])
+    for (const res of results.filter(r => r.status === 400)) expect(res.body.detail).toBe('этот ник занят — придумайте другой')
+  })
+
   it('аватар: квадрат 256 px JPEG, виден гостю, у нового — новый адрес', async () => {
     const { client } = await setup()
     const a = client()
