@@ -1,7 +1,6 @@
 // Варочный день для планировщика (спецификация — service/app/brewery/brewday.py: BrewDayTimers, close_stale; ticker.py):
-// что и когда должно сработать. Сам планировщик, уведомления, push и поток SSE — вторая часть шага 5 плана: ему
-// останется звать эти функции по времени (проход раз в 30 с, как у Python, а к сроку — ровно в nextBrewDayAt) и
-// сразу после записи «step» (brewDayTimers с id партии).
+// что и когда должно сработать. Зовёт их проход таймеров (brews/reminders, remindBrewDay; уведомления, push и поток
+// SSE — там) по времени: раз в 30 с, как у Python, а к сроку — ровно в nextBrewDayAt, и сразу после записи «step».
 //
 // Таймер только напоминает — конец паузы, закладка на кипячении (ключи step-N, add-N-M), если к шагу перешёл пивовар;
 // программа пивоварни напоминает сама. Брошенный варочный день — без дрожжей и «закончить» дольше DAY_SPAN после
@@ -61,8 +60,7 @@ export async function brewDayTimers(deps: Store, now: Date, brewId?: string) {
     const { remember, notify } = dueReminders(items, done, unix(now), BREWDAY_LATE)
     if (remember.length) out.push({ brewId: brew.id, userId: brew.userId, name: brew.name, remember, notify })
   }
-  // шаг 5Б: записать уведомления notify и ключи remember (brew_reminders, sent_at, silent) одной транзакцией,
-  // опубликовать notice в поток и отправить push тем, кто их хочет (ticker.py, Ticker.tick и _push)
+  // отметить и сказать — по одному ключу, однократно: claimBrewDayReminder (планировщик — brews/reminders)
   return out
 }
 
@@ -89,15 +87,16 @@ export async function closeStaleDays(deps: Store, now: Date): Promise<BrewChange
     if (b.dayEndedAt !== null || b.startedAt >= before) return null
     return patchOf(endDay(dayStateOf(b), unix(b.endedAt ?? b.startedAt)))
   })
-  // шаг 5Б: опубликовать brew каждой закрытой партии (streams.brew в BrewDayTimers.tick)
+  // вкладкам — brew каждой закрытой партии: зовущий (планировщик — brews/reminders, remindBrewDay)
   return closed
 }
 
 /** Занять напоминание варочного дня key партии brewId — однократно и только пока оно актуально (день идёт, ведёт его
  *  пивовар, текущий шаг тот же, срок пришёл): под замком партии, в одной транзакции со вставкой ключа в brew_reminders
  *  (on conflict do nothing — периодический проход и проверка сразу после «step» не займут его дважды). Занято —
- *  inside(tx, напоминание, сказать ли) в той же транзакции: там планировщик (шаг 5Б) создаст уведомление; опоздание
- *  больше BREWDAY_LATE — ключ занимается молча (notify: false). null — не занято. SSE и push — после commit. */
+ *  inside(tx, напоминание, сказать ли) в той же транзакции: там проход таймеров создаёт уведомление; опоздание
+ *  больше BREWDAY_LATE — ключ занимается молча (notify: false, silent в brew_reminders). null — не занято. SSE и
+ *  push — после commit. */
 export async function claimBrewDayReminder(deps: Store, brewId: string, key: string, now: Date,
   inside?: (tx: Tx, reminder: Reminder, notify: boolean) => Promise<void>) {
   const id = parseId(brewId)
@@ -115,7 +114,7 @@ export async function claimBrewDayReminder(deps: Store, brewId: string, key: str
     return found !== undefined
   }
   const notify = () => !!found && at - found.at <= BREWDAY_LATE && !found.silent
-  const claimed = await q.claimReminder(deps.db, id, key, { sentAt: now, silent: false }, allowed, PROGRESS_EVENTS,
+  const claimed = await q.claimReminder(deps.db, id, key, () => ({ sentAt: now, silent: !notify() }), allowed, PROGRESS_EVENTS,
     inside && (tx => inside(tx, found!, notify())))
   return claimed && found ? { reminder: found, notify: notify() } : null
 }

@@ -237,8 +237,9 @@ export async function deleteBrew(deps: Store, viewer: Viewer, bid: string) {
 // ── записи ────────────────────────────────────────────────────────────────────
 
 /** Запись в журнал: замер, веха, заметка или переход (у перехода без текста — название этапа или шага). Дрожжи
- *  заданы или вылито — варочный день позади. Не больше ENTRIES_MAX записей (409). */
-export async function addEntry(deps: Store, viewer: Viewer, bid: string, input: EntryIn): Promise<EntryOut> {
+ *  заданы или вылито — варочный день позади. Не больше ENTRIES_MAX записей (409). После перехода к шагу — проход
+ *  таймеров этой партии (deps.jobs; его ошибка — в журнал планировщика, запись уже сделана). */
+export async function addEntry(deps: Pick<Deps, 'db' | 'jobs'>, viewer: Viewer, bid: string, input: EntryIn): Promise<EntryOut> {
   const { value, text } = checked(() => checkEntry(input.kind, input.value, input.text))
   const when = checked(() => checkAt(input.at, nowUnix(), 'время записи'))
   const b = await ownBrew(deps, viewer, bid)
@@ -254,8 +255,9 @@ export async function addEntry(deps: Store, viewer: Viewer, bid: string, input: 
   if (row === 'gone') throw new NotFound(NOT_FOUND)
   if (row === 'full') throw new Conflict(`в журнале варки уже ${ENTRIES_MAX} записей`)
   if (row === 'refused') throw new Conflict(RUNNING_DUMP)
-  // шаг 5Б: запись step — сразу проверить таймеры этой партии (закладка «в начале» и прочее, чему пора сразу;
-  // Python: brewday.tick(None, bid) в router.py)
+  // переход к шагу — таймеры этой партии сразу (закладка «в начале» и прочее, чему пора сразу), не дожидаясь прохода;
+  // планировщик пересчитает и ближайший срок (Python: brewday.tick(None, bid) в router.py)
+  if (input.kind === 'step') await deps.jobs.run('brewday', { scope: b.id })
   return entryView(row)
 }
 

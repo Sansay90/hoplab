@@ -1,12 +1,13 @@
 // Варочный день партии: шаги из рецепта партии, текущий шаг по записям «step» и по событиям пивоварни, таймеры шагов,
 // к которым перешёл пивовар (что и когда сработает — планировщику), конец дня — дрожжи, «закончить» или полтора суток
 // без них; партии с пивоварни — шов для хаба (service/tests/test_brewday.py; journal.py — start_brew, finish_brew,
-// update_brew, close_brews). Уведомления, push и поток SSE — вторая часть шага 5 и шаг 6.
+// update_brew, close_brews); проход таймеров — уведомления в ленте, push и поток SSE (test_step_timers).
 import { DAY_SPAN, uuidv7 } from '@hoplab/core'
 import { eq } from 'drizzle-orm'
 import { expect, it } from 'vitest'
-import { brewDayTimers, claimBrewDayReminder, closeStaleDays, nextBrewDayAt } from '../src/brews'
+import { brewDayTimers, claimBrewDayReminder, closeStaleDays, nextBrewDayAt, remindBrewDay } from '../src/brews'
 import { brewReminders, brews, devices, equipment, events, readings } from '../src/db/schema'
+import type { BusMessage } from '../src/events'
 import { describeDb, useTestDb } from './db'
 import type { Client } from './helpers'
 import { people, shortRecipe } from './recipe'
@@ -230,8 +231,80 @@ describeDb('варочный день', () => {
     expect(await claimBrewDayReminder(deps, bid, 'step-3', date(t0 + 300))).toBeNull()
     const late = await claimBrewDayReminder(deps, bid, 'step-4', date(t0 + 130 + 3 * 3600))      // сервис стоял — молча
     expect(late).toMatchObject({ notify: false, reminder: { key: 'step-4' } })
+    const [row] = await db().select().from(brewReminders).where(eq(brewReminders.key, 'step-4'))
+    expect(row).toMatchObject({ silent: true, sentAt: date(t0 + 130 + 3 * 3600) })                // отмечено молча
     await ok(brewer, 'POST', `/brews/${bid}/entries`, { kind: 'pitch' })
     expect(await claimBrewDayReminder(deps, bid, 'step-5', date(t0 + 130 + 600))).toBeNull()    // день позади
     expect(await claimBrewDayReminder(deps, 'мусор', 'step-5', new Date())).toBeNull()
+  })
+  // test_step_timers: уведомления и push
+  it('проход таймеров: в ленте — kind brew, push — «… — «партия»» по настройке, вкладкам — notice; без повторов; опоздание — молча', async () => {
+    const { app, brewer, rid, me, pushes } = await setup()
+    const bid = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id as string
+    const t0 = now() - 30
+    await ok(brewer, 'POST', `/brews/${bid}/entries`, { kind: 'step', value: 3, at: t0 })      // первая пауза, 2 мин
+    const seen: BusMessage[] = []
+    const stop = app.deps.events.subscribe(me, { send: m => void seen.push(m), close: () => undefined })
+    expect(await remindBrewDay(app.deps, date(t0 + 60))).toBe(0)
+    expect(await remindBrewDay(app.deps, date(t0 + 121))).toBe(1)                              // пауза прошла — напомнили
+    expect(await remindBrewDay(app.deps, date(t0 + 200))).toBe(0)                              // без повторов
+    expect(seen).toEqual([{ type: 'notice', data: {} }])
+    stop()
+    const [n] = await ok(brewer, 'GET', '/notifications')
+    expect(n).toMatchObject({ kind: 'brew', title: 'Пауза 1 — 2 мин прошло', brew: { id: bid, name: shortRecipe.name } })
+    expect(n.text).toMatch(/^Дальше — Пауза 2/)
+    expect(pushes).toEqual([{ userId: me, note: {
+      title: `Пауза 1 — 2 мин прошло — «${shortRecipe.name}»`, body: n.text, tag: `brewday-${bid}`, url: `/brews/${bid}`,
+    } }])
+
+    await ok(brewer, 'POST', `/brews/${bid}/entries`, { kind: 'step', value: 7, at: t0 + 300 })  // кипячение 3 мин
+    expect(await remindBrewDay(app.deps, date(t0 + 300 + 61))).toBe(1)                         // закладка за 2 мин до конца
+    await ok(brewer, 'PUT', '/notifications/settings', { pushBrews: false })
+    expect(await remindBrewDay(app.deps, date(t0 + 300 + 185))).toBe(2)                        // за 1 мин и конец кипячения
+    const titles = (await ok(brewer, 'GET', '/notifications')).map((x: { title: string }) => x.title)
+    expect(titles).toEqual(expect.arrayContaining(['Закладка: Тест-хмель А 10 г', 'Закладка: Тест-хмель Б 5 г', 'Кипячение закончено']))
+    expect(pushes).toHaveLength(2)                                                               // push выключен — на сайте есть
+
+    await ok(brewer, 'POST', `/brews/${bid}/entries`, { kind: 'step', value: 4, at: t0 + 600 })  // пауза 2, 2 мин
+    expect(await remindBrewDay(app.deps, date(t0 + 600 + 3 * 3600))).toBe(0)                   // сервис стоял — молча
+    const silent = await db().select().from(brewReminders).where(eq(brewReminders.key, 'step-4'))
+    expect(silent).toMatchObject([{ silent: true }])
+    await ok(brewer, 'POST', `/brews/${bid}/entries`, { kind: 'pitch' })                         // дрожжи — день позади
+    expect(await remindBrewDay(app.deps, date(t0 + 3600))).toBe(0)
+  })
+
+  it('запись «step» — таймеры этой партии сразу: то, чему уже пора, приходит до ответа', async () => {
+    const { brewer, rid, pushes } = await setup()
+    const bid = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id as string
+    await ok(brewer, 'POST', `/brews/${bid}/entries`, { kind: 'step', value: 3, at: now() - 150 })  // пауза 2 мин уже прошла
+    expect((await ok(brewer, 'GET', '/notifications')).map((x: { title: string }) => x.title)).toEqual(['Пауза 1 — 2 мин прошло'])
+    expect(pushes).toHaveLength(1)
+    await ok(brewer, 'POST', `/brews/${bid}/entries`, { kind: 'note', text: 'заметка' })        // не переход — без прохода
+    expect(await ok(brewer, 'GET', '/notifications')).toHaveLength(1)
+  })
+
+  it('одновременные проходы таймеров — одно уведомление', async () => {
+    const { app, brewer, rid, pushes } = await setup()
+    const bid = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id as string
+    const t0 = now() - 30
+    await ok(brewer, 'POST', `/brews/${bid}/entries`, { kind: 'step', value: 3, at: t0 })
+    const counts = await Promise.all([1, 2, 3].map(() => remindBrewDay(app.deps, date(t0 + 121))))
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(1)
+    expect(pushes).toHaveLength(1)
+    await Promise.all([app.deps.jobs.run('brewday', { now: date(t0 + 125) }), app.deps.jobs.run('brewday', { now: date(t0 + 125), scope: bid })])
+    expect(await ok(brewer, 'GET', '/notifications')).toHaveLength(1)
+  })
+
+  it('проход таймеров закрывает брошенные дни и говорит вкладкам brew', async () => {
+    const { app, brewer, rid, me } = await setup()
+    const brew = await ok(brewer, 'POST', '/brews', { recipeId: rid })
+    const seen: BusMessage[] = []
+    const stop = app.deps.events.subscribe(me, { send: m => void seen.push(m), close: () => undefined })
+    await app.deps.jobs.run('brewday', { now: date(brew.startedAt + DAY_SPAN + 60), scope: brew.id })   // только партия — дни не закрывает
+    expect((await ok(brewer, 'GET', `/brews/${brew.id}`)).phase).toBe('brewday')
+    await app.deps.jobs.run('brewday', { now: date(brew.startedAt + DAY_SPAN + 60) })
+    expect(seen).toEqual([{ type: 'brew', data: { id: brew.id } }])
+    stop()
+    expect((await ok(brewer, 'GET', `/brews/${brew.id}`)).phase).toBe('fermenting')
   })
 })

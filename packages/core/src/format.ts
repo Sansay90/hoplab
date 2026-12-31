@@ -80,6 +80,10 @@ export function ruNum(v: number, digits?: number) {
   return s.replace('.', ',')
 }
 
+/** Число по-русски с ровно digits знаками после запятой — как f"{v:.{digits}f}" у Python (хвостовые нули остаются:
+ *  6,0; ровно посередине — к чётному). Нужно текстам сервиса, где знаков столько же, сколько на сайте (плотность). */
+export const ruFixed = (v: number, digits: number) => pyFixed(v, digits).replace('.', ',')
+
 /** Слово по числу: plural(3, 'шаг', 'шага', 'шагов') → «шага». */
 export function plural(n: number, one: string, few: string, many: string) {
   const m10 = n % 10

@@ -153,11 +153,12 @@ export function fermentFinal(p: Pick<FermentPlanView, 'og'>, plan: PlanIn | null
   return targetOf(plan?.fg, plan?.og, p.og)
 }
 
-/** Плотность value встала заметно выше конечной по плану (в партии — от фактической OG), а этап тёплый (или этапов
- *  нет) — брожение застряло: не переходить дальше, а помочь дрожжам. Как у сервиса (reminders.py, Ferment.stuck). */
-export function fermentStuck(p: FermentPlanView, plan: PlanIn | null | undefined, value: number) {
+/** Плотность value встала заметно выше конечной по плану (в партии — от фактической OG), а этап (stage, иначе идущий)
+ *  тёплый (или этапов нет) — брожение застряло: не переходить дальше, а помочь дрожжам. Как у сервиса (reminders.py,
+ *  Ferment.stuck). */
+export function fermentStuck(p: FermentPlanView, plan: PlanIn | null | undefined, value: number, stage = p.current) {
   const fg = fermentFinal(p, plan)
-  const st = p.stages[p.current]
+  const st = p.stages[stage]
   return fg != null && (!st || st.temp > COLD) && value > fg + STUCK_SG + 1e-9
 }
 
