@@ -27,6 +27,8 @@ export interface StartOptions {
   script?: string
   /** Сколько ждать {"ready": true}. */
   readyTimeoutMs?: number
+  /** Файл памяти агента от прошлого запуска (state()): «перезапуск агента» с той же памятью; его каталог не удаляется. */
+  state?: string
 }
 
 export class PythonAgent {
@@ -35,7 +37,8 @@ export class PythonAgent {
   readonly exited: Promise<number | null>
   readonly output: string[] = []
 
-  private constructor(private readonly proc: ChildProcessWithoutNullStreams, private readonly dir: string) {
+  private constructor(private readonly proc: ChildProcessWithoutNullStreams, private readonly dir: string | null,
+    readonly stateFile: string) {
     this.exited = new Promise((resolve) => {
       proc.once('close', (code) => {
         // процесс вышел — ответов больше не будет
@@ -51,11 +54,12 @@ export class PythonAgent {
   /** Запустить агента и дождаться, пока он поднимется (к сервису он подключается и переподключается сам). Не
    *  поднялся за срок или вышел — процесс убит, временный каталог удалён, ошибка. */
   static async start(url: string, token: string, options: StartOptions = {}): Promise<PythonAgent> {
-    const dir = mkdtempSync(join(tmpdir(), 'hoplab-agent-'))
-    const proc = spawn(options.python ?? AGENT_PYTHON, [options.script ?? SCRIPT, url, token, join(dir, 'state.json')], {
+    const dir = options.state ? null : mkdtempSync(join(tmpdir(), 'hoplab-agent-'))
+    const stateFile = options.state ?? join(dir!, 'state.json')
+    const proc = spawn(options.python ?? AGENT_PYTHON, [options.script ?? SCRIPT, url, token, stateFile], {
       env: { ...process.env, PYTHONPATH: AGENT_DIR, PYTHONUNBUFFERED: '1' },
     })
-    const agent = new PythonAgent(proc, dir)
+    const agent = new PythonAgent(proc, dir, stateFile)
     const lines = createInterface({ input: proc.stdout })
     let timer: NodeJS.Timeout | undefined
     const ready = new Promise<void>((resolve, reject) => {
@@ -119,10 +123,16 @@ export class PythonAgent {
     return (await this.request('buffer')).buffer as number
   }
 
-  /** Остановить (если ещё жив) и удалить временный каталог; повторный вызов безвреден. */
-  async stop() {
+  /** Остановить (если ещё жив) и удалить временный каталог; повторный вызов безвреден. keepState — память агента
+   *  оставить для следующего запуска (start({ state })); каталог тогда удалит тот, кто его возьмёт, — remove(). */
+  async stop(keepState = false) {
     if (this.proc.pid !== undefined && this.proc.exitCode === null && this.proc.signalCode === null) this.proc.kill('SIGKILL')
     if (this.proc.pid !== undefined) await this.exited
-    rmSync(this.dir, { recursive: true, force: true })
+    if (!keepState) this.remove()
+  }
+
+  /** Удалить временный каталог памяти агента. */
+  remove() {
+    if (this.dir) rmSync(this.dir, { recursive: true, force: true })
   }
 }
