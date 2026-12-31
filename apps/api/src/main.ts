@@ -32,9 +32,11 @@ try {
   const jobs = createScheduler({
     log: {
       info: message => logs.current ? logs.current.info(message) : console.info(message),
-      error: (message, error) => logs.current
-        ? logs.current.error(`${message}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`)
-        : console.error(message, error),
+      error: (message, error) => {
+        const text = error == null ? message : `${message}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`
+        if (logs.current) logs.current.error(text)
+        else console.error(text)
+      },
     },
   })
   const deps = {
