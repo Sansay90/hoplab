@@ -1,5 +1,6 @@
 // Профиль: ник при регистрации и его правила, смена ника, аватар, страница пивовара; почта не видна никому, кроме самого
 // пользователя и администратора (service/tests/test_profile.py).
+import { eq } from 'drizzle-orm'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { AVATAR_MAX_BYTES, AVATAR_SIDE } from '../src/auth/avatar'
@@ -8,6 +9,7 @@ import { Invalid } from '../src/errors'
 import { recipes } from '../src/db/schema'
 import { describeDb, useTestDb } from './db'
 import { createClient, createOutbox, makeApp } from './helpers'
+import { shortRecipe } from './recipe'
 import type { Client } from './helpers'
 
 const png = (width = 800, height = 500) =>
@@ -152,5 +154,61 @@ describeDb('профиль', () => {
     const c = client()
     await c.post('/auth/register', { email: 'x@test.local', password: 'password123' })
     expect((await client().get('/brewers/')).status).toBe(404)
+  })
+
+  it('без ника: в каталоге автор безымянный, почты нет; ник появился — виден сразу', async () => {
+    const { client, outbox } = await setup()
+    const [c, guest] = [client(), client()]
+    await c.post('/auth/register', { email: 'no.nick@test.local', password: 'password123', name: '  ' })
+    await c.post('/auth/verify', { token: outbox.link('verify') })
+    const rid = (await c.post('/recipes', shortRecipe)).body.id
+    await c.put(`/recipes/${rid}/visibility`, { visibility: 'public' })
+    const listed = (await guest.get('/recipes')).body
+    expect(listed[0].author.name).toBeNull() // интерфейс: «Неизвестный пивовар»
+    expect(JSON.stringify(listed)).not.toContain('no.nick')
+    expect((await guest.get(`/recipes/${rid}`)).body.meta.author.name).toBeNull()
+    await c.patch('/auth/me', { name: 'Появился' })
+    expect((await guest.get('/recipes')).body[0].author.name).toBe('Появился')
+  })
+
+  it('рецепты пивовара: ?author= — его опубликованные, у него самого — все; почты нет нигде', async () => {
+    const { client, outbox } = await setup()
+    const [author, guest, other] = [client(), client(), client()]
+    await author.signup('secret.person@test.local', 'password123', 'Открытый')
+    await author.post('/auth/verify', { token: outbox.link('verify') })
+    await other.signup('other@test.local', 'password123', 'Другой')
+    const publicId = (await author.post('/recipes', { ...shortRecipe, name: 'Публичный' })).body.id
+    await author.post('/recipes', { ...shortRecipe, name: 'Личный' })
+    await author.put(`/recipes/${publicId}/visibility`, { visibility: 'public' })
+    await other.post('/recipes', { ...shortRecipe, name: 'Чужой личный' })
+
+    const brewer = (await guest.get(`/brewers/${encodeURIComponent('открытый')}`)).body // ник без учёта регистра
+    expect(brewer).toMatchObject({ name: 'Открытый', recipes: 1, avatar: null })
+    const byAuthor = `/recipes?author=${encodeURIComponent('Открытый')}`
+    const names = async (c: typeof guest, url: string) => (await c.get(url)).body.map((r: { name: string }) => r.name).sort()
+    expect(await names(guest, byAuthor)).toEqual(['Публичный'])
+    expect(await names(author, byAuthor)).toEqual(['Личный', 'Публичный'])
+    expect(await names(other, byAuthor)).toEqual(['Публичный']) // чужое личное — не видно
+    expect(await names(guest, `/recipes?author=${encodeURIComponent('никто')}`)).toEqual([])
+    expect(await names(guest, `/recipes?author=${encodeURIComponent('ОТКРЫТЫЙ')}`)).toEqual(['Публичный'])
+    expect((await guest.get(`/recipes?author=${'я'.repeat(41)}`)).status).toBe(422)
+
+    const listed = (await guest.get('/recipes')).body
+    expect(listed.find((r: { name: string }) => r.name === 'Публичный').author).toEqual({ id: brewer.id, name: 'Открытый', avatar: null })
+    const detail = (await guest.get(`/recipes/${publicId}`)).body
+    for (const shown of [brewer, listed, detail]) expect(JSON.stringify(shown)).not.toContain('secret.person') // почты нет
+  })
+
+  it('аватар автора — в каталоге и на странице рецепта: адрес с версией', async () => {
+    const { client } = await setup()
+    const [author, guest] = [client(), client()]
+    const me = (await author.signup('a@test.local', 'password123', 'with_avatar')).body
+    const avatar = (await putAvatar(author, await png())).body.avatar
+    expect(avatar).toMatch(new RegExp(`^/api/avatars/${me.id}\\?v=`))
+    await author.post('/auth/verify/resend')
+    const rid = (await author.post('/recipes', shortRecipe)).body.id
+    await db().update(recipes).set({ visibility: 'public' }).where(eq(recipes.id, rid))
+    expect((await guest.get('/recipes')).body[0].author).toEqual({ id: me.id, name: 'with_avatar', avatar })
+    expect((await guest.get(`/recipes/${rid}`)).body.meta.author.avatar).toBe(avatar)
   })
 })

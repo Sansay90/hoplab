@@ -1,4 +1,4 @@
-// /docs и /openapi.json показывают эндпоинты входа с тегами и описаниями, как у Python-сервиса.
+// /docs и /openapi.json показывают эндпоинты входа и рецептов с тегами и описаниями, как у Python-сервиса.
 import { describe, expect, it } from 'vitest'
 import { makeApp } from './helpers'
 
@@ -18,6 +18,19 @@ const EXPECTED: [method: string, path: string, tag: string, summary: string][] =
   ['put', '/api/admin/users/{uid}/role', 'администрирование', 'Сменить роль'],
   ['get', '/api/brewers/{nick}', 'пивовары', 'Пивовар по нику'],
   ['get', '/api/avatars/{uid}', 'пивовары', 'Аватар — сама картинка'],
+  ['get', '/api/recipes', 'рецепты', 'Опубликованные рецепты и свои, недавно изменённые первыми'],
+  ['get', '/api/recipes/{rid}', 'рецепты', 'Рецепт: свой или опубликованный; meta — автор и что можно тому, кто спрашивает'],
+  ['post', '/api/recipes', 'рецепты', 'Создать рецепт'],
+  ['put', '/api/recipes/{rid}', 'рецепты', 'Сохранить рецепт'],
+  ['delete', '/api/recipes/{rid}', 'рецепты', 'Удалить рецепт'],
+  ['put', '/api/recipes/{rid}/visibility', 'рецепты', 'Опубликовать или снять с публикации'],
+  ['put', '/api/recipes/{rid}/favorite', 'рецепты', 'В избранное'],
+  ['delete', '/api/recipes/{rid}/favorite', 'рецепты', 'Из избранного'],
+  ['put', '/api/recipes/{rid}/vote', 'рецепты', 'Голос за рецепт'],
+  ['get', '/api/recipes/{rid}/photos', 'рецепты', 'Фото пива по рецепту'],
+  ['post', '/api/recipes/{rid}/photos', 'рецепты', 'Добавить фото пива'],
+  ['get', '/api/photos/{pid}', 'рецепты', 'Фото — сама картинка'],
+  ['delete', '/api/photos/{pid}', 'рецепты', 'Удалить фото'],
 ]
 
 describe('документация API', () => {
@@ -34,6 +47,17 @@ describe('документация API', () => {
     const spec = (await app.inject('/openapi.json')).json()
     expect(Object.keys(spec.paths['/api/auth/me/avatar'].put.requestBody.content)).toEqual(['image/jpeg', 'image/png', 'image/webp'])
     expect(Object.keys(spec.paths['/api/avatars/{uid}'].get.responses['200'].content)).toEqual(['image/jpeg'])
+  })
+
+  it('фото: тело — картинки трёх типов; флаги адреса — boolean; ответ — картинка', async () => {
+    const app = await makeApp()
+    const spec = (await app.inject('/openapi.json')).json()
+    const upload = spec.paths['/api/recipes/{rid}/photos'].post
+    expect(Object.keys(upload.requestBody.content)).toEqual(['image/jpeg', 'image/png', 'image/webp'])
+    expect(upload.parameters.find((p: { name: string }) => p.name === 'credit').schema.maxLength).toBe(300)
+    expect(Object.keys(spec.paths['/api/photos/{pid}'].get.responses['200'].content)).toEqual(['image/jpeg', 'image/png', 'image/webp'])
+    const flags = spec.paths['/api/recipes'].get.parameters.map((p: { name: string; schema: { type: string } }) => [p.name, p.schema.type])
+    expect(flags).toEqual([['mine', 'boolean'], ['favorites', 'boolean'], ['author', 'string']])
   })
 
   it('страница /docs открывается', async () => {
