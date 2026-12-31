@@ -30,7 +30,7 @@ export default defineNuxtPlugin({
     const offAction = brewery.$onAction(({ name, args }) => {
       // снимок несёт время агента (timer.at) — по нему вкладка узнаёт сдвиг часов
       if (name === 'applySnapshot') feed({ type: 'clock', at: (args[0] as Snapshot).timer.at, now: nowS() })
-      // поток (пере)подключился — сдвиг часов набирается заново: часы агента могли поправить, пока связи не было
+      // поток (пере)подключился — первый снимок из памяти сервиса сдвиг часов не уточняет
       if (name === 'setConnected' && args[0] === true) feed({ type: 'open', now: nowS() })
       if (name !== 'pushEvent') return
       const e = args[0] as BrewEvent

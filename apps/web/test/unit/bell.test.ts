@@ -99,13 +99,17 @@ describe('звук событий варки', () => {
     expect(run([fixed.ev('end', FRESH_S + 5, later + 1)], healed.bell).played).toEqual([])
   })
 
-  it('поток переподключился: сдвиг часов набирается заново сразу', () => {
-    const fixed = clocks(0)
-    const before = run(snaps(300, 0, 200))
+  it('поток переподключился: сдвиг не сбрасывается, давний снимок из памяти сервиса его не уточняет', () => {
+    const c = clocks(0)
+    const before = run(snaps(0, 0, 200))
+    // через 10 минут без связи: первый снимок — последний известный сервису, ему 10 минут; следом — задержанное событие
     const { played } = run([
-      { type: 'open', now: 259 }, fixed.snap(260), fixed.ev('end', 0.2, 261), fixed.ev('end', FRESH_S + 5, 262),
+      { type: 'open', now: 800 }, { type: 'clock', at: BASE + 200, now: 800 },
+      c.ev('end', 590, 801), c.ev('end', 0.2, 802),
     ], before.bell)
-    expect(played).toEqual([[261, 'end']])
+    expect(played).toEqual([[802, 'end']])
+    // без переподключения тот же давний снимок сдвиг тоже не увеличил бы (он уменьшается сразу, растёт — по окну)
+    expect(run([{ type: 'clock', at: BASE + 200, now: 800 }, c.ev('end', 590, 801)], before.bell).played).toEqual([])
   })
 
   for (const skew of [0, 300]) {
