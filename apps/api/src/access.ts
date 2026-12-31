@@ -6,7 +6,7 @@
 // | смотреть опубликованные рецепты и их фото                        |  да   |      да      |  да   |
 // | свои рецепты: создать, править, удалить, добавить фото           |       |      да      |  да   |
 // | опубликовать свой рецепт (почта подтверждена)                    |       |      да      |  да   |
-// | своя пивоварня, варки, уведомления                               |       |      да      |  да   |
+// | своя пивоварня, оборудование, варки, уведомления                 |       |      да      |  да   |
 // | снять с публикации или удалить чужой опубликованный рецепт, фото |       |              |  да   |
 // | пользователи и их роли                                           |       |              |  да   |
 //
@@ -29,6 +29,11 @@ export interface RecipeAccess {
   visibility: string
 }
 
+/** Что права знают об оборудовании и других личных записях: чьё. */
+export interface OwnedAccess {
+  userId: string
+}
+
 export function isAdmin(user: Actor) {
   return user !== null && user.role === ADMIN
 }
@@ -48,4 +53,9 @@ export function canModerate(user: Actor, recipe: RecipeAccess) {
 
 export function canPublish(user: Actor) {
   return user !== null && user.emailVerifiedAt !== null
+}
+
+/** Своё оборудование: смотреть, менять, удалять — только владелец (администратор тоже: это частные данные). */
+export function canManageEquipment(user: Actor, item: OwnedAccess) {
+  return user !== null && item.userId === user.id
 }

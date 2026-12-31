@@ -11,7 +11,8 @@
     "lint:fix": "pnpm -r lint:fix",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "knip": "pnpm -r knip"
+    "knip": "pnpm -r knip",
+    "new:module": "pnpm --filter @hoplab/api new:module"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",

@@ -1,6 +1,6 @@
 // Права на рецепты (service/app/access.py): гость, автор, чужой пользователь, администратор.
 import { describe, expect, it } from 'vitest'
-import { PRIVATE, PUBLIC, canEdit, canModerate, canPublish, canView, isAdmin } from '../src/access'
+import { PRIVATE, PUBLIC, canEdit, canManageEquipment, canModerate, canPublish, canView, isAdmin } from '../src/access'
 import type { Actor, RecipeAccess } from '../src/access'
 import { parseId } from '../src/ids'
 
@@ -31,6 +31,12 @@ describe('права', () => {
     expect(canModerate(admin, priv)).toBe(false)
     expect(canModerate(admin, { userId: 'root', visibility: 'public' })).toBe(false)
     expect([canModerate(author, pub), canModerate(null, pub)]).toEqual([false, false])
+  })
+
+  it('оборудование — только владелец, и администратор чужое не трогает', () => {
+    const mine = { userId: 'a' }
+    expect([canManageEquipment(author, mine), canManageEquipment(stranger, mine), canManageEquipment(admin, mine), canManageEquipment(null, mine)])
+      .toEqual([true, false, false, false])
   })
 
   it('публиковать — с подтверждённой почтой', () => {

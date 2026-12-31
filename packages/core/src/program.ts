@@ -24,6 +24,15 @@ export interface ProgramWatts {
 // ── программа пивоварни и закладки (как в сервисе, program.py) ───────────────
 export type ProgramSource = Pick<RecipeInput, 'mash' | 'heat' | 'boil' | 'hops' | 'miscs' | 'fermentables'>
 
+/** Мощность на шагах рецепта партии — по паузам, кипячению и нагреву; не задана нигде — null
+ *  (service/app/recipes/program.py, program_watts). */
+export function programWatts(r: Pick<RecipeInput, 'mash' | 'heat' | 'boil'>): ProgramWatts | null {
+  const mash = (r.mash ?? []).flatMap(s => s.watts != null ? [s.watts] : [])
+  const boil = r.boil?.watts ?? null
+  const heat = r.heat?.watts ?? null
+  return mash.length || boil != null || heat != null ? { mash, boil, heat } : null
+}
+
 /** Шаг «Нагрев» своей мощностью: после засыпи ещё минута догрева затора на ней (как HEAT_MINUTES в program.py). */
 export const HEAT_MINUTES = 1
 

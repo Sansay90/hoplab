@@ -45,7 +45,6 @@ export const adminUserSchema = z.object({
   recipes: z.number().int().describe('рецептов всего, личных и опубликованных'),
 })
 
-export const okSchema = z.object({ ok: z.boolean() })
 export const uidParams = z.object({ uid: z.string() })
 export const nickParams = z.object({ nick: z.string() })
 
