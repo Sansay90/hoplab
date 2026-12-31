@@ -1,7 +1,9 @@
-# Hoplab на сервере: Postgres, API (Fastify на Node) и интерфейс (сервер Nuxt). Лежит в /opt/hoplab, туда же его кладёт
-# выкатка (.github/workflows/deploy.yml) вместе с новыми образами. Настройки — /opt/hoplab/.env (образец —
-# deploy/.env.example). HTTPS и домен — nginx на сервере (deploy/nginx.conf): /api (в том числе WebSocket агентов
-# /api/agent и поток событий) → api, остальное → web; оба слушают только 127.0.0.1.
+# Hoplab на сервере: Postgres, API (Fastify на Node) и интерфейс (сервер Nuxt). Лежит в /opt/hoplab: его кладёт туда
+# выкатка из GitHub (.github/workflows/deploy.yml, запуск вручную) или руками (deploy/README.md). Настройки —
+# /opt/hoplab/.env (образец — deploy/.env.example). HTTPS и домен — nginx на сервере (deploy/nginx.conf): /api (в том
+# числе WebSocket агентов /api/agent и поток событий) → api, остальное → web; оба слушают только 127.0.0.1.
+# Образы — из ghcr (тег APP_TAG, по умолчанию latest); на сервере без доступа к ghcr — свои теги в .env:
+# API_IMAGE=hoplab-api:<тег>, WEB_IMAGE=hoplab-web:<тег> (образы, загруженные docker load).
 # Прежний стек (сервис на Python) — compose.legacy.yaml, только для отката.
 name: hoplab
 
@@ -47,7 +49,7 @@ services:
       retries: 10
 
   api:
-    image: ghcr.io/sansay90/hoplab-api:${APP_TAG:-latest}
+    image: ${API_IMAGE:-ghcr.io/sansay90/hoplab-api:${APP_TAG:-latest}}
     restart: unless-stopped
     depends_on:
       db:
@@ -76,7 +78,7 @@ services:
       start_period: 15s
 
   web:
-    image: ghcr.io/sansay90/hoplab-web:${APP_TAG:-latest}
+    image: ${WEB_IMAGE:-ghcr.io/sansay90/hoplab-web:${APP_TAG:-latest}}
     restart: unless-stopped
     depends_on:
       api:
