@@ -15,8 +15,9 @@ COPY packages/core packages/core
 COPY apps/api apps/api
 # бандл: @hoplab/core внутрь, остальные зависимости — внешние
 RUN pnpm --filter @hoplab/api build
-# только прод-зависимости api (без core: он уже в бандле)
-RUN pnpm --filter @hoplab/api deploy --legacy --prod /out && cp -r apps/api/dist /out/dist
+# только прод-зависимости api (без core: он уже в бандле); pnpm deploy уже кладёт туда и dist — заменяем своей сборкой,
+# иначе cp положит её внутрь (dist/dist)
+RUN pnpm --filter @hoplab/api deploy --legacy --prod /out && rm -rf /out/dist && cp -r apps/api/dist /out/dist
 
 FROM node:24-alpine
 # tzdata — чтобы TZ действовал (в alpine часовых поясов нет)
