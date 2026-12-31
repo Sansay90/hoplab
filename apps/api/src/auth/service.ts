@@ -54,7 +54,7 @@ export function toMe(user: Account): Me {
   }
 }
 
-const avatarUrl = (id: string, version: number, has: boolean) => has ? `/api/avatars/${id}?v=${version}` : null
+export const avatarUrl = (id: string, version: number, has: boolean) => has ? `/api/avatars/${id}?v=${version}` : null
 const unix = (date: Date) => date.getTime() / 1000
 
 // ── лимиты и адрес сайта ──────────────────────────────────────────────────────

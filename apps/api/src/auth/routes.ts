@@ -2,7 +2,9 @@
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { AppError, Unauthorized } from '../errors'
+import { Unauthorized } from '../errors'
+import { IMAGE_TYPES } from '../photos'
+import { acceptRawBody } from '../raw-body'
 import { AVATAR_MAX_BYTES } from './avatar'
 import {
   adminUserSchema, brewerSchema, credentialsSchema, emailSchema, meSchema, nameSchema, nickParams, okSchema, registerSchema,
@@ -12,7 +14,6 @@ import * as service from './service'
 import type { Account } from './service'
 import { SESSION_COOKIE, clearSessionCookie, requireAdmin, requireUser, setSessionCookie } from './session'
 
-const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const TOO_BIG = `картинка больше ${AVATAR_MAX_BYTES / 1024 / 1024} МБ`
 
 const sourceOf = (request: FastifyRequest): service.Source => ({
@@ -84,26 +85,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
 
   // тело — сама картинка: свой разбор, любой Content-Type (тип проверяется по сигнатуре файла, а не по заголовку)
   await app.register(async (scope) => {
-    scope.removeAllContentTypeParsers() // и JSON, и text/plain здесь — тоже просто байты картинки
-    scope.addContentTypeParser('*', (request, payload, done) => {
-      let finished = false
-      const finish = (error: Error | null, body?: Buffer) => {
-        if (finished) return
-        finished = true
-        if (error) request.raw.resume() // остаток тела не читаем, но и обрыва клиенту не устраиваем
-        done(error, body)
-      }
-      if (Number(request.headers['content-length'] ?? 0) > AVATAR_MAX_BYTES) return finish(new AppError(TOO_BIG, 413))
-      const chunks: Buffer[] = []
-      let size = 0
-      payload.on('data', (chunk: Buffer) => {
-        size += chunk.length
-        if (size > AVATAR_MAX_BYTES) finish(new AppError(TOO_BIG, 413))
-        else chunks.push(chunk)
-      })
-      payload.on('end', () => finish(null, Buffer.concat(chunks)))
-      payload.on('error', (error: Error) => finish(error))
-    })
+    acceptRawBody(scope, AVATAR_MAX_BYTES, TOO_BIG)
 
     scope.put('/auth/me/avatar', {
       onRequest: requireUser,
@@ -111,7 +93,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
         tags: ['вход'],
         summary: 'Поставить аватар',
         description: 'Тело — сама картинка, JPEG, PNG или WebP, до 5 МБ; сервис обрежет её до квадрата 256 px.',
-        consumes: AVATAR_TYPES,
+        consumes: [...IMAGE_TYPES],
         body: z.custom<Buffer>(value => Buffer.isBuffer(value)).meta({ type: 'string', format: 'binary' }).optional(),
         response: { 200: meSchema },
       },
