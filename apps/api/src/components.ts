@@ -47,5 +47,8 @@ export const mergeInputOutput: SwaggerTransformObject = (document) => {
       return [key, fix(item)]
     }))
   }
-  return fix(doc) as ReturnType<SwaggerTransformObject>
+  const fixed = fix(doc) as { components: { schemas: Record<string, unknown> } }
+  // порядок компонент не зависит от порядка загрузки модулей (в сборке он другой, чем в dev): по алфавиту, как у FastAPI
+  fixed.components.schemas = Object.fromEntries(Object.entries(fixed.components.schemas).sort(([a], [b]) => a < b ? -1 : 1))
+  return fixed as ReturnType<SwaggerTransformObject>
 }
