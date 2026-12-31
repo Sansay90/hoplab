@@ -5,6 +5,7 @@ import { ConfigError, loadConfigFromProcess } from './config'
 import { createDb, migrateDb } from './db'
 import { createEventBus } from './events'
 import { createMailer } from './mail'
+import { createImageGate } from './photos'
 import { createPusher } from './push'
 import { createAuthLimits } from './throttle'
 
@@ -24,7 +25,7 @@ try {
     error: message => logs.current ? logs.current.error(message) : console.error(message),
   })
   const events = createEventBus()
-  const deps = { config, db, mailer, limits: createAuthLimits(), events, pusher }
+  const deps = { config, db, mailer, limits: createAuthLimits(), events, pusher, images: createImageGate() }
   // не вышло поднять приложение — пул закрываем, иначе процесс не завершится
   const app = await migrateDb(db).then(() => buildApp(deps)).catch(async (e: unknown) => {
     await db.$client.end()

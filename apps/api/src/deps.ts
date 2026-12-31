@@ -4,6 +4,7 @@ import type { Config } from './config'
 import type { Db } from './db'
 import type { EventBus } from './events'
 import type { Mailer } from './mail'
+import type { ImageGate } from './photos'
 import type { Pusher } from './push'
 import type { AuthLimits } from './throttle'
 
@@ -19,6 +20,8 @@ export interface Deps {
   events: EventBus
   /** Web Push на устройства; без ключа VAPID выключен (enabled = false); в тестах — подмена со списком отправленного. */
   pusher: Pusher
+  /** Очередь разбора картинок (фото рецептов и аватары): по одной за раз, память контейнера мала. */
+  images: ImageGate
 }
 
 declare module 'fastify' {

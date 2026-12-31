@@ -19,6 +19,7 @@ import { equipmentRoutes } from './equipment'
 import { AppError } from './errors'
 import { healthRoutes } from './health'
 import { notificationRoutes } from './notifications'
+import { configureImages } from './photos'
 import { pushRoutes } from './push'
 import { recipeRoutes } from './recipes'
 import { streamRoutes } from './streams'
@@ -60,6 +61,7 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   }).withTypeProvider<ZodTypeProvider>()
 
   app.decorate('deps', deps)
+  configureImages() // sharp: без кеша и в один поток — память контейнера мала
   // закрытие приложения закрывает и пул базы
   app.addHook('onClose', async () => {
     await deps.db.$client.end()

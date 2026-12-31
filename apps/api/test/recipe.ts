@@ -45,10 +45,10 @@ export async function publishedRecipe(owner: Client) {
 
 /** Люди и приложение: owner — администратор с подтверждённой почтой, second — пользователь без подтверждения,
  *  guest — гость. Ящик писем и своя база — как в тестах роли. */
-export async function people(db: Db) {
+export async function people(db: Db, extra: Parameters<typeof makeApp>[2] = {}) {
   const outbox = createOutbox()
   const push = createPushOutbox()
-  const app: TestApp = await makeApp({}, db, { mailer: outbox.mailer, pusher: push.pusher })
+  const app: TestApp = await makeApp({}, db, { mailer: outbox.mailer, pusher: push.pusher, ...extra })
   const [owner, second, guest] = [createClient(app), createClient(app), createClient(app)]
   await owner.signup('owner@test.local', 'password123', 'owner')
   await owner.post('/auth/verify', { token: outbox.link('verify') })

@@ -7,7 +7,7 @@ export const AVATAR_MAX_BYTES = 5 * 1024 * 1024
 
 /** Аватар из присланной картинки. Unsupported — не картинка или не открывается. */
 export async function prepareAvatar(data: Buffer) {
-  const { image } = openImage(data)
+  const { image } = await openImage(data)
   try {
     return await image
       .rotate() // по EXIF

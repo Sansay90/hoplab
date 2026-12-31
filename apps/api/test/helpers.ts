@@ -7,6 +7,7 @@ import { createEventBus } from '../src/events'
 import { createAuthLimits } from '../src/throttle'
 import type { Deps } from '../src/deps'
 import type { Mailer } from '../src/mail'
+import { createImageGate } from '../src/photos'
 import type { PushNote, Pusher } from '../src/push'
 import type { Config } from '../src/config'
 
@@ -51,12 +52,12 @@ export type TestApp = Awaited<ReturnType<typeof makeApp>>
 export async function makeApp(
   env: Record<string, string> = {},
   db = createDb('postgresql://hoplab@127.0.0.1:1/none'),
-  extra: Partial<Pick<Deps, 'mailer' | 'limits' | 'pusher' | 'events'>> = {},
+  extra: Partial<Pick<Deps, 'mailer' | 'limits' | 'pusher' | 'events' | 'images'>> = {},
   options: BuildOptions = {},
 ) {
   const app = await buildApp({
     config: testConfig(env), db, mailer: createOutbox().mailer, limits: createAuthLimits(),
-    events: createEventBus(), pusher: createPushOutbox().pusher, ...extra,
+    events: createEventBus(), pusher: createPushOutbox().pusher, images: createImageGate(), ...extra,
   }, { logger: false, ...options })
   app.post('/api/echo', {
     schema: { body: z.object({ name: z.string().min(2), count: z.number().int().optional() }) },
