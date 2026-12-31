@@ -178,7 +178,7 @@ for i in 1 2 3 4; do
 done
 ok "4 одновременные загрузки 12 Мпкс обработаны ($(cat "$WORK"/par?.code | tr '\n' ' '))"
 # не картинка — отказ, а не падение
-[ "$(code -b "$JAR" -X POST -H 'Content-Type: image/png' --data-binary 'not an image' "$API/recipes/$RID/photos")" = 400 ] && ok "не картинка — 400" || fail "не картинка — 400"
+[ "$(code -b "$JAR" -X POST -H 'Content-Type: image/png' --data-binary 'not an image' "$API/recipes/$RID/photos")" = 415 ] && ok "не картинка — 415" || fail "не картинка: ждали 415"
 
 step "Память после загрузок"
 stats "$DB_C" "$API_C" "$WEB_C"
