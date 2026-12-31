@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { AppError, Conflict, Forbidden, Invalid, Lost, NotFound, Offline, Unsupported } from '../src/errors'
+import { AppError, Conflict, Forbidden, Invalid, Lost, NotFound, Offline, TooMany, Unauthorized, Unsupported } from '../src/errors'
 import { makeApp } from './helpers'
 
 // ошибка предметной области → код ответа и тело {detail}
 const cases: [string, AppError, number, string][] = [
   ['Invalid', new Invalid('неверные данные'), 400, 'неверные данные'],
+  ['Unauthorized', new Unauthorized('войдите'), 401, 'войдите'],
+  ['TooMany', new TooMany('слишком много попыток'), 429, 'слишком много попыток'],
   ['Forbidden', new Forbidden('нельзя'), 403, 'нельзя'],
   ['NotFound', new NotFound('нет такого'), 404, 'нет такого'],
   ['Conflict', new Conflict('нельзя в этом состоянии'), 409, 'нельзя в этом состоянии'],
