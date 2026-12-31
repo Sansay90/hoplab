@@ -4,6 +4,7 @@
 // editable — рецепт свой (добавить и удалить фото), moderate — администратор у чужого (только удалить).
 // Удалить — кнопкой на миниатюре и в просмотре.
 import type { Photo } from '~/types'
+import { WlIconButton, WlSpinner } from 'legato-ui'
 
 const props = defineProps<{ recipeId: string; editable?: boolean; moderate?: boolean }>()
 const { $api } = useNuxtApp()
@@ -66,33 +67,31 @@ const credits = computed(() => photos.value.map(p => p.credit).filter((c): c is 
           <img :src="photoUrl(p.id, true)" alt="" loading="lazy" class="size-full object-cover transition duration-300 group-hover/photo:scale-105">
         </button>
         <!-- удалить — видно всегда, без наведения: так его находят -->
-        <UButton
+        <WlIconButton
           v-if="editable || moderate"
           icon="i-lucide-trash-2"
-          color="neutral"
-          variant="solid"
+          variant="secondary"
           size="sm"
-          square
-          class="absolute top-1.5 right-1.5 bg-default/85 text-default shadow-sm hover:bg-default hover:text-error"
+          class="absolute top-1.5 right-1.5 shadow-sm hover:text-error"
           :aria-label="`Удалить фото ${i + 1}`"
           @click="remove(p)"
         />
       </div>
       <div v-for="n in uploading" :key="`up-${n}`" class="grid aspect-4/3 h-32 shrink-0 place-items-center rounded-lg bg-elevated">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-muted" />
+        <WlSpinner />
       </div>
       <button
         v-if="editable"
         type="button"
-        class="flex aspect-4/3 h-32 shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-accented text-sm text-muted transition hover:border-primary hover:text-highlighted focus-visible:outline-2 focus-visible:outline-primary"
+        class="flex aspect-4/3 h-32 shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-accented text-base text-muted transition hover:border-primary hover:text-highlighted focus-visible:outline-2 focus-visible:outline-primary"
         @click="input?.click()"
       >
-        <UIcon name="i-lucide-camera" class="size-5" />
+        <Icon name="i-lucide-camera" class="size-5" />
         Добавить фото
       </button>
       <input v-if="editable" ref="input" type="file" accept="image/jpeg,image/png,image/webp" multiple class="hidden" @change="add">
     </div>
-    <p v-if="credits.length" class="mt-1.5 truncate text-[11px] text-dimmed" :title="credits.join('; ')">Фото: {{ credits.join('; ') }}</p>
+    <p v-if="credits.length" class="mt-1.5 truncate text-sm text-muted" :title="credits.join('; ')">Фото: {{ credits.join('; ') }}</p>
 
     <RecipePhotoViewer v-model:index="current" :photos="photos" :removable="editable || moderate" @remove="remove" />
   </div>

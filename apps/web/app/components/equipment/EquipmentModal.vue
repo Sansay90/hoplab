@@ -4,6 +4,7 @@
 import type { Equipment, EquipmentKindInfo } from '~/types'
 import type { EquipmentValues } from '@hoplab/core'
 import { equipmentBody, equipmentDefaults } from '@hoplab/core'
+import { WlButton, WlDialog, WlField, WlInput } from 'legato-ui'
 
 const props = defineProps<{ systemsOnly?: boolean }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -18,12 +19,15 @@ const groups = computed(() => categories.value
 const kind = ref<EquipmentKindInfo | null>(null)
 const name = ref('')
 const values = ref<EquipmentValues>({})
+// образец проверки формы на Legato (useFormCheck): ошибка — у поля, после касания или попытки сохранить
+const check = useFormCheck(() => ({ name: name.value }), s => (s.name.trim() ? [] : [{ name: 'name', message: 'Введите название' }]))
 
 watch(open, (on) => {
   if (!on) return
   kind.value = null
   name.value = ''
   values.value = {}
+  check.reset()
 })
 
 function choose(k: EquipmentKindInfo) {
@@ -43,52 +47,63 @@ async function save() {
 </script>
 
 <template>
-  <UModal
-    v-model:open="open"
-    title="Добавить оборудование"
-    :description="kind ? kind.label : systemsOnly ? 'На чём вы варите?' : 'Что добавить?'"
-    :ui="{ content: 'sm:max-w-2xl' }"
-  >
-    <template #body>
-      <div v-if="!kind" class="space-y-6">
-        <section v-for="g in groups" :key="g.id">
-          <h3 class="mb-2 text-xs font-medium tracking-wider text-dimmed uppercase">{{ g.label }}</h3>
-          <div class="grid gap-2 sm:grid-cols-2">
-            <button
-              v-for="k in g.kinds"
-              :key="k.id"
-              type="button"
-              class="flex items-start gap-3 rounded-xl p-3 text-left ring ring-default transition hover:bg-elevated/60 hover:ring-accented focus-visible:outline-2 focus-visible:outline-primary"
-              @click="choose(k)"
-            >
-              <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
-                <UIcon :name="equipmentIcon(k.id)" class="size-5" />
-              </span>
-              <span class="min-w-0">
-                <span class="block text-base font-semibold text-highlighted">{{ k.label }}</span>
-                <span class="mt-0.5 block text-sm text-muted">{{ k.hint }}</span>
-              </span>
-            </button>
-          </div>
-        </section>
-      </div>
-      <form v-else id="equipment-form" class="space-y-4" @submit.prevent="save">
-        <UFormField label="Название">
-          <UInput v-model="name" size="lg" maxlength="60" class="w-full" />
-        </UFormField>
-        <EquipmentFields v-model="values" :kind="kind" />
-        <p v-if="kind.system" class="text-sm text-muted">Не знаете своих цифр — оставьте средние и поправьте после пары варок.</p>
-      </form>
-    </template>
+  <WlDialog v-model:visible="open" header="Добавить оборудование" width="44rem" fullscreen="mobile">
+    <p class="mb-5 text-base text-muted">{{ kind ? kind.label : systemsOnly ? 'На чём вы варите?' : 'Что добавить?' }}</p>
+    <div v-if="!kind" class="space-y-6">
+      <section v-for="g in groups" :key="g.id">
+        <h3 class="mb-2 text-sm font-medium tracking-wider text-muted uppercase">{{ g.label }}</h3>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <button
+            v-for="k in g.kinds"
+            :key="k.id"
+            type="button"
+            class="flex items-start gap-3 rounded-xl border border-default bg-default p-3 text-left transition hover:border-accented hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
+            @click="choose(k)"
+          >
+            <span class="grid size-11 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+              <Icon :name="equipmentIcon(k.id)" class="size-6" />
+            </span>
+            <span class="min-w-0">
+              <span class="block text-base font-semibold text-highlighted">{{ k.label }}</span>
+              <span class="mt-0.5 block text-sm text-muted">{{ k.hint }}</span>
+            </span>
+          </button>
+        </div>
+      </section>
+    </div>
+    <form v-else id="equipment-form" class="space-y-4" novalidate @submit.prevent="check.submit(save)">
+      <WlField v-slot="field" label="Название" required :error="check.error('name')">
+        <WlInput
+          :id="field.inputId"
+          v-model="name"
+          size="lg"
+          maxlength="60"
+          class="w-full"
+          :invalid="field.invalid"
+          :aria-describedby="field.ariaDescribedby"
+          :aria-invalid="field.ariaInvalid"
+          @blur="check.touch('name')"
+        />
+      </WlField>
+      <EquipmentFields v-model="values" :kind="kind" />
+      <p v-if="kind.system" class="text-base text-muted">Не знаете своих цифр — оставьте средние и поправьте после пары варок.</p>
+    </form>
+
     <template #footer>
       <div class="flex w-full justify-between gap-2">
-        <UButton v-if="kind" label="Назад" icon="i-lucide-arrow-left" color="neutral" variant="ghost" size="lg" @click="kind = null" />
+        <WlButton v-if="kind" variant="ghost" size="lg" @click="kind = null">
+          <template #icon><Icon name="i-lucide-arrow-left" class="size-5" /></template>
+          Назад
+        </WlButton>
         <span v-else />
         <div class="flex gap-2">
-          <UButton label="Отмена" color="neutral" variant="ghost" size="lg" @click="open = false" />
-          <UButton v-if="kind" type="submit" form="equipment-form" label="Добавить" icon="i-lucide-check" size="lg" :loading="pending" :disabled="!name.trim()" />
+          <WlButton variant="ghost" size="lg" @click="open = false">Отмена</WlButton>
+          <WlButton v-if="kind" type="submit" form="equipment-form" variant="primary" size="lg" :loading="pending">
+            <template #icon><Icon name="i-lucide-check" class="size-5" /></template>
+            Добавить
+          </WlButton>
         </div>
       </div>
     </template>
-  </UModal>
+  </WlDialog>
 </template>

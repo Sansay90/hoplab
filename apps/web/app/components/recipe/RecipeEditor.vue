@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { RecipeDraft } from '@hoplab/core'
 import { blankRecipe, calcRecipe, toDraft, toRecipe, validateRecipe, waterVolumes } from '@hoplab/core'
+import { WlAlert, WlButton, WlIconButton, WlSpinner, WlTag, useWlToast } from 'legato-ui'
 // Создание и правка рецепта. id = null — новый (from — копия существующего). Разделы формы — editor/.
 
 const props = defineProps<{ id: string | null; from?: string | null }>()
@@ -8,7 +9,7 @@ const props = defineProps<{ id: string | null; from?: string | null }>()
 const { $api } = useNuxtApp()
 const { exec, pending } = useCommand()
 const confirm = useConfirm()
-const toast = useToast()
+const toast = useWlToast()
 
 // исходные данные: рецепт (свой — правка, from — копия), ограничения пивоварни и профиль оборудования
 const sourceId = computed(() => props.id ?? props.from ?? null)
@@ -40,7 +41,7 @@ function init() {
   }
   if (!base) return navigateTo('/recipes', { replace: true })
   if (!base.meta.canEdit) {                                // чужой рецепт — правится своя копия
-    toast.add({ title: 'Это чужой рецепт', description: 'Правки сохранятся в вашу копию.', icon: 'i-lucide-copy' })
+    toast.info('Это чужой рецепт', { detail: 'Правки сохранятся в вашу копию.' })
     return navigateTo({ path: '/recipes/new', query: { from: props.id } }, { replace: true })
   }
   draft.value = toDraft(base)
@@ -79,23 +80,26 @@ async function save() {
 </script>
 
 <template>
-  <UDashboardPanel id="recipe-editor">
+  <PagePanel id="recipe-editor">
     <template #header>
-      <UDashboardNavbar :title="id ? 'Правка рецепта' : 'Новый рецепт'">
+      <PageNavbar :title="id ? 'Правка рецепта' : 'Новый рецепт'">
         <template #leading>
-          <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" :to="back" aria-label="Назад" />
+          <WlIconButton icon="i-lucide-arrow-left" :to="back" aria-label="Назад" />
         </template>
         <template v-if="draft" #right>
-          <UBadge v-if="dirty" color="warning" variant="subtle" label="не сохранён" class="hidden sm:inline-flex" />
-          <UButton color="neutral" variant="ghost" label="Отмена" :to="back" />
-          <UButton icon="i-lucide-save" label="Сохранить" :loading="pending" :disabled="!!errors.length || (!!id && !dirty)" @click="save" />
+          <WlTag v-if="dirty" tone="warning" size="sm" class="hidden sm:inline-flex">не сохранён</WlTag>
+          <WlButton variant="ghost" :to="back">Отмена</WlButton>
+          <WlButton variant="primary" :loading="pending" :disabled="!!errors.length || (!!id && !dirty)" @click="save">
+            <template #icon><Icon name="i-lucide-save" class="size-5" /></template>
+            Сохранить
+          </WlButton>
         </template>
-      </UDashboardNavbar>
+      </PageNavbar>
     </template>
 
     <template #body>
       <div v-if="!draft || !limits" class="m-auto">
-        <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-muted" />
+        <WlSpinner size="lg" />
       </div>
 
       <div v-else class="mx-auto grid w-full max-w-7xl gap-6 pb-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
@@ -115,15 +119,13 @@ async function save() {
         <aside class="space-y-4 xl:sticky xl:top-0 xl:self-start">
           <RecipeEditorSummary v-model="draft" :calc="calc" />
 
-          <UAlert v-if="errors.length" color="error" variant="subtle" icon="i-lucide-circle-alert" title="Пока нельзя сохранить">
-            <template #description>
-              <ul class="mt-1 list-disc space-y-0.5 pl-4">
-                <li v-for="e in errors" :key="e">{{ e }}</li>
-              </ul>
-            </template>
-          </UAlert>
+          <WlAlert v-if="errors.length" tone="danger" title="Пока нельзя сохранить">
+            <ul class="mt-1 list-disc space-y-0.5 pl-4">
+              <li v-for="e in errors" :key="e">{{ e }}</li>
+            </ul>
+          </WlAlert>
         </aside>
       </div>
     </template>
-  </UDashboardPanel>
+  </PagePanel>
 </template>

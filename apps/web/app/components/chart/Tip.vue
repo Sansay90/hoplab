@@ -7,7 +7,7 @@ defineProps<{ place: TipPlace }>()
 
 <template>
   <div
-    class="pointer-events-none absolute z-10 whitespace-nowrap rounded-lg bg-elevated px-3 py-2 text-xs shadow-lg ring ring-default"
+    class="pointer-events-none absolute z-10 whitespace-nowrap rounded-lg bg-elevated px-3 py-2 text-sm shadow-lg ring ring-default"
     :style="{ left: place.left, top: place.top, transform: `translate(${place.shift}, 14px)` }"
   >
     <slot />

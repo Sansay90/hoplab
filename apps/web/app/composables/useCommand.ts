@@ -1,18 +1,15 @@
+import { useWlToast } from 'legato-ui'
+
 /** Ошибку запроса — тостом: нет связи или текст сервиса. errors — error из useFetch / useAsyncData:
- *  их ошибки показываются сами, как у команд. */
+ *  их ошибки показываются сами, как у команд. Тосты — сервис Legato (WlToast в app.vue). */
 export function useErrorToast(...errors: Ref<unknown>[]) {
-  const toast = useToast()
+  const toast = useWlToast()
   const auth = useAuthStore()
 
   function show(e: unknown) {
     if (auth.expiredOn && errorStatus(e) === 401) return       // вход истёк — об этом говорит панель входа
     const offline = isOffline(e)
-    toast.add({
-      title: offline ? 'Нет связи с сервисом' : 'Не получилось',
-      description: offline ? 'Попробуйте чуть позже.' : errorText(e),
-      color: 'error',
-      icon: 'i-lucide-circle-alert',
-    })
+    toast.error(offline ? 'Нет связи с сервисом' : 'Не получилось', { detail: offline ? 'Попробуйте чуть позже.' : errorText(e) })
   }
 
   for (const error of errors) {
@@ -25,7 +22,7 @@ export function useErrorToast(...errors: Ref<unknown>[]) {
 
 /** Выполнить действие (запрос, изменяющий данные) с индикатором и тостом: успех — коротко, ошибка — текстом сервиса. */
 export function useCommand() {
-  const toast = useToast()
+  const toast = useWlToast()
   const showError = useErrorToast()
   const pending = ref(false)
 
@@ -33,7 +30,7 @@ export function useCommand() {
     pending.value = true
     try {
       const result = await action()
-      if (success) toast.add({ title: success, color: 'success', icon: 'i-lucide-circle-check' })
+      if (success) toast.success(success)
       return result
     } catch (e) {
       showError(e)

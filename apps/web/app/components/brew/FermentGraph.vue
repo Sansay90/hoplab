@@ -86,8 +86,8 @@ const model = computed(() => {
 
   const nowX = closed == null && props.now >= t0 && props.now <= t1 ? x(props.now) : null
   const ends = [
-    props.packagedAt != null && { x: x(props.packagedAt), label: 'розлив', color: 'var(--ui-success)' },
-    props.dumpedAt != null && { x: x(props.dumpedAt), label: 'вылито', color: 'var(--ui-error)' },
+    props.packagedAt != null && { x: x(props.packagedAt), label: 'розлив', color: 'var(--wl-success)' },
+    props.dumpedAt != null && { x: x(props.dumpedAt), label: 'вылито', color: 'var(--wl-danger)' },
   ].filter(Boolean) as { x: number; label: string; color: string }[]
   return { segs, line, area, tempPts, hops, yT, baseT, tTicks: tScale.ticks, planG, gravPts, targets, yG, topG, baseG,
     gTicks: gScale.ticks, nowX, ends }
@@ -110,56 +110,56 @@ const showHop = (h: { x: number; y: number; items: string[]; day: number | null 
     <svg :viewBox="`0 0 ${W} ${H}`" class="h-auto w-full" role="img" aria-label="Брожение: температура и плотность против плана">
       <defs>
         <linearGradient id="ferment-graph-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="var(--ui-primary)" stop-opacity="0.18" />
-          <stop offset="100%" stop-color="var(--ui-primary)" stop-opacity="0" />
+          <stop offset="0%" stop-color="var(--wl-action-primary-bg)" stop-opacity="0.18" />
+          <stop offset="100%" stop-color="var(--wl-action-primary-bg)" stop-opacity="0" />
         </linearGradient>
       </defs>
 
       <!-- температура -->
-      <text :x="PAD.left" :y="PAD.top - 10" font-size="11" font-weight="600" fill="var(--ui-text-muted)">Температура, °C</text>
+      <text :x="PAD.left" :y="PAD.top - 10" font-size="11" font-weight="600" fill="var(--wl-text-2)">Температура, °C</text>
       <ChartGrid :ticks="model.tTicks" :y="model.yT" :x1="PAD.left" :x2="W - PAD.right" />
       <path v-if="model.area" :d="model.area" fill="url(#ferment-graph-fill)" />
-      <path v-if="model.line" :d="model.line" fill="none" stroke="var(--ui-primary)" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 4" />
+      <path v-if="model.line" :d="model.line" fill="none" stroke="var(--wl-action-primary-bg)" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 4" />
       <g v-for="(s, i) in model.segs" :key="`s${i}`">
-        <text v-if="s.x2 - s.x1 > 36" :x="(s.x1 + s.x2) / 2" :y="s.y - 7" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ui-text-highlighted)">{{ num(s.temp) }}°</text>
-        <text v-if="s.x2 - s.x1 > 70" :x="(s.x1 + s.x2) / 2" :y="model.baseT + 14" text-anchor="middle" font-size="10" fill="var(--ui-text-muted)">{{ s.name }}</text>
+        <text v-if="s.x2 - s.x1 > 36" :x="(s.x1 + s.x2) / 2" :y="s.y - 7" text-anchor="middle" font-size="11" font-weight="600" fill="var(--wl-text)">{{ num(s.temp) }}°</text>
+        <text v-if="s.x2 - s.x1 > 70" :x="(s.x1 + s.x2) / 2" :y="model.baseT + 14" text-anchor="middle" font-size="10" fill="var(--wl-text-2)">{{ s.name }}</text>
       </g>
-      <path v-if="model.tempPts.length > 1" :d="poly(model.tempPts)" fill="none" stroke="var(--ui-info)" stroke-width="2" stroke-linejoin="round" />
+      <path v-if="model.tempPts.length > 1" :d="poly(model.tempPts)" fill="none" stroke="var(--wl-info-text)" stroke-width="2" stroke-linejoin="round" />
       <g v-for="(p, i) in model.tempPts" :key="`tp${i}`" class="cursor-default" @pointerenter="showPt(p)" @pointerleave="active = null">
         <circle :cx="p.x" :cy="p.y" r="11" fill="transparent" />
-        <circle :cx="p.x" :cy="p.y" r="4.5" fill="var(--ui-info)" stroke="var(--ui-bg)" stroke-width="2" />
+        <circle :cx="p.x" :cy="p.y" r="4.5" fill="var(--wl-info-text)" stroke="var(--wl-bg-raised)" stroke-width="2" />
       </g>
       <g v-for="(h, i) in model.hops" :key="`h${i}`" class="cursor-default" @pointerenter="showHop(h)" @pointerleave="active = null">
         <circle :cx="h.x" :cy="h.y" r="11" fill="transparent" />
-        <circle :cx="h.x" :cy="h.y" r="5" fill="var(--ui-success)" stroke="var(--ui-bg)" stroke-width="2" />
+        <circle :cx="h.x" :cy="h.y" r="5" fill="var(--wl-success)" stroke="var(--wl-bg-raised)" stroke-width="2" />
       </g>
 
       <!-- плотность -->
-      <text :x="PAD.left" :y="model.topG - 10" font-size="11" font-weight="600" fill="var(--ui-text-muted)">Плотность, {{ prefs.gravityUnit === 'plato' ? '°P' : 'SG' }}</text>
+      <text :x="PAD.left" :y="model.topG - 10" font-size="11" font-weight="600" fill="var(--wl-text-2)">Плотность, {{ prefs.gravityUnit === 'plato' ? '°P' : 'SG' }}</text>
       <ChartGrid :ticks="model.gTicks" :y="model.yG" :x1="PAD.left" :x2="W - PAD.right" :label="gravityLabel" />
       <template v-if="model.planG">
-        <line :x1="model.planG.x1" :y1="model.planG.y1" :x2="model.planG.x2" :y2="model.planG.y2" stroke="var(--ui-primary)" stroke-width="2" stroke-dasharray="6 4" />
-        <text :x="model.planG.x2 - 4" :y="model.planG.y2 - 12" text-anchor="end" font-size="10" fill="var(--ui-text-muted)">FG по плану {{ fmtGravity(fg!, prefs.gravityUnit) }}</text>
+        <line :x1="model.planG.x1" :y1="model.planG.y1" :x2="model.planG.x2" :y2="model.planG.y2" stroke="var(--wl-action-primary-bg)" stroke-width="2" stroke-dasharray="6 4" />
+        <text :x="model.planG.x2 - 4" :y="model.planG.y2 - 12" text-anchor="end" font-size="10" fill="var(--wl-text-2)">FG по плану {{ fmtGravity(fg!, prefs.gravityUnit) }}</text>
       </template>
       <g v-for="(t, i) in model.targets" :key="`tg${i}`">
-        <line :x1="t.x1" :x2="t.x2" :y1="t.y" :y2="t.y" stroke="var(--ui-warning)" stroke-width="1.5" stroke-dasharray="3 3" />
-        <text v-if="t.x2 - t.x1 > 50" :x="t.x1 + 4" :y="t.y - 5" font-size="10" fill="var(--ui-warning)">{{ t.text }}</text>
+        <line :x1="t.x1" :x2="t.x2" :y1="t.y" :y2="t.y" stroke="var(--wl-warn)" stroke-width="1.5" stroke-dasharray="3 3" />
+        <text v-if="t.x2 - t.x1 > 50" :x="t.x1 + 4" :y="t.y - 5" font-size="10" fill="var(--wl-warn-text)">{{ t.text }}</text>
       </g>
-      <path v-if="model.gravPts.length > 1" :d="poly(model.gravPts)" fill="none" stroke="var(--ui-info)" stroke-width="2" stroke-linejoin="round" />
+      <path v-if="model.gravPts.length > 1" :d="poly(model.gravPts)" fill="none" stroke="var(--wl-info-text)" stroke-width="2" stroke-linejoin="round" />
       <g v-for="(p, i) in model.gravPts" :key="`gp${i}`" class="cursor-default" @pointerenter="showPt(p)" @pointerleave="active = null">
         <circle :cx="p.x" :cy="p.y" r="11" fill="transparent" />
-        <circle :cx="p.x" :cy="p.y" r="4.5" fill="var(--ui-info)" stroke="var(--ui-bg)" stroke-width="2" />
+        <circle :cx="p.x" :cy="p.y" r="4.5" fill="var(--wl-info-text)" stroke="var(--wl-bg-raised)" stroke-width="2" />
       </g>
 
       <!-- ось времени: границы этапов, сейчас, розлив или «вылито» -->
-      <g font-size="10" fill="var(--ui-text-dimmed)">
+      <g font-size="10" fill="var(--wl-text-3)">
         <template v-for="(s, i) in model.segs" :key="`d${i}`">
-          <line :x1="s.x1" :x2="s.x1" :y1="PAD.top" :y2="model.baseG" stroke="var(--ui-border)" />
+          <line :x1="s.x1" :x2="s.x1" :y1="PAD.top" :y2="model.baseG" stroke="var(--wl-border)" />
           <text :x="s.x1 + 3" :y="model.baseG + 14">{{ fmtDay(stages[i]!.from) }}</text>
         </template>
         <template v-if="model.nowX != null">
-          <line :x1="model.nowX" :x2="model.nowX" :y1="PAD.top" :y2="model.baseG" stroke="var(--ui-primary)" stroke-width="1.5" />
-          <text :x="model.nowX" :y="model.baseG + 28" text-anchor="middle" font-weight="600" fill="var(--ui-primary)">сейчас</text>
+          <line :x1="model.nowX" :x2="model.nowX" :y1="PAD.top" :y2="model.baseG" stroke="var(--wl-action-primary-bg)" stroke-width="1.5" />
+          <text :x="model.nowX" :y="model.baseG + 28" text-anchor="middle" font-weight="600" fill="var(--wl-text-accent)">сейчас</text>
         </template>
         <template v-for="e in model.ends" :key="e.label">
           <line :x1="e.x" :x2="e.x" :y1="PAD.top" :y2="model.baseG" :stroke="e.color" stroke-width="1.5" />

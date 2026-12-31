@@ -74,23 +74,23 @@ const tip = computed(() => {
     <svg v-if="model" :viewBox="`0 0 ${W} ${H}`" class="h-auto w-full" role="img" aria-label="Профиль брожения рецепта">
       <defs>
         <linearGradient id="ferment-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="var(--ui-primary)" stop-opacity="0.22" />
-          <stop offset="100%" stop-color="var(--ui-primary)" stop-opacity="0" />
+          <stop offset="0%" stop-color="var(--wl-action-primary-bg)" stop-opacity="0.22" />
+          <stop offset="100%" stop-color="var(--wl-action-primary-bg)" stop-opacity="0" />
         </linearGradient>
       </defs>
       <ChartGrid :ticks="model.ticks" :y="model.y" :x1="PAD.left" :x2="W - PAD.right" />
 
       <path :d="model.area" fill="url(#ferment-fill)" />
-      <path :d="model.line" fill="none" stroke="var(--ui-primary)" stroke-width="2.5" stroke-linejoin="round" />
+      <path :d="model.line" fill="none" stroke="var(--wl-action-primary-bg)" stroke-width="2.5" stroke-linejoin="round" />
 
       <g v-for="(s, i) in model.segs" :key="i">
-        <text :x="(s.x1 + s.x2) / 2" :y="s.y - 9" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ui-text-highlighted)">
+        <text :x="(s.x1 + s.x2) / 2" :y="s.y - 9" text-anchor="middle" font-size="12" font-weight="600" fill="var(--wl-text)">
           {{ num(s.temp) }}°
         </text>
-        <text :x="(s.x1 + s.x2) / 2" :y="model.baseY + 16" text-anchor="middle" font-size="11" :fill="s.goal ? 'var(--ui-text-highlighted)' : 'var(--ui-text-muted)'">
+        <text :x="(s.x1 + s.x2) / 2" :y="model.baseY + 16" text-anchor="middle" font-size="11" :fill="s.goal ? 'var(--wl-text)' : 'var(--wl-text-2)'">
           {{ s.goal ?? s.days }}
         </text>
-        <text v-if="s.goal && s.days" :x="(s.x1 + s.x2) / 2" :y="model.baseY + 31" text-anchor="middle" font-size="10" fill="var(--ui-text-muted)">
+        <text v-if="s.goal && s.days" :x="(s.x1 + s.x2) / 2" :y="model.baseY + 31" text-anchor="middle" font-size="10" fill="var(--wl-text-2)">
           {{ s.days }}
         </text>
       </g>
@@ -107,8 +107,8 @@ const tip = computed(() => {
           :cx="h.cx"
           :cy="h.cy"
           :r="active === i ? 6.5 : 5"
-          fill="var(--ui-success)"
-          stroke="var(--ui-bg)"
+          fill="var(--wl-success)"
+          stroke="var(--wl-bg-raised)"
           stroke-width="2"
           class="transition-[r] duration-150"
         />
@@ -117,7 +117,7 @@ const tip = computed(() => {
     <ChartTip v-if="tip" :place="tip">
       <div class="num mb-1.5 text-muted">{{ tip.when }}</div>
       <div v-for="(item, k) in tip.items" :key="k" class="flex items-center gap-2 py-0.5">
-        <UIcon name="i-lucide-hop" class="size-4 shrink-0 text-success" />
+        <Icon name="i-lucide-hop" class="size-4 shrink-0 text-success" />
         <span class="font-medium text-highlighted">{{ item }}</span>
       </div>
     </ChartTip>

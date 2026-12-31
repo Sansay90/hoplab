@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 2,
+  "name": "hoplab",
+  "baseTheme": "legato",
+  "mode": "delta",
+  "palette": {
+    "background": "#f7f2e9",
+    "surface": "#fdfaf4",
+    "softSurface": "#f1e6d2",
+    "text": "#221a14",
+    "mutedText": "#5e5248",
+    "border": "#e0d2bb",
+    "primary": "#f0a10a",
+    "link": "#8a4b06"
+  }
+}

@@ -2,6 +2,7 @@
 // Партия: объём, эффективность и сколько всего засыпи и хмеля.
 import type { Recipe } from '~/types'
 import { fmtNumber, totalKg } from '@hoplab/core'
+import { WlCard } from 'legato-ui'
 
 const props = defineProps<{ recipe: Recipe }>()
 
@@ -18,13 +19,13 @@ const rows = computed(() => {
 </script>
 
 <template>
-  <UCard :ui="{ body: 'p-5 sm:p-5' }">
-    <div class="mb-3 text-xs font-medium uppercase tracking-wider text-dimmed">Партия</div>
-    <dl class="space-y-1.5 text-sm">
+  <WlCard>
+    <template #title><span class="text-sm font-medium tracking-wider text-muted uppercase">Партия</span></template>
+    <dl class="space-y-2 text-base">
       <div v-for="b in rows" :key="b.label" class="flex justify-between gap-3">
         <dt class="text-muted">{{ b.label }}</dt>
         <dd class="num text-right" :class="b.value === '—' ? 'text-dimmed' : 'text-highlighted'">{{ b.value }}</dd>
       </div>
     </dl>
-  </UCard>
+  </WlCard>
 </template>

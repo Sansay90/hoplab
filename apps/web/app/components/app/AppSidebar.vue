@@ -1,39 +1,42 @@
 <script setup lang="ts">
+// Боковое меню на Legato (WlSidebar): разделы, внизу — аккаунт (или «Войти» и тема у гостя) и «Свернуть меню».
+// На компьютере сворачивается до значков (AppShell помнит выбор), на телефоне (до 900 px) выезжает поверх страницы:
+// выбранный пункт его закрывает. Своей смены маршрута у меню мало: закрытый раздел вместо страницы показывает
+// витрину, и маршрут Nuxt тогда не меняется.
+import type { WlMenuItem, WlSidebarGroup, WlSidebarItem } from 'legato-ui'
+import { WlButton, WlIconButton, WlMenu, WlNavItem, WlSidebar } from 'legato-ui'
+
 const brewery = useBreweryStore()
 const auth = useAuthStore()
+const shell = useAppShell()
 const { enabled: soundOn, toggle: toggleSound } = useSound()
-
-// на узком экране меню — выдвижная панель: выбранный пункт её закрывает. Своей смены маршрута у панели
-// (autoClose) мало: закрытый раздел вместо страницы показывает витрину, и маршрут Nuxt тогда не меняется
-const open = ref(false)
-const close = () => { open.value = false }
-
 const colorMode = useColorMode()
+const close = () => shell.closeMobile()
+
+interface NavLink { label: string; to: string; active: boolean }
+interface NavData { active: boolean; status?: string; count?: number; children?: NavLink[] }
+type NavItem = WlSidebarItem<NavData> & { icon: string; to: string }
 
 // разделы видны всем — гостя закрытый раздел зовёт зарегистрироваться (AuthGate); пользователи — администратору.
 // У вошедшего «Рецепты» раскрыты: все, свои и избранные (?scope=…) — новые подразделы (подборки) встают сюда же
 const route = useRoute()
-const recipes = computed(() => {
-  if (!auth.user) return { label: 'Рецепты', icon: 'i-lucide-book-open', to: '/recipes', onSelect: close }
+const recipes = computed<NavItem>(() => {
   const scope = route.path === '/recipes' ? route.query.scope ?? 'all' : null
-  const sub = (label: string, value: string) => ({
+  const sub = (label: string, value: string): NavLink => ({
     label,
     to: value === 'all' ? '/recipes' : `/recipes?scope=${value}`,
     active: scope === value,
-    onSelect: close,
   })
   return {
+    key: 'recipes',
     label: 'Рецепты',
     icon: 'i-lucide-book-open',
-    defaultOpen: true,
-    active: route.path.startsWith('/recipes'),
-    children: [sub('Все рецепты', 'all'), sub('Мои рецепты', 'mine'), sub('Избранное', 'favorites')],
+    to: '/recipes',
+    data: auth.user
+      ? { active: route.path.startsWith('/recipes'), children: [sub('Все рецепты', 'all'), sub('Мои рецепты', 'mine'), sub('Избранное', 'favorites')] }
+      : { active: route.path.startsWith('/recipes') },
   }
 })
-// метка у «Варки» — только когда пивоварня варит: состояние самой пивоварни — у оборудования и на странице партии
-const status = computed(() => (auth.user && brewery.phase.running
-  ? { label: 'идёт варка', color: 'primary' as const }
-  : undefined))
 // «Варка» ведёт прямо на идущую партию: через главную вышел бы лишний круг с перерисовкой страницы
 const { brew: current, refresh: refreshCurrent } = useCurrentBrew()
 const changed = useBrewChanged()
@@ -43,22 +46,30 @@ const notices = useNotifications()
 const visibility = useDocumentVisibility()
 if (import.meta.client) watch([() => auth.user?.id, () => route.path, visibility], () => notices.refresh(), { immediate: true })
 useIntervalFn(() => { if (visibility.value === 'visible') notices.refresh() }, 60_000)
-const unread = computed(() => notices.unread.value
-  && { label: notices.unread.value > 99 ? '99+' : String(notices.unread.value), color: 'primary' as const, variant: 'solid' as const })
 
-const nav = computed(() => [
-  // страница партии — это и есть «Варка»; «Мои варки» — только список
-  { label: 'Варка', icon: 'i-lucide-flame', to: current.value ? `/brews/${current.value.id}` : '/', active: route.path === '/' || /^\/brews\/[^/]+$/.test(route.path), badge: status.value && { ...status.value, variant: 'subtle' as const }, onSelect: close },
-  // журнал варок — и с пивоварни, и без неё
-  ...(auth.user ? [{ label: 'Мои варки', icon: 'i-lucide-notebook-pen', to: '/brews', active: route.path === '/brews', onSelect: close }] : []),
-  // на чём варит пивовар: рецепт партии считается под него, подключённая пивоварня — связь и калибровка
-  ...(auth.user ? [{ label: 'Оборудование', icon: 'i-lucide-cooking-pot', to: '/equipment', active: route.path.startsWith('/equipment'), onSelect: close }] : []),
-  recipes.value,
-  ...(auth.user ? [{ label: 'Уведомления', icon: 'i-lucide-bell', to: '/notifications', badge: unread.value || undefined, onSelect: close }] : []),
-  ...(auth.isAdmin ? [{ label: 'Пользователи', icon: 'i-lucide-users', to: '/admin/users', onSelect: close }] : []),
-])
+const groups = computed<WlSidebarGroup<NavItem>[]>(() => [{
+  id: 'main',
+  items: [
+    // страница партии — это и есть «Варка»; «Мои варки» — только список. Метка — только когда пивоварня варит:
+    // состояние самой пивоварни — у оборудования и на странице партии
+    {
+      key: 'brew',
+      label: 'Варка',
+      icon: 'i-lucide-flame',
+      to: current.value ? `/brews/${current.value.id}` : '/',
+      data: { active: route.path === '/' || /^\/brews\/[^/]+$/.test(route.path), status: auth.user && brewery.phase.running ? 'идёт варка' : undefined },
+    },
+    // журнал варок — и с пивоварни, и без неё
+    ...(auth.user ? [{ key: 'brews', label: 'Мои варки', icon: 'i-lucide-notebook-pen', to: '/brews', data: { active: route.path === '/brews' } }] : []),
+    // на чём варит пивовар: рецепт партии считается под него, подключённая пивоварня — связь и калибровка
+    ...(auth.user ? [{ key: 'equipment', label: 'Оборудование', icon: 'i-lucide-cooking-pot', to: '/equipment', data: { active: route.path.startsWith('/equipment') } }] : []),
+    recipes.value,
+    ...(auth.user ? [{ key: 'notifications', label: 'Уведомления', icon: 'i-lucide-bell', to: '/notifications', data: { active: route.path === '/notifications', count: notices.unread.value || undefined } }] : []),
+    ...(auth.isAdmin ? [{ key: 'users', label: 'Пользователи', icon: 'i-lucide-users', to: '/admin/users', data: { active: route.path.startsWith('/admin/users') } }] : []),
+  ],
+}])
+
 const drawer = useAuthDrawer()
-
 function login() {
   close()
   drawer.show('login')
@@ -70,106 +81,103 @@ const THEMES = [
   { value: 'dark', label: 'тёмная', icon: 'i-lucide-moon' },
 ]
 const theme = computed(() => THEMES.find(t => t.value === colorMode.preference) ?? THEMES[0]!)
-const themeChoices = computed(() => THEMES.map(t => ({
+const themeChoices = computed<WlMenuItem[]>(() => THEMES.map(t => ({
+  key: `theme-${t.value}`,
   label: t.label[0]!.toUpperCase() + t.label.slice(1),
   icon: t.icon,
-  type: 'checkbox' as const,
+  type: 'radio',
+  group: 'theme',
   checked: colorMode.preference === t.value,
-  onUpdateChecked: () => { colorMode.preference = t.value },
+  command: () => { colorMode.preference = t.value },
 })))
-const themeItems = computed(() => [[{ type: 'label' as const, label: 'Тема' }, ...themeChoices.value]])
+const themeItems = computed<WlMenuItem[]>(() => [{ header: 'Тема' }, ...themeChoices.value])
 
 // всё личное и редкое — в меню аккаунта, внизу панели одна строка: кто вы → страница и настройки → звук и тема → выход
-const userItems = computed(() => [
-  [{ type: 'label' as const, label: auth.user?.name ?? auth.user?.email }],
-  [
-    ...(auth.user?.name ? [{ label: 'Моя страница', icon: 'i-lucide-user', to: brewerPath(auth.user.name), onSelect: close }] : []),
-    { label: 'Настройки', icon: 'i-lucide-settings', to: '/settings', onSelect: close },
-  ],
-  [
-    {
-      label: soundOn.value ? 'Звук включён' : 'Звук выключен',
-      icon: soundOn.value ? 'i-lucide-bell-ring' : 'i-lucide-bell-off',
-      type: 'checkbox' as const,
-      checked: soundOn.value,
-      onUpdateChecked: () => toggleSound(),
-      onSelect: (e: Event) => e.preventDefault(),          // меню не закрывается — видно, что переключилось
-    },
-    { label: `Тема: ${theme.value.label}`, icon: theme.value.icon, children: [themeChoices.value] },
-  ],
-  [{ label: 'Выйти', icon: 'i-lucide-log-out', onSelect: () => auth.logout() }],
+const userItems = computed<WlMenuItem[]>(() => [
+  { header: auth.user?.name ?? auth.user?.email },
+  ...(auth.user?.name ? [{ key: 'me', label: 'Моя страница', icon: 'i-lucide-user', to: brewerPath(auth.user.name), command: close }] : []),
+  { key: 'settings', label: 'Настройки', icon: 'i-lucide-settings', to: '/settings', command: close },
+  { separator: true },
+  {
+    key: 'sound',
+    label: soundOn.value ? 'Звук включён' : 'Звук выключен',
+    icon: soundOn.value ? 'i-lucide-bell-ring' : 'i-lucide-bell-off',
+    type: 'checkbox',
+    checked: soundOn.value,
+    onCheckedChange: () => toggleSound(),
+  },
+  { key: 'theme', label: `Тема: ${theme.value.label}`, icon: theme.value.icon, items: themeChoices.value },
+  { separator: true },
+  { key: 'logout', label: 'Выйти', icon: 'i-lucide-log-out', command: () => auth.logout() },
 ])
 </script>
 
 <template>
-  <UDashboardSidebar
-    id="main"
-    v-model:open="open"
-    collapsible
-    resizable
-    :min-size="13"
-    :default-size="15"
-    :max-size="20"
-    class="bg-elevated/25"
-    :ui="{ footer: 'lg:border-t lg:border-default' }"
+  <WlSidebar
+    class="app-sidebar"
+    :groups="groups"
+    :pinned="!shell.collapsed.value"
+    :expand-on-hover="false"
+    pin-label="Развернуть меню"
+    unpin-label="Свернуть меню"
+    aria-label="Разделы"
+    :pt="{ pinButton: { class: 'max-nav:hidden' } }"
+    :mobile-open="shell.mobileOpen.value"
+    @update:pinned="v => shell.setCollapsed(!v)"
+    @update:mobile-open="v => shell.mobileOpen.value = v"
   >
-    <template #header="{ collapsed }">
-      <div class="flex items-center gap-2.5" :class="collapsed ? 'mx-auto' : 'px-1'">
-        <div class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
-          <UIcon name="i-lucide-beer" class="size-5" />
-        </div>
-        <span v-if="!collapsed" class="font-semibold text-highlighted">Hoplab</span>
+    <template #brand-mark>
+      <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+        <Icon name="i-lucide-beer" class="size-5" />
+      </span>
+    </template>
+    <template #brand>
+      <span class="font-display text-xl font-semibold">Hoplab</span>
+    </template>
+
+    <template #item="{ item, expanded }">
+      <WlNavItem :label="item.label" :to="item.to" :active="item.data!.active && !item.data!.children" :collapsed="!expanded" @click="close">
+        <template #icon><Icon :name="item.icon" class="size-5.5" /></template>
+        <template v-if="item.data!.status" #badge><span class="text-primary">{{ item.data!.status }}</span></template>
+        <template v-else-if="item.data!.count" #badge>{{ item.data!.count > 99 ? '99+' : item.data!.count }}</template>
+      </WlNavItem>
+      <div v-if="expanded && item.data!.children" class="ms-5 flex flex-col gap-0.5 border-s border-default ps-2">
+        <WlNavItem v-for="c in item.data!.children" :key="c.to" :label="c.label" :to="c.to" :active="c.active" size="sm" @click="close" />
       </div>
     </template>
 
-    <template #default="{ collapsed }">
-      <UNavigationMenu
-        :items="nav"
-        :collapsed="collapsed"
-        orientation="vertical"
-        tooltip
-        :ui="{ link: 'gap-2.5 py-2 text-base', linkLeadingIcon: 'size-5.5', childLink: 'py-1.5 text-[0.9375rem]' }"
-      />
-    </template>
-
-    <template #footer="{ collapsed }">
-      <UDropdownMenu v-if="auth.user" :items="userItems" :content="{ side: collapsed ? 'right' : 'top', align: 'start' }" :ui="{ content: 'min-w-60' }">
-        <UButton
-          :label="collapsed ? undefined : auth.user.name ?? auth.user.email"
-          :trailing-icon="collapsed ? undefined : 'i-lucide-chevrons-up-down'"
-          color="neutral"
-          variant="ghost"
-          :block="!collapsed"
-          size="lg"
-          class="text-base"
-          :square="collapsed"
-          :class="collapsed ? 'mx-auto' : 'justify-start'"
-          :ui="{ label: 'truncate', trailingIcon: 'ms-auto text-dimmed' }"
-          aria-label="Аккаунт"
-        >
-          <template #leading>
-            <UserAvatar :user="auth.user" class="size-7" />
+    <template #footer="{ expanded }">
+      <WlMenu v-if="auth.user" popup :items="userItems" placement="top" align="start" aria-label="Аккаунт">
+        <template #trigger="{ toggle, attrs }">
+          <button
+            v-bind="attrs"
+            type="button"
+            class="flex items-center gap-2.5 rounded-lg px-2 py-2 text-start text-base hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
+            :class="expanded ? 'w-full' : 'w-12 justify-center'"
+            aria-label="Аккаунт"
+            @click="toggle"
+          >
+            <UserAvatar :user="auth.user" class="size-8" />
+            <template v-if="expanded">
+              <span class="min-w-0 flex-1 truncate font-medium">{{ auth.user.name ?? auth.user.email }}</span>
+              <Icon name="i-lucide-chevrons-up-down" class="size-4 shrink-0 text-dimmed" />
+            </template>
+          </button>
+        </template>
+      </WlMenu>
+      <!-- свёрнутое меню — 72 px, а его содержимое шириной развёрнутого: кнопки — в колонку шириной 48 px слева -->
+      <div v-else class="flex items-center gap-1" :class="expanded ? 'w-full' : 'w-12 flex-col'">
+        <WlButton v-if="expanded" variant="soft" size="lg" block class="flex-1" @click="login">
+          <template #icon><Icon name="i-lucide-log-in" class="size-5" /></template>
+          Войти
+        </WlButton>
+        <WlIconButton v-else icon="i-lucide-log-in" variant="soft" tone="accent" aria-label="Войти" @click="login" />
+        <WlMenu popup :items="themeItems" placement="top" align="end" aria-label="Тема">
+          <template #trigger="{ toggle, attrs }">
+            <WlIconButton v-bind="attrs" :icon="theme.icon" :aria-label="`Тема: ${theme.label}`" @click="toggle" />
           </template>
-        </UButton>
-      </UDropdownMenu>
-      <div v-else class="flex w-full items-center gap-1" :class="collapsed && 'flex-col'">
-        <UButton
-          icon="i-lucide-log-in"
-          :label="collapsed ? undefined : 'Войти'"
-          color="primary"
-          variant="soft"
-          :block="!collapsed"
-          size="lg"
-          class="flex-1 text-base"
-          :square="collapsed"
-          :class="collapsed ? 'mx-auto' : 'justify-start'"
-          aria-label="Войти"
-          @click="login"
-        />
-        <UDropdownMenu :items="themeItems" :content="{ side: collapsed ? 'right' : 'top', align: 'end' }">
-          <UButton :icon="theme.icon" color="neutral" variant="ghost" size="lg" square :aria-label="`Тема: ${theme.label}`" />
-        </UDropdownMenu>
+        </WlMenu>
       </div>
     </template>
-  </UDashboardSidebar>
+  </WlSidebar>
 </template>

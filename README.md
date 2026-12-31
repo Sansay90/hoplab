@@ -13,7 +13,7 @@
 |---|---|
 | [apps/api/](./apps/api/) | сервис на Node (Fastify): API, вход и роли, рецепты, варки, уведомления, связь с агентами; устройство — [CLAUDE.md, «Архитектура API»](./CLAUDE.md#архитектура-api-appsapi-packagescore) |
 | [agent/](./agent/README.md) | агент у пивоварни: подключение по домашней сети, протокол с сервисом; [протокол пивоварни](./agent/PROTOCOL.md) |
-| [apps/web/](./apps/web/README.md) | интерфейс: Nuxt 4 + Nuxt UI |
+| [apps/web/](./apps/web/README.md) | интерфейс: Nuxt 4 + Legato UI |
 | [packages/core/](./packages/core/) | расчёты и правила рецепта — общие для интерфейса и сервиса |
 | [deploy/](./deploy/README.md) | сервер и выкатка |
 

@@ -1,5 +1,23 @@
+/* Порядок слоёв: Legato (wl.*) — между базой Tailwind и его утилитами. Preflight (base) не перебивает компоненты
+   Legato, а утилиты раскладки (w-full, flex, gap…) на Wl-компонентах — перебивают их собственные правила.
+   Сброс Legato (styles/reset.css) не подключён: его роль играет preflight Tailwind, а reset ставит body 14px. */
+@layer theme, base, wl, components, utilities;
+/* внутри wl: токены, компоненты, затем свои поправки (wl.app ниже) — порядок как у base.css Legato */
+@layer wl.reset, wl.tokens, wl.components, wl.app;
+
 @import "tailwindcss";
-@import "@nuxt/ui";
+
+/* тёмная тема — класс .dark на <html> (@nuxtjs/color-mode), а не медиазапрос: вариант dark: следует переключателю */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Legato UI: токены и стили используемых компонентов (legato/components.css), базовые темы и бренд Hoplab поверх
+   них (legato/*.css из *.theme.json — `pnpm theme`). Тема выбирается атрибутами <html data-wl-theme="legato|legato-dark" data-wl-brand="hoplab">
+   (plugins/legato.ts). Шрифт Legato Sans не подключён: интерфейс остаётся на Fira Sans (@theme ниже). */
+@import "./legato/components.css";
+@import "legato-ui/themes/legato.css";
+@import "legato-ui/themes/legato-dark.css";
+@import "./legato/hoplab.css";
+@import "./legato/hoplab-dark.css";
 
 @theme {
   /* интерфейс — Fira Sans; заголовки и цифры — её узкое начертание (длинные названия не слипаются, цифры табличные);
@@ -7,35 +25,152 @@
   --font-sans: "Fira Sans", system-ui, sans-serif;
   --font-display: "Fira Sans Extra Condensed", "Fira Sans", system-ui, sans-serif;
   --font-serif: "Literata", Georgia, serif;
+  /* с этой ширины меню — сбоку, уже — выезжает поверх страницы: nav: и max-nav:. В пикселях, как у WlSidebar
+     (@media (max-width: 900px)): в rem граница уехала бы при другом размере шрифта браузера */
+  --breakpoint-nav: 901px;
 }
 
-/* нейтральная шкала — тёплая, «солод»: тёмная тема — дуб и бочка, текст — пена (app.config: neutral: 'malt').
-   static: Nuxt UI берёт цвета через переменные, а не классы — без static Tailwind их выбросил бы как неиспользуемые */
-@theme static {
-  --color-malt-50: #f7f2e9;
-  --color-malt-100: #f4ead6;
-  --color-malt-200: #e4d7c2;
-  --color-malt-300: #cbbba6;
-  --color-malt-400: #a8998a;
-  --color-malt-500: #74675a;
-  --color-malt-600: #5e5248;
-  --color-malt-700: #463a31;
-  --color-malt-800: #2e241c;
-  --color-malt-900: #221a14;
-  --color-malt-950: #17110d;
+/* Цвета утилит — токены темы Legato: text-muted, bg-elevated, border-default, text-primary… в разметке берут цвета
+   текущей темы (значения --wl-* меняет data-wl-theme на <html>). inline — утилита ссылается прямо на --wl-*, без
+   промежуточной переменной. Акцент (primary) — янтарь основной кнопки для заливок и обводок, тёмный янтарь — для
+   текста и значков (text-primary); статусы — цвета сообщений Legato:
+   заливки и обводки (bg-error/10, ring-warning) — насыщенный тон, текст (text-error) — его читаемый вариант. */
+@theme inline {
+  --color-primary: var(--wl-action-primary-bg);
+  --color-success: var(--wl-success);
+  --color-warning: var(--wl-warn);
+  --color-error: var(--wl-danger);
+  --color-info: var(--wl-info-text);
+
+  --text-color-dimmed: var(--wl-text-3);
+  --text-color-muted: var(--wl-text-2);
+  --text-color-toned: color-mix(in oklab, var(--wl-text) 55%, var(--wl-text-2));
+  --text-color-default: var(--wl-text);
+  --text-color-highlighted: var(--wl-text);
+  --text-color-inverted: var(--wl-bg);
+  /* текст и значки акцентом — тёмный янтарь ссылок (6:1 на светлом фоне): янтарь кнопки на светлом — 1,9:1 */
+  --text-color-primary: var(--wl-text-accent);
+  --text-color-success: var(--wl-ok-text);
+  --text-color-warning: var(--wl-warn-text);
+  --text-color-error: var(--wl-text-danger);
+
+  --background-color-default: var(--wl-bg);
+  --background-color-muted: var(--wl-bg-soft);
+  --background-color-elevated: var(--wl-bg-soft);
+  --background-color-accented: var(--wl-bg-hover);
+
+  --border-color-default: var(--wl-border);
+  --border-color-muted: var(--wl-border);
+  --border-color-accented: var(--wl-border-2);
+  --divide-color-default: var(--wl-border);
+  --ring-color-default: var(--wl-border);
+  --ring-offset-color-default: var(--wl-border);
 }
 
-/* светлая тема — тёплый светлый фон вместо чисто белого: белый слепит */
-:root {
-  --ui-bg: var(--ui-color-neutral-50);
-  --ui-bg-muted: var(--ui-color-neutral-100);
+@layer base {
+  body {
+    background-color: var(--wl-bg);
+    color: var(--wl-text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 }
 
-/* на тёмном фоне главный текст — цвета пены, а не чисто белый */
-.dark {
-  --ui-bg: var(--ui-color-neutral-900);
-  --ui-bg-muted: var(--ui-color-neutral-800);
-  --ui-text-highlighted: var(--ui-color-neutral-50);
+/* Размеры Legato под аудиторию 40+: текст 16 px, кнопки и поля выше и крупнее, поля — во всю ширину колонки
+   (у Legato они ограничены 340 px). Общие для светлой и тёмной темы, поэтому не в *.theme.json. */
+@layer wl.tokens {
+  [data-wl-theme][data-wl-brand="hoplab"] {
+    --wl-font: "Fira Sans", system-ui, sans-serif;
+    --wl-font-heading: "Fira Sans Extra Condensed", "Fira Sans", system-ui, sans-serif;
+    --wl-font-body-size: 16px;
+    --wl-font-body-line-height: 24px;
+    --wl-font-small-size: 14px;
+    --wl-font-small-line-height: 20px;
+    --wl-font-label-size: 15px;
+    --wl-font-label-line-height: 22px;
+    --wl-font-heading-size: 22px;
+    --wl-font-heading-line-height: 28px;
+    --wl-font-subheading-size: 18px;
+    --wl-font-subheading-line-height: 26px;
+    --wl-dimension-btn-font-size: 16px;
+    /* размеры текста внутри компонентов: без них Legato берёт свои запасные 11–13,5 px
+       (подписи полей, подсказки и ошибки, текст окон, подписи переключателей) */
+    --wl-component-body-font-size: var(--wl-font-body-size);
+    --wl-component-label-font-size: var(--wl-font-label-size);
+    --wl-component-small-font-size: var(--wl-font-small-size);
+    --wl-component-control-font-size: var(--wl-dimension-btn-font-size);
+    --wl-scale-control-sm: var(--wl-font-small-size);
+    --wl-select-sm-font-size: var(--wl-font-small-size);
+    --wl-scale-control-lg: 17px;
+    --wl-dimension-btn-height: 44px;
+    --wl-dimension-btn-height-sm: 36px;
+    --wl-dimension-btn-height-lg: 52px;
+    --wl-dimension-btn-height-xs: 30px;
+    --wl-dimension-btn-pad-x: 16px;
+    --wl-dimension-iconbtn-size-sm: 36px;
+    --wl-dimension-check-size: 20px;
+    --wl-dimension-switch-width: 42px;
+    --wl-dimension-switch-height: 26px;
+    --wl-dimension-badge-height: 22px;
+    --wl-dimension-tag-height: 26px;
+    --wl-dimension-control-max-width: none;
+    /* полоса хода — во всю ширину карточки (у Legato ограничена) */
+    --wl-progress-max-width: none;
+    --wl-dimension-sidebar-width: 72px;
+    --wl-dimension-sidebar-expanded-width: 256px;
+    --wl-dimension-menu-width: 250px;
+    --wl-card-padding-inline: 20px;
+    --wl-card-padding-block-start: 18px;
+    --wl-card-padding-block-end: 20px;
+  }
+}
+
+/* Поправки к компонентам Legato — своим подслоем после wl.components: перебивают Legato, но не утилиты Tailwind
+   (class="bg-elevated" на WlCard по-прежнему работает) */
+@layer wl.app {
+  /* карточки — на «приподнятой» поверхности темы, чуть светлее страницы; текст в них — основной, а не приглушённый */
+  .wl-card { background: var(--wl-bg-raised); }
+  .wl-card__content { color: var(--wl-text); }
+  /* в сетке и flex карточка сжимается до колонки, а не раздвигает её длинным содержимым */
+  .wl-card { min-width: 0; }
+  /* кнопки в заголовке карточки (#title: «Добавить» в разделах редактора и т. п.) — шрифтом интерфейса, а не узким
+     заголовочным, который они иначе унаследуют */
+  .wl-card__title :where(.wl-btn) { font-family: var(--wl-font); }
+
+  /* заблокированные поля — тёплая подложка темы вместо серой Legato (в обеих темах) */
+  .wl-input:disabled, .wl-input.is-disabled,
+  .wl-textarea:disabled, .wl-textarea.is-disabled,
+  .wl-select.is-disabled { background: var(--wl-bg-soft); }
+
+  /* окна: заголовок крупнее, текст — основной цвет */
+  .wl-dialog__title, .wl-drawer__title { font-size: 1.25rem; }
+  .wl-dialog__content, .wl-drawer__content { color: var(--wl-text); }
+
+  /* пустое состояние: без пунктирной рамки (как было у UEmpty naked), текст — читаемого размера */
+  .wl-empty { border: 0; }
+  .wl-empty__title { font-size: 1.125rem; color: var(--wl-text); }
+  .wl-empty__desc { font-size: 1rem; }
+
+  /* окно, открытое поверх другого окна, — сверху. Legato помечает нижние окна inert (фокус и клики — у верхнего), но
+     слои масок у всех одного z-index, и выше рисуется то, что позже в DOM: панель входа (AuthDrawer, её телепорт
+     заведён при старте) иначе оказалась бы под открытым WlDialog, хотя нажималась бы она */
+  .wl-mask[inert] { z-index: calc(var(--wl-mask-z) - 1); }
+
+  /* тосты — под шапкой страницы, а не поверх неё */
+  .wl-toast[data-position="top-right"] { top: 4.5rem; }
+
+  /* боковое меню (AppSidebar) крупнее, чем у Legato по умолчанию: аудитория 40+ */
+  .app-sidebar .wl-nav-item { font-size: 1rem; }
+  .app-sidebar .wl-nav-item__badge { height: 22px; min-width: 22px; font-size: 0.875rem; }
+  /* телефон: закрытое меню сдвинуто за экран, но у Legato остаётся в порядке Tab и для чтения с экрана — прячем
+     (visibility), когда оно уехало: при закрытии — после анимации, при открытии — сразу */
+  @media (max-width: 900px) {
+    .wl-sidebar-shell:not(.is-mobile-open) .wl-sidebar {
+      visibility: hidden;
+      transition: transform var(--wl-dur-4) var(--wl-ease), visibility 0s linear var(--wl-dur-4);
+    }
+    .wl-sidebar-shell.is-mobile-open .wl-sidebar { visibility: visible; }
+  }
 }
 
 h1, h2, h3 {
@@ -58,9 +193,9 @@ h1, h2, h3 {
 
 /* зовёт нажать: кнопка шага, который ждёт пивовара, — кольцо расходится и гаснет */
 @keyframes call-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ui-primary) 55%, transparent); }
-  70% { box-shadow: 0 0 0 12px color-mix(in oklab, var(--ui-primary) 0%, transparent); }
-  100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ui-primary) 0%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--wl-action-primary-bg) 55%, transparent); }
+  70% { box-shadow: 0 0 0 12px color-mix(in oklab, var(--wl-action-primary-bg) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--wl-action-primary-bg) 0%, transparent); }
 }
 .call-pulse { animation: call-pulse 1.8s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .call-pulse, .soft-pulse { animation: none; } }

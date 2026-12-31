@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Замер прямо на месте: подпись, поле в единицах пивовара. Записывается само, когда ввод закончен — через паузу,
-// по Enter или когда ушли из поля: кнопок нет. Обычно есть запись этого вида — её значение в поле, новое пишется
+// Замер прямо на месте: подпись, поле в единицах пивовара. Записывается само, когда ввод закончен — по Enter или
+// когда ушли из поля (после стрелок — через паузу): кнопок нет. Обычно есть запись этого вида — её значение в поле, новое пишется
 // новой записью. fresh — замер по дням (брожение): поле пустое, прошлое значение подсказкой, после записи снова пустое.
 // «Сейчас» может попросить дописать введённое сразу (MEASURE_FLUSH) — перед «Дальше».
 import type { BrewEntry } from '~/types'
@@ -24,7 +24,8 @@ watch(lastInput, (v) => { value.value = props.fresh ? null : v })
 const placeholder = computed(() => (props.fresh && lastInput.value != null ? fmtNumber(lastInput.value, input.value.digits) : '—'))
 const saved = ref(false)                                 // записали в этот раз — зелёная галочка
 
-// поле отдаёт значение по мере набора: «5,35» — это 5, 5,3, 5,35. Записываем один раз, когда ввод закончен
+// поле отдаёт значение, когда ввод закончен (Enter, ушли из поля — commit: пишем сразу) или по стрелке ↑ / ↓ —
+// тогда записываем через паузу, чтобы несколько нажатий подряд дали одну запись
 const DELAY_MS = 900
 const CORRECT_MS = 2 * 60_000                            // вскоре после записи новое значение — поправка той же записи
 let timer: ReturnType<typeof setTimeout> | null = null
@@ -74,27 +75,23 @@ onBeforeUnmount(() => {
     <span class="flex items-center gap-1.5">
       <!-- плотность — только через калькулятор прибора: значение записывается сразу -->
       <BrewGravityField v-if="gravity" v-model="value" :kind="kind" :placeholder="placeholder" @picked="save" />
-      <UInputNumber
+      <AppNumberInput
         v-else
         v-model="value"
+        :controls="false"
+        size="lg"
         :min="input.min"
         :max="input.max"
         :step="input.step"
-        :step-snapping="false"
-        :format-options="{ maximumFractionDigits: input.digits }"
-        :increment="false"
-        :decrement="false"
+        :digits="input.digits"
         :placeholder="placeholder"
-        size="lg"
         class="w-28"
-        :ui="{ base: 'num' }"
-        @keydown.enter.prevent="save"
-        @blur="save"
+        @commit="save"
       />
       <span class="w-6 text-base text-muted">{{ input.suffix }}</span>
-      <span v-if="pending" class="flex items-center text-sm text-muted"><UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" /></span>
-      <UIcon v-else-if="saved" name="i-lucide-check" class="size-5 text-success" aria-label="Записано" />
-      <UIcon v-else-if="lastInput != null && !fresh" name="i-lucide-check" class="size-5 text-muted" aria-label="Записано раньше" />
+      <span v-if="pending" class="flex items-center text-sm text-muted"><Icon name="i-lucide-loader-circle" class="size-4 animate-spin" /></span>
+      <Icon v-else-if="saved" name="i-lucide-check" class="size-5 text-success" aria-label="Записано" />
+      <Icon v-else-if="lastInput != null && !fresh" name="i-lucide-check" class="size-5 text-muted" aria-label="Записано раньше" />
     </span>
     <span v-if="hint" class="num text-sm text-muted">{{ hint }}</span>
   </label>

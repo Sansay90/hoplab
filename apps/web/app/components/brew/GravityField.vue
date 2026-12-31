@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { EntryKind } from '@hoplab/core'
+import { WlButton } from 'legato-ui'
 // Поле плотности замера: значение — только через калькулятор (ареометр с температурой пробы, рефрактометр с WCF),
 // чтобы поправки не забывались; показывает плотность в единицах пивовара. picked — значение выбрано.
 
@@ -17,17 +18,18 @@ function picked(sg: number) {
 </script>
 
 <template>
-  <BrewDayGravityHelper :kind="kind" @use="picked">
-    <UButton
-      color="neutral"
-      variant="outline"
+  <!-- attrs — от поповера калькулятора (aria-expanded, aria-controls…): кнопка — его настоящий «открыватель» -->
+  <BrewDayGravityHelper v-slot="{ attrs }" :kind="kind" @use="picked">
+    <WlButton
+      v-bind="attrs"
       size="lg"
-      trailing-icon="i-lucide-calculator"
+      icon-position="end"
       class="w-32 justify-between"
       :class="value == null && 'text-dimmed'"
-      :ui="{ label: 'num' }"
-      :label="shown"
       :aria-label="`${ENTRY_KINDS[kind].label}: ввести показание прибора`"
-    />
+    >
+      <template #icon><Icon name="i-lucide-calculator" class="size-5" /></template>
+      <span class="num">{{ shown }}</span>
+    </WlButton>
   </BrewDayGravityHelper>
 </template>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { RecipeCalc, RecipeDraft } from '@hoplab/core'
 import { fmtGravity } from '@hoplab/core'
+import { WlCard, WlField, WlInput, WlTextarea } from 'legato-ui'
 // Название, стиль, партия и описание; под ними — показатели, посчитанные по ингредиентам.
 
 const draft = defineModel<RecipeDraft>({ required: true })
@@ -22,31 +23,49 @@ const stats = computed(() => {
 </script>
 
 <template>
-  <UCard :ui="{ body: 'p-5 sm:p-5 space-y-5' }">
-    <UInput v-model="draft.name" placeholder="Название рецепта" size="xl" variant="none" class="w-full" :ui="{ base: 'px-0 text-2xl font-semibold text-highlighted' }" />
-    <div class="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
-      <UFormField label="Стиль">
-        <RecipeStylePicker v-model="draft.style" />
-      </UFormField>
-      <UFormField label="Объём после кипячения" hint="л">
-        <UInputNumber v-model="draft.batch.volume" :min="1" :step="1" :step-snapping="false" :increment="false" :decrement="false" :format-options="{ maximumFractionDigits: 1 }" placeholder="—" class="w-full" />
-      </UFormField>
-      <UFormField label="Эффективность" hint="%">
-        <UInputNumber v-model="draft.batch.efficiency" :min="1" :max="100" :step="1" :step-snapping="false" :increment="false" :decrement="false" placeholder="—" class="w-full" />
-      </UFormField>
+  <WlCard :pt="{ content: { class: 'space-y-5' } }">
+    <WlInput
+      v-model="draft.name"
+      placeholder="Название рецепта"
+      aria-label="Название рецепта"
+      class="w-full"
+      :pt="{ root: { class: 'h-auto border-transparent bg-transparent px-0 py-1 text-2xl font-semibold text-highlighted hover:border-transparent' } }"
+    />
+    <!-- стиль, объём и эффективность — в строку, когда числам с кнопками хватает места; иначе стиль — отдельной строкой -->
+    <div class="@container">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 @min-[44rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <WlField label="Стиль" class="sm:col-span-2 @min-[44rem]:col-span-1">
+          <RecipeStylePicker v-model="draft.style" />
+        </WlField>
+        <WlField v-slot="field" label="Объём после кипячения">
+          <AppNumberInput :id="field.inputId" v-model="draft.batch.volume" :min="1" :step="1" :digits="1" unit="л" placeholder="—" class="w-full" :aria-describedby="field.ariaDescribedby" />
+        </WlField>
+        <WlField v-slot="field" label="Эффективность">
+          <AppNumberInput :id="field.inputId" v-model="draft.batch.efficiency" :min="1" :max="100" :step="1" :digits="1" unit="%" placeholder="—" class="w-full" :aria-describedby="field.ariaDescribedby" />
+        </WlField>
+      </div>
     </div>
-    <UFormField label="Описание">
-      <UTextarea v-model="draft.notes" placeholder="Каким получится пиво: вкус, аромат, особенности рецепта. Абзацы — через пустую строку." autoresize :rows="3" :maxrows="14" class="w-full" />
-    </UFormField>
+    <WlField v-slot="field" label="Описание">
+      <WlTextarea
+        :id="field.inputId"
+        v-model="draft.notes"
+        placeholder="Каким получится пиво: вкус, аромат, особенности рецепта. Абзацы — через пустую строку."
+        auto-resize
+        :rows="3"
+        :max-rows="14"
+        class="w-full"
+        :aria-describedby="field.ariaDescribedby"
+      />
+    </WlField>
     <div>
       <div class="mb-2 text-sm font-medium text-default">Расчёт по ингредиентам</div>
       <dl class="grid grid-cols-3 gap-4 rounded-lg bg-elevated/50 px-4 py-3 sm:grid-cols-5">
         <div v-for="s in stats" :key="s.label">
-          <dt class="text-xs font-medium tracking-wider text-dimmed">{{ s.label }}</dt>
+          <dt class="text-sm font-medium tracking-wider text-dimmed">{{ s.label }}</dt>
           <dd class="num mt-0.5 font-semibold" :class="s.value === '—' ? 'text-dimmed' : 'text-highlighted'">{{ s.value }}</dd>
-          <dd v-if="s.note" class="text-[11px] text-dimmed">{{ s.note }}</dd>
+          <dd v-if="s.note" class="text-sm text-dimmed">{{ s.note }}</dd>
         </div>
       </dl>
     </div>
-  </UCard>
+  </WlCard>
 </template>

@@ -1,0 +1,59 @@
+/* Стили Legato UI — только компонентов, которые есть в интерфейсе (вместо legato-ui/styles/base.css со всеми).
+   Набор: для каждого используемого компонента Wl* — его styles/components/<имя>.css со всеми вложенными файлами;
+   порядок — как в base.css (правила одного слоя wl.components перебивают друг друга по порядку), без повторов.
+   Используются: button, card, field, field-group, icon-button, tag, input, password-input, textarea, select, alert,
+   empty, menu, switch, radio-group, segmented, slider, dialog, confirm-dialog, drawer, popover, tooltip, toast,
+   spinner, skeleton, progress, divider, sidebar, nav-item, link, icon. Из вложенных убраны стили компонентов, которых
+   в интерфейсе нет и чьи правила ничего, кроме них, не задевают: stat-card (тянет card), date-picker (тянет select).
+   Взяли новый компонент — добавьте строки его styles/components/<имя>.css сюда, на их место по base.css
+   (иначе он придёт без стилей); docs/design/legato-migration.md, «Стили». */
+@import "legato-ui/styles/components/core/button.css";
+@import "legato-ui/styles/components/core/icon.css";
+@import "legato-ui/styles/components/core/input.css";
+@import "legato-ui/styles/components/core/textarea.css";
+@import "legato-ui/styles/components/core/select.css";
+@import "legato-ui/styles/components/core/autocomplete.css";
+@import "legato-ui/styles/components/core/check-controls.css";
+@import "legato-ui/styles/components/core/switch.css";
+@import "legato-ui/styles/components/core/tag.css";
+@import "legato-ui/styles/components/core/card.css";
+@import "legato-ui/styles/components/core/alert.css";
+@import "legato-ui/styles/components/core/spinner.css";
+@import "legato-ui/styles/components/core/skeleton.css";
+@import "legato-ui/styles/components/core/progress.css";
+@import "legato-ui/styles/components/core/overlay-surfaces.css";
+@import "legato-ui/styles/components/core/confirm-dialog.css";
+@import "legato-ui/styles/components/core/divider.css";
+@import "legato-ui/styles/components/core/tooltip.css";
+@import "legato-ui/styles/components/core/keyframes.css";
+@import "legato-ui/styles/components/core/icon-button.css";
+@import "legato-ui/styles/components/core/button-group.css";
+@import "legato-ui/styles/components/core/segmented.css";
+@import "legato-ui/styles/components/core/nav-item.css";
+@import "legato-ui/styles/components/core/menu.css";
+@import "legato-ui/styles/components/core/popover.css";
+@import "legato-ui/styles/components/core/toast.css";
+@import "legato-ui/styles/components/core/empty.css";
+@import "legato-ui/styles/components/core/password-input.css";
+@import "legato-ui/styles/components/core/slider.css";
+@import "legato-ui/styles/components/core/field.css";
+@import "legato-ui/styles/components/core/sidebar.css";
+@import "legato-ui/styles/components/core/scroll-regions.css";
+@import "legato-ui/styles/components/core/overlay-motion.css";
+@import "legato-ui/styles/components/core/reduced-motion.css";
+@import "legato-ui/styles/components/core/control-focus.css";
+@import "legato-ui/styles/components/core/native-controls.css";
+@import "legato-ui/styles/components/core/joined-field-focus.css";
+@import "legato-ui/styles/components/core/listbox-controls.css";
+@import "legato-ui/styles/components/core/link-and-toast.css";
+@import "legato-ui/styles/components/core/visually-hidden.css";
+@import "legato-ui/styles/components/core/display-extensions.css";
+@import "legato-ui/styles/components/core/component-variants.css";
+@import "legato-ui/styles/components/core/overlay-size-variants.css";
+@import "legato-ui/styles/components/core/grouped-options.css";
+@import "legato-ui/styles/components/controls.css";
+@import "legato-ui/styles/components/core/menu-extras.css";
+@import "legato-ui/styles/components/actions-and-pagination.css";
+@import "legato-ui/styles/tokens.css";
+@import "legato-ui/styles/components/listbox-virtual.css";
+@import "legato-ui/styles/components/field-group.css";

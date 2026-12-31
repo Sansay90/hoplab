@@ -3,6 +3,7 @@
 // при наведении — время, температура, цель.
 import uPlot from 'uplot'
 import type { HistoryPoint } from '~/types'
+import { WlCard } from 'legato-ui'
 
 const props = defineProps<{ points: HistoryPoint[] }>()
 const colorMode = useColorMode()
@@ -35,8 +36,8 @@ const data = (): uPlot.AlignedData => [props.points.map(p => p[0]), props.points
 function build() {
   if (!el.value) return
   chart?.destroy()
-  const grid = { stroke: cssColor('--ui-border', 0.7), width: 1 }
-  const axis = { stroke: cssColor('--ui-text-dimmed'), grid, ticks: { show: false }, font: '12px Inter, system-ui' }
+  const grid = { stroke: cssColor('--wl-border', 0.7), width: 1 }
+  const axis = { stroke: cssColor('--wl-text-3'), grid, ticks: { show: false }, font: '12px "Fira Sans", system-ui' }
   chart = new uPlot({
     width: el.value.clientWidth,
     height: HEIGHT,
@@ -45,7 +46,7 @@ function build() {
       x: true,
       y: false,
       drag: { x: false, y: false },
-      points: { size: 9, width: 2, fill: cssColor('--ui-bg'), stroke: cssColor('--ui-primary') },
+      points: { size: 9, width: 2, fill: cssColor('--wl-bg-raised'), stroke: cssColor('--wl-action-primary-bg') },
     },
     hooks: { setCursor: [onCursor] },
     scales: {
@@ -59,18 +60,18 @@ function build() {
     series: [
       {},
       {
-        stroke: cssColor('--ui-primary'),
+        stroke: cssColor('--wl-action-primary-bg'),
         width: 2.5,
         points: { show: false },
         fill: (u) => {
           const g = u.ctx.createLinearGradient(0, u.bbox.top, 0, u.bbox.top + u.bbox.height)
-          g.addColorStop(0, cssColor('--ui-primary', 0.28))
-          g.addColorStop(1, cssColor('--ui-primary', 0))
+          g.addColorStop(0, cssColor('--wl-action-primary-bg', 0.28))
+          g.addColorStop(1, cssColor('--wl-action-primary-bg', 0))
           return g
         },
       },
       // цель — ступенькой: меняется скачком на смене шага
-      { stroke: cssColor('--ui-text-muted', 0.8), width: 1.5, dash: [6, 6], points: { show: false }, paths: uPlot.paths.stepped!({ align: 1 }) },
+      { stroke: cssColor('--wl-text-2', 0.8), width: 1.5, dash: [6, 6], points: { show: false }, paths: uPlot.paths.stepped!({ align: 1 }) },
     ],
   }, data(), el.value)
 }
@@ -83,10 +84,10 @@ watch(() => colorMode.value, () => nextTick(build))
 </script>
 
 <template>
-  <UCard :ui="{ body: 'p-5 sm:p-6' }">
+  <WlCard :pt="{ content: { class: 'sm:p-6' } }">
     <div class="flex flex-wrap items-center gap-2">
-      <div class="text-xs font-medium uppercase tracking-wider text-dimmed">Температура</div>
-      <span class="flex items-center gap-1.5 text-xs text-muted">
+      <div class="text-sm font-medium uppercase tracking-wider text-muted">Температура</div>
+      <span class="flex items-center gap-1.5 text-sm text-muted">
         <span class="inline-block h-0.5 w-4 rounded bg-primary" /> факт
         <span class="ml-2 inline-block w-4 border-t border-dashed border-muted" /> цель
       </span>
@@ -95,7 +96,7 @@ watch(() => colorMode.value, () => nextTick(build))
       <div ref="plot" class="w-full" />
       <div
         v-show="tip.show"
-        class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+12px)] whitespace-nowrap rounded-lg bg-elevated px-3 py-2 text-xs shadow-lg ring ring-default"
+        class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+12px)] whitespace-nowrap rounded-lg bg-elevated px-3 py-2 text-sm shadow-lg ring ring-default"
         :style="{ left: `${tip.left}px`, top: `${tip.top}px` }"
       >
         <div class="num text-base font-semibold text-highlighted">{{ tip.temp }}</div>
@@ -103,5 +104,5 @@ watch(() => colorMode.value, () => nextTick(build))
         <div v-if="tip.target" class="num text-dimmed">{{ tip.target }}</div>
       </div>
     </div>
-  </UCard>
+  </WlCard>
 </template>

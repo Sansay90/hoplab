@@ -1,20 +1,26 @@
 <script setup lang="ts">
 import type { EntryKind } from '@hoplab/core'
+import type { WlSegmentedOption } from 'legato-ui'
 import { DEFAULT_WCF, fmtGravity, hydrometerSg, refractometerPlato, sgFromPlato } from '@hoplab/core'
+import { WlButton, WlField, WlIconButton, WlInput, WlPopover, WlSegmented } from 'legato-ui'
 // Пересчёт показания прибора в плотность для записи: ареометр — с поправкой на температуру пробы (откалиброван на
 // 20 °C), рефрактометр — Brix с поправкой на сусло (WCF; только несброженное — в пиве спирт искажает показание).
 // «Подставить» — значение уходит в поле замера и записывается. Прибор запоминается. Кнопка, которая открывает
-// калькулятор, — слот (по умолчанию — значок калькулятора).
+// калькулятор, — слот (по умолчанию — значок калькулятора; aria-атрибуты окна — в attrs слота).
 
 const props = defineProps<{ kind: EntryKind }>()
 const emit = defineEmits<{ use: [sg: number] }>()
 const prefs = usePreferencesStore()
 
-const open = ref(false)
+const open = ref(false)                               // окно открыто — его события open / close
+const pop = useTemplateRef('pop')
+const trigger = useTemplateRef('trigger')               // обёртка кнопки: после «Подставить» фокус — обратно на неё
+const POP_PT = { root: { style: '--wl-popover-width: 20rem' } }   // у Legato 280 px — поля в нём тесные
+const readingId = useId()
 const canRefract = computed(() => UNFERMENTED.has(props.kind))
 type Instrument = 'hydrometer' | 'refractometer'
 const mode = ref<Instrument>('hydrometer')
-const MODES = [{ label: 'Ареометр', value: 'hydrometer' }, { label: 'Рефрактометр', value: 'refractometer' }]
+const MODES: WlSegmentedOption<Instrument>[] = [{ label: 'Ареометр', value: 'hydrometer' }, { label: 'Рефрактометр', value: 'refractometer' }]
 // поля — текстом: результат пересчитывается на каждый символ (числовое поле отдаёт значение только на blur)
 const readingText = ref('')
 const sampleText = ref('20')
@@ -43,6 +49,7 @@ watch(open, (on) => {
   if (!on) return
   readingText.value = ''
   mode.value = canRefract.value && prefs.gravityInstrument === 'refractometer' ? 'refractometer' : 'hydrometer'
+  nextTick(() => document.getElementById(readingId)?.focus())   // сразу вводить показание
 })
 
 function use() {
@@ -50,32 +57,40 @@ function use() {
   if (mode.value === 'refractometer' && wcf.value) prefs.wcf = String(wcf.value)
   if (canRefract.value) prefs.gravityInstrument = mode.value
   emit('use', result.value)
-  open.value = false
+  pop.value?.hide()
+  // окно закрыли не Escape, а подстановкой — Legato фокус не возвращает: иначе он остался бы в никуда (на body)
+  nextTick(() => trigger.value?.querySelector<HTMLElement>('button, [tabindex]')?.focus())
 }
 </script>
 
 <template>
-  <UPopover v-model:open="open">
-    <slot>
-      <UButton icon="i-lucide-calculator" color="neutral" variant="ghost" size="lg" aria-label="Пересчитать показание прибора" />
-    </slot>
-    <template #content>
-      <form class="w-72 space-y-3 p-4" @submit.prevent="use">
-        <UTabs v-if="canRefract" v-model="mode" :items="MODES" :content="false" size="sm" class="w-full" />
-        <UFormField :label="mode === 'refractometer' ? 'Показание, Brix' : `Показание, ${plato ? '°P' : 'SG'}`">
-          <UInput v-model="readingText" inputmode="decimal" placeholder="—" size="lg" class="w-full" :ui="{ base: 'num' }" autofocus />
-        </UFormField>
-        <UFormField v-if="mode === 'hydrometer'" label="Температура пробы, °C">
-          <UInput v-model="sampleText" inputmode="decimal" size="lg" class="w-full" :ui="{ base: 'num' }" />
-        </UFormField>
-        <UFormField v-else label="Поправка на сусло (WCF)" hint="обычно 1,04">
-          <UInput v-model="wcfText" inputmode="decimal" size="lg" class="w-full" :ui="{ base: 'num' }" />
-        </UFormField>
-        <div class="num text-lg" :class="result == null ? 'text-dimmed' : 'text-highlighted'">
-          = {{ result == null ? '—' : fmtGravity(result, prefs.gravityUnit) }}
-        </div>
-        <UButton type="submit" label="Подставить" icon="i-lucide-check" size="lg" block :disabled="result == null" />
-      </form>
+  <WlPopover ref="pop" placement="bottom" :pt="POP_PT" aria-label="Пересчитать показание прибора" @open="open = true" @close="open = false">
+    <!-- открывает клик по тому, что в слоте: кнопку сюда передаёт поле плотности (BrewGravityField) -->
+    <template #trigger="{ attrs, toggle }">
+      <span ref="trigger" class="inline-flex" @click="toggle">
+        <slot :attrs="attrs">
+          <WlIconButton v-bind="attrs" icon="i-lucide-calculator" aria-label="Пересчитать показание прибора" />
+        </slot>
+      </span>
     </template>
-  </UPopover>
+    <form class="space-y-3 text-base text-highlighted" @submit.prevent="use">
+      <WlSegmented v-if="canRefract" v-model="mode" :options="MODES" size="sm" block aria-label="Прибор" />
+      <WlField :id="readingId" v-slot="field" :label="mode === 'refractometer' ? 'Показание, Brix' : `Показание, ${plato ? '°P' : 'SG'}`">
+        <WlInput :id="field.inputId" v-model="readingText" inputmode="decimal" placeholder="—" size="lg" class="num w-full" :aria-describedby="field.ariaDescribedby" />
+      </WlField>
+      <WlField v-if="mode === 'hydrometer'" v-slot="field" label="Температура пробы, °C">
+        <WlInput :id="field.inputId" v-model="sampleText" inputmode="decimal" size="lg" class="num w-full" :aria-describedby="field.ariaDescribedby" />
+      </WlField>
+      <WlField v-else v-slot="field" label="Поправка на сусло (WCF)" hint="обычно 1,04">
+        <WlInput :id="field.inputId" v-model="wcfText" inputmode="decimal" size="lg" class="num w-full" :aria-describedby="field.ariaDescribedby" />
+      </WlField>
+      <div class="num text-lg" :class="result == null ? 'text-dimmed' : 'text-highlighted'">
+        = {{ result == null ? '—' : fmtGravity(result, prefs.gravityUnit) }}
+      </div>
+      <WlButton type="submit" variant="primary" size="lg" block :disabled="result == null">
+        <template #icon><Icon name="i-lucide-check" class="size-5" /></template>
+        Подставить
+      </WlButton>
+    </form>
+  </WlPopover>
 </template>

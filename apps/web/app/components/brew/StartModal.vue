@@ -6,6 +6,7 @@
 // На странице рецепта рецепт уже есть; из «Моих варок» — сначала выбрать.
 import type { Recipe } from '~/types'
 import { defaultHeat, defaultWatts, fmtGravity, fmtNumber, hopGrams, kettleWarnings, programOf, scaleFactors, scaleRecipe, SEP, totalKg, unitLabel, wattValues, waterVolumes } from '@hoplab/core'
+import { WlAlert, WlButton, WlDialog, WlField, WlInput, WlRadioGroup, WlSelect, WlSpinner } from 'legato-ui'
 
 const props = defineProps<{ recipeId?: string; recipe?: Recipe | null }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -121,67 +122,96 @@ async function create() {
 </script>
 
 <template>
-  <UModal v-model:open="open" title="Сварить" :description="recipe ? `По рецепту «${recipe.name}»` : 'По своему рецепту или из каталога'">
-    <template #body>
-      <form id="brew-start" class="space-y-5" @submit.prevent="create">
-        <UFormField v-if="!recipeId" label="Рецепт">
-          <USelectMenu v-model="picked" :items="items" value-key="value" placeholder="Выберите рецепт" size="lg" class="w-full" />
-        </UFormField>
+  <WlDialog v-model:visible="open" header="Сварить" width="40rem" fullscreen="mobile">
+    <p class="mb-5 text-base text-muted">{{ recipe ? `По рецепту «${recipe.name}»` : 'По своему рецепту или из каталога' }}</p>
+    <form id="brew-start" class="space-y-5" @submit.prevent="create">
+      <WlField v-if="!recipeId" v-slot="field" label="Рецепт">
+        <WlSelect
+          :id="field.inputId"
+          v-model="picked"
+          :aria-labelledby="field.labelId"
+          :options="items"
+          option-label="label"
+          option-value="value"
+          filter
+          placeholder="Выберите рецепт"
+          size="lg"
+          class="w-full"
+        >
+          <template #option="{ option }">
+            <span class="flex min-w-0 flex-col">
+              <span class="truncate">{{ option.label }}</span>
+              <span class="truncate text-sm text-muted">{{ option.description }}</span>
+            </span>
+          </template>
+        </WlSelect>
+      </WlField>
 
-        <UFormField label="На чём варите">
-          <URadioGroup v-if="equipmentItems.length" v-model="equipmentId" :items="equipmentItems" variant="card" size="lg" />
-          <p v-else class="rounded-lg bg-elevated/50 px-4 py-3 text-sm text-muted">
-            Нет ни одной варочной системы. Добавьте кастрюлю, котёл или пивоварню — рецепт пересчитается под её объём и эффективность.
-          </p>
-          <UButton label="Добавить варочную систему" icon="i-lucide-plus" color="neutral" variant="ghost" size="lg" class="mt-1" @click="adding = true" />
-        </UFormField>
+      <WlField label="На чём варите">
+        <WlRadioGroup v-if="equipmentItems.length" v-model="equipmentId" :options="equipmentItems" option-label="label" option-value="value" aria-label="На чём варите">
+          <template #option="{ option }">
+            <span class="flex flex-col">
+              <span class="text-base font-medium text-highlighted">{{ option.label }}</span>
+              <span class="num text-sm text-muted">{{ option.description }}</span>
+            </span>
+          </template>
+        </WlRadioGroup>
+        <p v-else class="rounded-lg bg-elevated px-4 py-3 text-base text-muted">
+          Нет ни одной варочной системы. Добавьте кастрюлю, котёл или пивоварню — рецепт пересчитается под её объём и эффективность.
+        </p>
+        <WlButton variant="ghost" size="lg" class="mt-1" @click="adding = true">
+          <template #icon><Icon name="i-lucide-plus" class="size-5" /></template>
+          Добавить варочную систему
+        </WlButton>
+      </WlField>
 
-        <div v-if="loading" class="flex items-center gap-2 text-sm text-muted">
-          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />Читаю рецепт…
-        </div>
-        <div v-else-if="scaled && chosen && recipe" class="space-y-3 rounded-lg bg-elevated/50 px-4 py-3">
-          <div class="text-base font-medium text-highlighted">
-            <template v-if="unchanged">Как в рецепте: {{ batchLine(scaled) }}</template>
-            <template v-else>Под «{{ chosen.name }}»: {{ batchLine(scaled) }} <span class="font-normal text-muted">— в рецепте {{ batchLine(recipe) }}</span></template>
-          </div>
-          <dl v-if="rows.length" class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-            <template v-for="r in rows" :key="r.label">
-              <dt class="text-muted">{{ r.label }}</dt>
-              <dd class="num text-highlighted">
-                <template v-if="r.from"><span class="text-dimmed line-through">{{ r.from }}</span> → </template>{{ r.to }}
-              </dd>
-            </template>
-          </dl>
-          <div v-if="figures" class="num text-sm text-muted">{{ figures }}</div>
-          <UAlert v-for="w in warnings" :key="w" :title="w" color="warning" variant="subtle" icon="i-lucide-triangle-alert" />
-        </div>
-
-        <UFormField v-if="program.length && watts.length === program.length" label="Мощность ТЭНа">
-          <div class="space-y-2">
-            <div v-if="heat != null" class="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span class="min-w-0 flex-1 text-base text-highlighted">Нагрев</span>
-              <span class="num text-sm text-muted">до {{ fmtNumber(program[0]!.temp, 1) }} °C</span>
-              <USelect v-model="heat" :items="wattItems" size="lg" class="w-32" aria-label="Мощность: нагрев" />
-            </div>
-            <div v-for="(s, i) in program" :key="i" class="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span class="min-w-0 flex-1 text-base text-highlighted">{{ s.name }}</span>
-              <span class="num text-sm text-muted">{{ s.boil ? 'кипение' : `${fmtNumber(s.temp, 1)} °C` }}{{ SEP }}{{ s.minutes }} мин</span>
-              <USelect v-model="watts[i]" :items="wattItems" size="lg" class="w-32" :aria-label="`Мощность: ${s.name}`" />
-            </div>
-          </div>
-        </UFormField>
-
-        <UFormField label="День варки">
-          <UInput v-model="day" type="date" :max="today()" size="lg" />
-        </UFormField>
-      </form>
-      <EquipmentModal v-model:open="adding" systems-only @saved="added" />
-    </template>
-    <template #footer>
-      <div class="flex w-full justify-end gap-2">
-        <UButton label="Отмена" color="neutral" variant="ghost" size="lg" @click="open = false" />
-        <UButton type="submit" form="brew-start" label="Сварить" icon="i-lucide-flame" size="lg" :loading="pending" :disabled="!picked || loading" />
+      <div v-if="loading" class="flex items-center gap-2 text-base text-muted">
+        <WlSpinner size="sm" />Читаю рецепт…
       </div>
+      <div v-else-if="scaled && chosen && recipe" class="space-y-3 rounded-lg bg-elevated px-4 py-3">
+        <div class="text-base font-medium text-highlighted">
+          <template v-if="unchanged">Как в рецепте: {{ batchLine(scaled) }}</template>
+          <template v-else>Под «{{ chosen.name }}»: {{ batchLine(scaled) }} <span class="font-normal text-muted">— в рецепте {{ batchLine(recipe) }}</span></template>
+        </div>
+        <dl v-if="rows.length" class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-base">
+          <template v-for="r in rows" :key="r.label">
+            <dt class="text-muted">{{ r.label }}</dt>
+            <dd class="num text-highlighted">
+              <template v-if="r.from"><span class="text-dimmed line-through">{{ r.from }}</span> → </template>{{ r.to }}
+            </dd>
+          </template>
+        </dl>
+        <div v-if="figures" class="num text-base text-muted">{{ figures }}</div>
+        <WlAlert v-for="w in warnings" :key="w" tone="warning">{{ w }}</WlAlert>
+      </div>
+
+      <WlField v-if="program.length && watts.length === program.length" label="Мощность ТЭНа">
+        <div class="space-y-2">
+          <div v-if="heat != null" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="min-w-0 flex-1 text-base text-highlighted">Нагрев</span>
+            <span class="num text-base text-muted">до {{ fmtNumber(program[0]!.temp, 1) }} °C</span>
+            <WlSelect v-model="heat" :options="wattItems" option-label="label" option-value="value" size="lg" class="w-36" aria-label="Мощность: нагрев" />
+          </div>
+          <div v-for="(s, i) in program" :key="i" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="min-w-0 flex-1 text-base text-highlighted">{{ s.name }}</span>
+            <span class="num text-base text-muted">{{ s.boil ? 'кипение' : `${fmtNumber(s.temp, 1)} °C` }}{{ SEP }}{{ s.minutes }} мин</span>
+            <WlSelect v-model="watts[i]" :options="wattItems" option-label="label" option-value="value" size="lg" class="w-36" :aria-label="`Мощность: ${s.name}`" />
+          </div>
+        </div>
+      </WlField>
+
+      <WlField v-slot="field" label="День варки">
+        <WlInput :id="field.inputId" v-model="day" type="date" :max="today()" size="lg" class="w-56" :aria-describedby="field.ariaDescribedby" />
+      </WlField>
+    </form>
+    <EquipmentModal v-model:open="adding" systems-only @saved="added" />
+
+    <template #footer>
+      <WlButton variant="ghost" size="lg" @click="open = false">Отмена</WlButton>
+      <WlButton type="submit" form="brew-start" variant="primary" size="lg" :loading="pending" :disabled="!picked || loading">
+        <template #icon><Icon name="i-lucide-flame" class="size-5" /></template>
+        Сварить
+      </WlButton>
     </template>
-  </UModal>
+  </WlDialog>
 </template>

@@ -11,9 +11,9 @@ withDefaults(defineProps<{
 </script>
 
 <template>
-  <g fill="var(--ui-text-dimmed)" font-size="11">
+  <g fill="var(--wl-text-3)" font-size="11">
     <template v-for="(t, i) in ticks" :key="i">
-      <line :x1="x1" :x2="x2" :y1="y(t)" :y2="y(t)" stroke="var(--ui-border)" stroke-dasharray="3 4" />
+      <line :x1="x1" :x2="x2" :y1="y(t)" :y2="y(t)" stroke="var(--wl-border)" stroke-dasharray="3 4" />
       <text :x="x1 - 8" :y="y(t) + 4" text-anchor="end">{{ label(t) }}</text>
     </template>
   </g>

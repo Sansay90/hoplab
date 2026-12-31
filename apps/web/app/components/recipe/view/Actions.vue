@@ -2,7 +2,9 @@
 // Действия с рецептом в шапке: «Сварить» (главное; гостю — панель входа, после входа окно откроется само),
 // избранное, правка, копия, публикация, удаление. В пивоварню программа уходит вместе с партией — из «Сварить».
 // Что можно — решает сервис (meta.canEdit, meta.canModerate), здесь только кнопки.
+import type { WlMenuItem } from 'legato-ui'
 import type { RecipeDetail, Visibility } from '~/types'
+import { WlButton, WlIconButton, WlMenu, useWlToast } from 'legato-ui'
 
 const props = defineProps<{ recipe: RecipeDetail; recipeId: string }>()
 
@@ -13,6 +15,7 @@ const { exec: execVisibility, pending: visibilityPending } = useCommand()
 const confirm = useConfirm()
 const favorite = useFavorite()
 const drawer = useAuthDrawer()
+const toast = useWlToast()
 
 // «Сварить»: вошедшему — окно, гостю — вход; вошёл — окно открывается само
 const starting = ref(false)
@@ -36,12 +39,9 @@ const meta = computed(() => props.recipe.meta)
 async function setVisibility(visibility: Visibility) {
   // публиковать — с подтверждённой почтой: сразу сказать и предложить письмо, а не ждать отказа сервиса
   if (visibility === 'public' && !auth.user?.emailVerified) {
-    useToast().add({
-      title: 'Сначала подтвердите почту',
-      description: `Ссылка — в письме на ${auth.user?.email}.`,
-      color: 'warning',
-      icon: 'i-lucide-mail-warning',
-      actions: [{ label: 'Отправить ещё раз', color: 'neutral', variant: 'outline', onClick: () => { exec(() => auth.resendVerify(), 'Письмо отправлено') } }],
+    toast.warning('Сначала подтвердите почту', {
+      detail: `Ссылка — в письме на ${auth.user?.email}.`,
+      action: { label: 'Отправить ещё раз', onClick: () => { exec(() => auth.resendVerify(), 'Письмо отправлено') } },
     })
     return
   }
@@ -76,51 +76,62 @@ async function remove() {
   if (ok && await exec(() => $api('/api/recipes/{rid}', { method: 'DELETE', path: { rid: props.recipeId } }), 'Рецепт удалён')) navigateTo('/recipes')
 }
 
-const menu = computed(() => {
+const menu = computed<WlMenuItem[]>(() => {
   const m = meta.value
-  const copy = {
+  const copy: WlMenuItem = {
+    key: 'copy',
     label: m.canEdit ? 'Дублировать' : 'Сохранить себе копию',
     icon: 'i-lucide-copy',
     to: { path: '/recipes/new', query: { from: props.recipeId } },
   }
-  const publish = m.visibility === 'public'
-    ? { label: 'Снять с публикации', icon: 'i-lucide-eye-off', onSelect: () => setVisibility('private') }
-    : { label: 'Опубликовать', icon: 'i-lucide-globe', onSelect: () => setVisibility('public') }
+  const publish: WlMenuItem = m.visibility === 'public'
+    ? { key: 'publish', label: 'Снять с публикации', icon: 'i-lucide-eye-off', command: () => setVisibility('private') }
+    : { key: 'publish', label: 'Опубликовать', icon: 'i-lucide-globe', command: () => setVisibility('public') }
   return [
-    [copy],
-    ...(m.canModerate ? [[publish]] : []),           // свой — переключателем в шапке; здесь — администратору у чужого
-    ...(m.canEdit || m.canModerate ? [[{ label: 'Удалить', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: remove }]] : []),
+    copy,
+    ...(m.canModerate ? [{ separator: true }, publish] : []),   // свой — переключателем в шапке; здесь — администратору у чужого
+    ...(m.canEdit || m.canModerate ? [{ separator: true }, { key: 'remove', label: 'Удалить', icon: 'i-lucide-trash-2', danger: true, command: remove }] : []),
   ]
 })
 </script>
 
 <template>
   <!-- признаки рецепта — вместе, в верхней строке: видимость своего, избранное. Как у избранного:
-       пока нет — действие («Опубликовать»), есть — состояние («Опубликован»), клик — обратно -->
-  <UButton
+       пока нет — действие («Опубликовать»), есть — состояние («Опубликован»), клик — обратно.
+       На телефоне у признаков — только значок (подпись — в aria-label) -->
+  <WlButton
     v-if="meta.canEdit"
-    icon="i-lucide-globe"
-    :label="meta.visibility === 'public' ? 'Опубликован' : 'Опубликовать'"
-    :color="meta.visibility === 'public' ? 'success' : 'neutral'"
-    :variant="meta.visibility === 'public' ? 'soft' : 'outline'"
+    :variant="meta.visibility === 'public' ? 'soft' : 'secondary'"
+    :tone="meta.visibility === 'public' ? 'success' : undefined"
     :aria-pressed="meta.visibility === 'public'"
-    :ui="{ label: 'hidden sm:inline' }"
+    :aria-label="meta.visibility === 'public' ? 'Опубликован' : 'Опубликовать'"
     :loading="visibilityPending"
     @click="setVisibility(meta.visibility === 'public' ? 'private' : 'public')"
-  />
-  <UButton
-    :icon="meta.favorite ? 'i-lucide-bookmark-check' : 'i-lucide-bookmark'"
-    :label="meta.favorite ? 'В избранном' : 'В избранное'"
-    :color="meta.favorite ? 'primary' : 'neutral'"
-    :variant="meta.favorite ? 'soft' : 'outline'"
+  >
+    <template #icon><Icon name="i-lucide-globe" class="size-5" /></template>
+    <span class="hidden sm:inline">{{ meta.visibility === 'public' ? 'Опубликован' : 'Опубликовать' }}</span>
+  </WlButton>
+  <WlButton
+    :variant="meta.favorite ? 'soft' : 'secondary'"
     :aria-pressed="meta.favorite"
-    :ui="{ label: 'hidden sm:inline' }"
+    :aria-label="meta.favorite ? 'В избранном' : 'В избранное'"
     @click="favorite.toggle(recipeId, !meta.favorite)"
-  />
-  <UButton v-if="meta.canEdit" icon="i-lucide-pencil" label="Изменить" color="neutral" variant="outline" :to="`/recipes/${recipeId}/edit`" />
-  <UButton icon="i-lucide-flame" label="Сварить" @click="start" />
+  >
+    <template #icon><Icon :name="meta.favorite ? 'i-lucide-bookmark-check' : 'i-lucide-bookmark'" class="size-5" /></template>
+    <span class="hidden sm:inline">{{ meta.favorite ? 'В избранном' : 'В избранное' }}</span>
+  </WlButton>
+  <WlButton v-if="meta.canEdit" :to="`/recipes/${recipeId}/edit`">
+    <template #icon><Icon name="i-lucide-pencil" class="size-5" /></template>
+    Изменить
+  </WlButton>
+  <WlButton variant="primary" @click="start">
+    <template #icon><Icon name="i-lucide-flame" class="size-5" /></template>
+    Сварить
+  </WlButton>
   <BrewStartModal v-model:open="starting" :recipe-id="recipeId" :recipe="recipe" />
-  <UDropdownMenu :items="menu" :content="{ align: 'end' }">
-    <UButton icon="i-lucide-ellipsis-vertical" color="neutral" variant="ghost" aria-label="Ещё" />
-  </UDropdownMenu>
+  <WlMenu popup :items="menu" placement="bottom" align="end" aria-label="Ещё">
+    <template #trigger="{ toggle, attrs }">
+      <WlIconButton v-bind="attrs" icon="i-lucide-ellipsis-vertical" aria-label="Ещё" @click="toggle" />
+    </template>
+  </WlMenu>
 </template>
