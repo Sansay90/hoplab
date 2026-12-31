@@ -393,7 +393,7 @@ describeDb('хаб агентов (TS-агент)', () => {
       },
       eventWritten: async (_tx, device, brewId, event) => {
         calls.push(['eventWritten', [brewId, event.kind]])
-        if (event.kind === 'error') throw Object.assign(new Error('нарушено ограничение'), { code: '23505' })
+        if (event.kind === 'error') throw Object.assign(new Error('нарушено ограничение'), { code: '23514' })
         return [{ userId: device.userId, brewId }]
       },
     }

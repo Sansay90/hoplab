@@ -21,9 +21,20 @@ export class TestServer {
   async start() {
     const db = createDb(this.databaseUrl)
     const hub = createHub({ db, ...FAST, ...this.hubOptions })
-    // журнал — по HUB_TEST_LOG=1, когда разбираешь падение
-    const app = await buildApp({ config: loadConfig({}), db, hub }, { logger: process.env.HUB_TEST_LOG ? { level: 'debug' } : false })
-    await app.listen({ host: '127.0.0.1', port: this.port })
+    let app: App
+    try {
+      // журнал — по HUB_TEST_LOG=1, когда разбираешь падение
+      app = await buildApp({ config: loadConfig({}), db, hub }, { logger: process.env.HUB_TEST_LOG ? { level: 'debug' } : false })
+    } catch (e) {
+      await db.$client.end()                       // приложения нет — пул закрываем сами
+      throw e
+    }
+    try {
+      await app.listen({ host: '127.0.0.1', port: this.port })
+    } catch (e) {
+      await app.close()                            // закроет и пул
+      throw e
+    }
     this.port = (app.server.address() as AddressInfo).port
     this.app = app
     return this

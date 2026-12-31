@@ -21,46 +21,83 @@ export const hasPythonAgent = existsSync(AGENT_PYTHON)
 /** Пивоварня в простое после подключения (IDLE в service/tests/test_brewery.py). */
 export const IDLE = { 1: false, 104: 0, 101: 0, 10: 200, 109: '14', 144: 0 }
 
+export interface StartOptions {
+  /** Чем запускать (по умолчанию — Python из venv агента) и что (fake_agent.py): для тестов самой обвязки. */
+  python?: string
+  script?: string
+  /** Сколько ждать {"ready": true}. */
+  readyTimeoutMs?: number
+}
+
 export class PythonAgent {
   private nextId = 1
-  private waiting = new Map<number, (msg: Record<string, unknown>) => void>()
-  private readonly dir: string
+  private waiting = new Map<number, { resolve: (msg: Record<string, unknown>) => void; reject: (e: Error) => void }>()
   readonly exited: Promise<number | null>
   readonly output: string[] = []
 
-  private constructor(private readonly proc: ChildProcessWithoutNullStreams, dir: string) {
-    this.dir = dir
-    this.exited = new Promise(resolve => proc.on('exit', code => resolve(code)))
+  private constructor(private readonly proc: ChildProcessWithoutNullStreams, private readonly dir: string) {
+    this.exited = new Promise((resolve) => {
+      proc.once('close', (code) => {
+        // процесс вышел — ответов больше не будет
+        for (const w of this.waiting.values()) w.reject(new Error(`агент вышел (${code}): ${this.output.join('')}`))
+        this.waiting.clear()
+        resolve(code)
+      })
+      proc.once('error', () => resolve(null))
+    })
     proc.stderr.on('data', (d: Buffer) => this.output.push(d.toString()))
   }
 
-  /** Запустить агента и дождаться, пока он поднимется (к сервису он подключается сам и переподключается сам). */
-  static async start(url: string, token: string): Promise<PythonAgent> {
+  /** Запустить агента и дождаться, пока он поднимется (к сервису он подключается и переподключается сам). Не
+   *  поднялся за срок или вышел — процесс убит, временный каталог удалён, ошибка. */
+  static async start(url: string, token: string, options: StartOptions = {}): Promise<PythonAgent> {
     const dir = mkdtempSync(join(tmpdir(), 'hoplab-agent-'))
-    const proc = spawn(AGENT_PYTHON, [SCRIPT, url, token, join(dir, 'state.json')], {
+    const proc = spawn(options.python ?? AGENT_PYTHON, [options.script ?? SCRIPT, url, token, join(dir, 'state.json')], {
       env: { ...process.env, PYTHONPATH: AGENT_DIR, PYTHONUNBUFFERED: '1' },
     })
     const agent = new PythonAgent(proc, dir)
     const lines = createInterface({ input: proc.stdout })
+    let timer: NodeJS.Timeout | undefined
     const ready = new Promise<void>((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('агент не поднялся за срок')), options.readyTimeoutMs ?? 15_000)
       proc.once('error', reject)
-      proc.once('exit', code => reject(new Error(`агент вышел (${code}): ${agent.output.join('')}`)))
+      proc.once('close', code => reject(new Error(`агент вышел (${code}): ${agent.output.join('')}`)))
       lines.on('line', (line) => {
-        const msg = JSON.parse(line) as Record<string, unknown>
+        let msg: Record<string, unknown>
+        try {
+          msg = JSON.parse(line) as Record<string, unknown>
+        } catch {
+          agent.output.push(`${line}\n`)
+          return
+        }
         if (msg.ready) resolve()
-        else agent.waiting.get(msg.id as number)?.(msg)
+        else agent.waiting.get(msg.id as number)?.resolve(msg)
       })
     })
-    await ready
-    return agent
+    try {
+      await ready
+      return agent
+    } catch (e) {
+      await agent.stop()
+      throw e
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   request(op: string, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
     const id = this.nextId++
-    return new Promise((resolve) => {
-      this.waiting.set(id, (msg) => {
-        this.waiting.delete(id)
-        resolve(msg)
+    return new Promise((resolve, reject) => {
+      if (this.proc.exitCode !== null || this.proc.signalCode !== null) {
+        reject(new Error('агент уже вышел'))
+        return
+      }
+      this.waiting.set(id, {
+        resolve: (msg) => {
+          this.waiting.delete(id)
+          resolve(msg)
+        },
+        reject,
       })
       this.proc.stdin.write(`${JSON.stringify({ id, op, ...extra })}\n`)
     })
@@ -82,9 +119,10 @@ export class PythonAgent {
     return (await this.request('buffer')).buffer as number
   }
 
+  /** Остановить (если ещё жив) и удалить временный каталог; повторный вызов безвреден. */
   async stop() {
-    if (this.proc.exitCode === null) this.proc.kill('SIGKILL')
-    await this.exited
+    if (this.proc.pid !== undefined && this.proc.exitCode === null && this.proc.signalCode === null) this.proc.kill('SIGKILL')
+    if (this.proc.pid !== undefined) await this.exited
     rmSync(this.dir, { recursive: true, force: true })
   }
 }

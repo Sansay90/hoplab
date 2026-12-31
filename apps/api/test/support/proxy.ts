@@ -1,10 +1,12 @@
 // TCP-прокси между агентом и сервисом (как Proxy в service/tests/support.py). frozen — данные агента принимаются
-// и пропадают, как у зависшего сервиса; drop() — оборвать все соединения.
+// и пропадают, как у зависшего сервиса; frozenDown — пропадают ответы сервиса (commit прошёл, ack не дошёл);
+// drop() — оборвать все соединения.
 import net from 'node:net'
 import type { AddressInfo } from 'node:net'
 
 export class Proxy {
   frozen = false
+  frozenDown = false
   port = 0
   private server?: net.Server
   private sockets = new Set<net.Socket>()
@@ -22,7 +24,9 @@ export class Proxy {
       client.on('data', (data) => {
         if (!this.frozen) upstream.write(data) // зависший сервис: принял и молчит
       })
-      upstream.on('data', data => client.write(data))
+      upstream.on('data', (data) => {
+        if (!this.frozenDown) client.write(data)
+      })
       client.on('close', () => upstream.destroy())
       upstream.on('close', () => client.destroy())
     })
