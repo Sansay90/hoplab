@@ -3,8 +3,9 @@
 // Кто администратор. Сервис в интернете (задан APP_URL): ADMIN_EMAILS — почты администраторов, остальные регистрируются
 // пользователями. Установка у себя (APP_URL пуст): без ADMIN_EMAILS администратор — первый зарегистрировавшийся.
 // Регистрация даёт роль, права администратора — только с подтверждённой почтой (isAdmin в access.ts).
-// Данные, заведённые до входа, принадлежат пользователю без почты: его забирает регистрация администратора (без
-// ADMIN_EMAILS — первая), если других пользователей нет, — так владелец не теряет рецепты и пивоварню.
+// Данные, заведённые до входа (базы старых установок «у себя на ПК»), принадлежат пользователю без почты. Регистрация
+// его не трогает никогда: почту ему назначает оператор командой `owner` (assignOwner), пароль владелец задаёт через
+// «Забыли пароль» — так данные не достаются тому, кто зарегистрировался первым или на чужой адрес.
 import { ADMIN, USER, effectiveRole, isAdmin, verifyActivatesAdmin } from '../access'
 import type { Actor, Role } from '../access'
 import type { Deps } from '../deps'
@@ -143,7 +144,7 @@ const STALE_LINK = 'ссылка устарела или уже использо
 
 export interface RegisterInput { email: string; password: string; name?: string | null }
 
-/** Новый пользователь (или владелец данных до входа, если он единственный) → пользователь и токен сессии. */
+/** Новый пользователь → пользователь и токен сессии. */
 export async function register(deps: Auth, input: RegisterInput, source: Source) {
   throttle([deps.limits.signupsByIp, `ip:${source.ip}`])
   const base = siteUrl(deps.config, source) // до записи: без адреса для ссылки регистрировать нельзя
@@ -157,15 +158,13 @@ export async function register(deps: Auth, input: RegisterInput, source: Source)
     throw new Invalid(EMAIL_TAKEN) // дёшево отказываем до scrypt; под блокировкой регистрации проверка повторится
   }
 
-  /** Кто станет администратором и чьи данные до входа заберёт эта регистрация; решается под блокировкой, по свежим данным. */
-  const plan = (existing: q.Owner[]): q.RegistrationPlan => {
+  /** Станет ли регистрирующийся администратором; решается под блокировкой, по свежим данным. */
+  const role = (existing: q.Owner[]): Role | undefined => {
+    if (admins.size > 0) return admins.has(email) ? ADMIN : USER
+    // установка у себя: администратор — первый; до него может быть только учётка без почты (данные до входа)
     const [first] = existing
-    let legacy = existing.length === 1 && first?.email === null ? first : undefined
-    if (!admins.has(email) && (admins.size > 0 || !local)) legacy = undefined // данные до входа забирает только администратор
-    let role: Role | undefined
-    if (admins.size > 0) role = admins.has(email) ? ADMIN : USER
-    else if (local && (legacy !== undefined || existing.length === 0)) role = ADMIN // установка у себя: владелец — администратор
-    return { claim: legacy?.id, role }
+    if (local && (existing.length === 0 || (existing.length === 1 && first?.email === null))) return ADMIN
+    return undefined
   }
 
   const session = newSession(source.userAgent)
@@ -173,7 +172,7 @@ export async function register(deps: Auth, input: RegisterInput, source: Source)
   const saved = await q.registerAccount(
     deps.db,
     { email, passwordHash: await hashPassword(input.password), name: nick, nameKey: nick ? nickKey(nick) : null },
-    plan,
+    role,
     session.row,
     { tokenHash: hashToken(verifyToken), expiresAt: new Date(Date.now() + TOKEN_TTL_MS.verify) },
   )
@@ -184,6 +183,30 @@ export async function register(deps: Auth, input: RegisterInput, source: Source)
   // письмо — только после записи: вернулась ошибка — аккаунта нет, и ссылки на него тоже
   deps.mailer.send(email, ...verifyLetter(email, `${base}/verify?token=${verifyToken}`))
   return { user: saved.user, token: session.token }
+}
+
+/** Почему команда `owner` не назначила почту — текст для оператора (команда печатает его и выходит с кодом 1). */
+export class OwnerError extends Error {}
+
+/**
+ * Команда оператора `owner <почта>`: единственной учётке без почты (данные, заведённые до входа) — эта почта, не
+ * подтверждённая и без пароля; роль admin — если адрес в ADMIN_EMAILS или список пуст. Дальше владелец на сайте —
+ * «Забыли пароль»: новый пароль по ссылке подтверждает почту. → id учётки (не меняется).
+ */
+export async function assignOwner(deps: Pick<Deps, 'db' | 'config'>, emailInput: string) {
+  let email: string
+  try {
+    email = normalizeEmail(emailInput)
+  } catch (e) {
+    if (e instanceof Invalid) throw new OwnerError(`${emailInput} — не похоже на адрес почты`)
+    throw e
+  }
+  const { adminEmails: admins } = deps.config
+  const done = await q.assignPreLoginEmail(deps.db, email, admins.size === 0 || admins.has(email) ? ADMIN : undefined)
+  if (done === 'none') throw new OwnerError('учётки без почты нет — данные до входа уже у владельца или их не было')
+  if (done === 'many') throw new OwnerError('учёток без почты несколько — непонятно, чьи данные; назначьте почту вручную в базе')
+  if (done === 'email_taken') throw new OwnerError(`почта ${email} уже занята другой учёткой`)
+  return done.id
 }
 
 /** Пользователь по почте и паролю или null. По времени ответа не понять, есть ли такая почта. */
