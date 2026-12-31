@@ -4,6 +4,7 @@
 // умолчанию, команды — 503. Чужая пивоварня не видна: снимок и команды берутся только по своей.
 import type { Viewer } from '../auth'
 import type { Deps } from '../deps'
+import { Conflict } from '../errors'
 import { runCommand } from './control'
 import type { RunOptions } from './control'
 import { currentDevice, limitsOf } from './devices'
@@ -33,6 +34,17 @@ export async function breweryEvents(deps: Ctx, viewer: Viewer) {
 /** Ограничения пивоварни; гостю и без пивоварни — по умолчанию. */
 export async function breweryLimits(deps: Ctx, viewer: Viewer | null) {
   return limitsOf(deps, await deviceOf(deps, viewer))
+}
+
+/** Кнопка из push привязана к пивоварне, подсказке или варке: не совпало с текущим — 409, команда не уходит (старое
+ *  уведомление не подтвердит новую подсказку, а с другого аккаунта — чужую пивоварню). Без привязки — ничего. */
+export async function checkPushAction(deps: Ctx, viewer: Viewer, ref: { device?: string; alert?: string; brew?: string }) {
+  if (ref.device === undefined && ref.alert === undefined && ref.brew === undefined) return
+  const device = await deviceOf(deps, viewer)
+  if (ref.device !== undefined && ref.device !== device) throw new Conflict('кнопка — от другой пивоварни: откройте приложение')
+  const snap = deps.hub.snapshot(device)
+  if (ref.alert !== undefined && snap.alert !== ref.alert) throw new Conflict('пивоварня ждёт уже другого подтверждения — откройте приложение')
+  if (ref.brew !== undefined && snap.brewId !== ref.brew) throw new Conflict('закладка — от другой варки: откройте приложение')
 }
 
 /** Команда своей пивоварне через агента: 400 — неверные данные, 404 — нет такого (options.notFound), 502 / 504 —

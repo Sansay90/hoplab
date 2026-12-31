@@ -25,14 +25,13 @@ export const streamRoutes: FastifyPluginAsyncZod<StreamOptions> = async (app, op
       summary: 'SSE: `state` — Snapshot, `event` — BrewEvent, `brew` — {id} варки, которая изменилась, `notice` — новое уведомление',
       response: { 200: { description: 'Поток событий', content: { 'text/event-stream': { schema: EVENTS } } } },
     },
-  }, async (request, reply) => {
+  }, (request, reply) => {
     const viewer = viewerOf(request)
-    const state = await breweryState(deps, viewer)
     // отключение вкладки Fastify замечает сам и разрушает поток (отписка и таймер — в destroy)
     void reply
       .type('text/event-stream; charset=utf-8')
       .header('Cache-Control', 'no-cache')
       .header('X-Accel-Buffering', 'no')
-    return service.openStream(deps, viewer, options.pingMs, state)
+    return service.openStream(deps, viewer, options.pingMs, () => breweryState(deps, viewer))
   })
 }

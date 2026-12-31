@@ -20,16 +20,20 @@ export const MAX_BUFFER_BYTES = 1024 * 1024
 const frame = (message: BusMessage) => `event: ${message.type}\ndata: ${JSON.stringify(message.data)}\n\n`
 
 /** Поток для вкладки пользователя viewer; state — снимок его пивоварни: первый кадр сразу после retry (как у Python:
- *  открытая и переподключившаяся вкладка сразу видит свежее состояние). */
-export function openStream(deps: Pick<Deps, 'events'>, viewer: Viewer, pingMs = PING_MS, state?: unknown): Readable {
-  let unsubscribe = () => undefined as void
+ *  открытая и переподключившаяся вкладка сразу видит свежее состояние). Подписка оформляется до чтения снимка: что
+ *  опубликовано, пока он читается, копится (не больше MAX_BUFFER_BYTES) и уходит после него по порядку — retry, state,
+ *  накопленное; так событие во время открытия не теряется и не обгоняет состояние. */
+export function openStream(deps: Pick<Deps, 'events'>, viewer: Viewer, pingMs = PING_MS,
+  state?: () => Promise<unknown>): Readable {
+  // очистка готова до любого шага, который может закрыть поток (шина уже закрыта, переполнение буфера)
+  const cleanup: { timer?: NodeJS.Timeout; unsubscribe?: () => void } = {}
   const stream = new Readable({
     read() {
       // кадры кладёт шина и таймер, читателя просят только забирать
     },
     destroy(error, callback) {
-      clearInterval(timer)
-      unsubscribe()
+      clearInterval(cleanup.timer)
+      cleanup.unsubscribe?.()
       callback(error)
     },
   })
@@ -42,13 +46,38 @@ export function openStream(deps: Pick<Deps, 'events'>, viewer: Viewer, pingMs = 
     }
     stream.push(chunk)
   }
-  write(`retry: ${RETRY_MS}\n\n`)
-  if (state !== undefined) write(frame({ type: 'state', data: state }))
-  unsubscribe = deps.events.subscribe(viewer.id, {
-    send: message => write(frame(message)),
+  // пока читается снимок, сообщения шины ждут здесь; null — снимок отдан, пишем сразу
+  const early: { frames: string[] | null; bytes: number } = { frames: [], bytes: 0 }
+  cleanup.unsubscribe = deps.events.subscribe(viewer.id, {
+    send: (message) => {
+      const chunk = frame(message)
+      if (!early.frames) return write(chunk)
+      early.bytes += Buffer.byteLength(chunk)
+      if (early.bytes > MAX_BUFFER_BYTES) stream.destroy()
+      else early.frames.push(chunk)
+    },
     close: () => stream.destroy(), // остановка: не ждём вкладку, которая не дочитывает буфер
   })
-  const timer = setInterval(() => write(': ping\n\n'), pingMs)
-  timer.unref() // таймер не держит процесс
+  write(`retry: ${RETRY_MS}\n\n`)
+  const flush = () => {
+    const frames = early.frames ?? []
+    early.frames = null
+    for (const chunk of frames) write(chunk)
+  }
+  if (state) {
+    state().then(
+      (data) => {
+        write(frame({ type: 'state', data }))
+        flush()
+      },
+      () => stream.destroy(),
+    )
+  } else {
+    flush()
+  }
+  if (!stream.destroyed) {
+    cleanup.timer = setInterval(() => write(': ping\n\n'), pingMs)
+    cleanup.timer.unref() // таймер не держит процесс
+  }
   return stream
 }

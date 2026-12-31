@@ -14,7 +14,7 @@ import { brewEventSchema, okSchema, readingsSchema } from '../schemas'
 import { agentByToken } from './agents'
 import type { AgentRow } from './agents'
 import {
-  additionParams, flowSchema, historyQuery, limitsSchema, manualSchema, onOffSchema, settingsUpdateSchema, snapshotSchema,
+  ackQuery, additionParams, confirmQuery, flowSchema, historyQuery, limitsSchema, manualSchema, onOffSchema, settingsUpdateSchema, snapshotSchema,
 } from './schemas'
 import * as service from './service'
 import { watchHub } from './watch'
@@ -50,6 +50,10 @@ export const breweryRoutes: FastifyPluginAsyncZod = async (app) => {
       if (hub.closing) return reply.code(503).send({ detail: 'сервис останавливается' })
       if (limits.agentFailsByIp.wait(request.ip) > 0) throw new TooMany('слишком много неудачных подключений — подождите')
       if (!limits.agentHandshakes.enter(request.ip)) throw new TooMany('слишком много подключений сразу — подождите')
+      if (!await limits.agentHandshakesAll.acquire()) {
+        limits.agentHandshakes.leave(request.ip)
+        throw new TooMany('сервис занят подключениями агентов — подождите')
+      }
       try {
         const agent = await agentByToken(deps, bearer(request.headers.authorization))
         if (!agent) {
@@ -59,6 +63,7 @@ export const breweryRoutes: FastifyPluginAsyncZod = async (app) => {
         agents.set(request, agent)
       } finally {
         limits.agentHandshakes.leave(request.ip)
+        limits.agentHandshakesAll.release()
       }
     },
   }, async (socket, request) => {
@@ -127,14 +132,23 @@ export const breweryRoutes: FastifyPluginAsyncZod = async (app) => {
   }))
 
   app.post('/alert/confirm', {
-    onRequest: requireUser, schema: { tags: [CONTROL], summary: 'Подтвердить подсказку пивоварни', response: ok },
-  }, request => service.breweryCommand(deps, viewerOf(request), 'confirmAlert', {}))
+    onRequest: requireUser,
+    schema: { tags: [CONTROL], summary: 'Подтвердить подсказку пивоварни', querystring: confirmQuery, response: ok },
+  }, async (request) => {
+    await service.checkPushAction(deps, viewerOf(request), request.query)
+    return service.breweryCommand(deps, viewerOf(request), 'confirmAlert', {})
+  })
 
   app.post('/additions/:minutes/ack', {
     onRequest: requireUser,
-    schema: { tags: [CONTROL], summary: 'Закладка сделана — снять напоминание', params: additionParams, response: ok },
-  }, request => service.breweryCommand(deps, viewerOf(request), 'ackAddition', { minutes: request.params.minutes },
-    { notFound: 'такой закладки не ждём' }))
+    schema: {
+      tags: [CONTROL], summary: 'Закладка сделана — снять напоминание', params: additionParams, querystring: ackQuery, response: ok,
+    },
+  }, async (request) => {
+    await service.checkPushAction(deps, viewerOf(request), request.query)
+    return service.breweryCommand(deps, viewerOf(request), 'ackAddition', { minutes: request.params.minutes },
+      { notFound: 'такой закладки не ждём' })
+  })
 
   app.post('/recipe/start', {
     onRequest: requireUser, schema: { tags: ['рецепты'], summary: 'Запустить рецепт пивоварни', response: ok },

@@ -4,11 +4,12 @@
 // событий пивоварни и кнопка из push, перезапуск сервиса и агента посреди варки.
 import { afterEach, describe, expect, it } from 'vitest'
 import { createAgent } from '../src/brewery'
-import { devices } from '../src/db/schema'
+import { devices, equipment } from '../src/db/schema'
 import { describeDb, testDatabaseUrl, useTestDb } from './db'
 import { createClient } from './helpers'
 import type { Client, TestApp } from './helpers'
 import { shortRecipe } from './recipe'
+import { DEFAULT_LIMITS } from '@hoplab/core'
 import { eventually, rejection, waitFor } from './support/agent'
 import { hasPythonAgent, IDLE, PythonAgent } from './support/python-agent'
 import { TestServer } from './support/server'
@@ -49,7 +50,7 @@ async function sse(port: number, cookie: string | undefined) {
 }
 
 describeDb('пивоварня по HTTP без агента', () => {
-  useTestDb()
+  const db = useTestDb()
   const cleanup: (() => Promise<unknown> | unknown)[] = []
   afterEach(async () => {
     for (const fn of cleanup.splice(0).reverse()) await fn()
@@ -83,6 +84,22 @@ describeDb('пивоварня по HTTP без агента', () => {
     const foreign = await brewer.post('/alert/confirm', undefined, { origin: 'https://evil.example' })
     expect(foreign.status).toBe(403)
     expect(foreign.body).toEqual({ detail: 'запрос с чужого сайта' })
+  })
+
+  it('загрузка: партия посчитана под одну пивоварню владельца, а управляет сайт другой — 409, программа не уходит', async () => {
+    const s = await new TestServer(testDatabaseUrl() ?? '').start()
+    cleanup.push(() => s.stop())
+    const brewer = createClient(s.app as unknown as TestApp)
+    const me = (await brewer.signup('brewer@test.local')).body.id as string
+    const [a] = await db().insert(devices).values({ userId: me, tuyaId: 'tuya-a', name: 'Пивоварня A', limits: { ...DEFAULT_LIMITS, maxWatts: 2500 } }).returning()
+    const [eq] = await db().insert(equipment).values({ userId: me, name: 'Пивоварня A', kind: 'easybrew', deviceId: a!.id, volume: 30, efficiency: 75 }).returning()
+    const rid = (await ok(brewer, 'POST', '/recipes', shortRecipe)).id
+    const bid = (await ok(brewer, 'POST', '/brews', { recipeId: rid, equipmentId: eq!.id })).id
+    expect((await brewer.post(`/brews/${bid}/upload`)).status).toBe(503)                     // та же пивоварня — дошло до неё: нет связи
+    await db().insert(devices).values({ userId: me, tuyaId: 'tuya-b', name: 'Пивоварня B', createdAt: new Date(Date.now() + 1000) })
+    const res = await brewer.post(`/brews/${bid}/upload`)                                     // сайт теперь управляет B
+    expect(res.status).toBe(409)
+    expect(res.body).toEqual({ detail: 'партия рассчитана на другую пивоварню — загрузить можно только в неё' })
   })
 
   it('вход агентов: неудачные проверки токена с одного адреса ограничены — 31-я за 15 мин получает 429', async () => {
@@ -246,12 +263,24 @@ describe.skipIf(testDatabaseUrl() === undefined || !hasPythonAgent)('пивов�
     const alert = await waitFor(() => s.push.sent.find(p => p.note.tag === 'alert'), 10_000, 'push о подсказке')
     expect(alert).toEqual({ userId: ctx.me, note: {
       title: 'Засыпьте солод', body: 'Подтвердите, когда солод будет в корзине', tag: 'alert', urgent: true,
-      action: { title: 'Подтвердить', path: '/api/alert/confirm' },
+      action: { title: 'Подтвердить', path: expect.stringMatching(/^\/api\/alert\/confirm\?device=[\w-]+&alert=malt$/) },
     } })
     // кнопка в уведомлении: сервис-воркер шлёт POST на path с cookie входа и Origin своего сайта
     const pressed = await brewer.post(alert.note.action!.path.replace(/^\/api/, ''), undefined, { origin: 'http://localhost:3000' })
     expect(pressed.status).toBe(200)
     await eventually(async () => (await brewer.get('/state')).body.alert === null, 10_000, 'подсказка снята')
+    // та же кнопка ещё раз (уведомление осталось открытым): подсказки уже нет — 409, команда пивоварне не уходит
+    const writes = (await agent.writes()).length
+    const stale = await brewer.post(alert.note.action!.path.replace(/^\/api/, ''), undefined, { origin: 'http://localhost:3000' })
+    expect(stale.status).toBe(409)
+    expect(stale.body).toEqual({ detail: 'пивоварня ждёт уже другого подтверждения — откройте приложение' })
+    expect((await agent.writes()).length).toBe(writes)
+    // в браузере вошли под другим аккаунтом — кнопка не подтвердит его пивоварню
+    const other = ctx.client()
+    await other.signup('other@test.local')
+    const foreign = await other.post(alert.note.action!.path.replace(/^\/api/, ''), undefined, { origin: 'http://localhost:3000' })
+    expect(foreign.status).toBe(409)
+    expect(foreign.body).toEqual({ detail: 'кнопка — от другой пивоварни: откройте приложение' })
     await agent.push({ 144: 4, 6: 3, 10: 1000 })                                                 // кипячение, отсчёт пошёл
     await agent.push({ 6: 2 })                                                                   // закладка «за 2 мин»
     const pending = await eventually(async () => {
@@ -262,7 +291,7 @@ describe.skipIf(testDatabaseUrl() === undefined || !hasPythonAgent)('пивов�
     expect(pending[0].label).toBe('Тест-хмель А 10 г')
     const addition = await waitFor(() => s.push.sent.find(p => p.note.tag === 'addition-2'), 10_000, 'push о закладке')
     expect(addition.note).toMatchObject({ title: 'Заложите: Тест-хмель А 10 г', body: 'За 2 мин до конца кипячения', urgent: true,
-      action: { title: 'Заложил', path: '/api/additions/2/ack' } })
+      action: { title: 'Заложил', path: expect.stringMatching(new RegExp(`^/api/additions/2/ack\\?device=[\\w-]+&brew=${bid}$`)) } })
     await ok(brewer, 'POST', addition.note.action!.path.replace(/^\/api/, ''))
     await agent.push({ 6: 0 })
     await agent.push({ 1: false, 104: 0, 144: 0 })                                              // конец программы
