@@ -183,11 +183,12 @@ jobs:
         run: |
           # compose.legacy.yaml — прежний стек, только для отката (deploy/README.md)
           scp -i ~/.ssh/deploy deploy/compose.yaml deploy/compose.legacy.yaml "deploy@$HOST:/opt/hoplab/"
+          # образы — явно этого коммита: API_IMAGE / WEB_IMAGE из .env сервера (ручная выкатка) перекрыли бы APP_TAG
           # образ закрытый: вход в реестр — токеном этой выкатки, после неё он уже недействителен и стирается
           printf '%s' "$TOKEN" | ssh -i ~/.ssh/deploy "deploy@$HOST" \
             "docker login ghcr.io -u ${{ github.actor }} --password-stdin \
              && cd /opt/hoplab \
-             && export APP_TAG=${{ github.sha }} \
+             && export API_IMAGE=ghcr.io/sansay90/hoplab-api:${{ github.sha }} WEB_IMAGE=ghcr.io/sansay90/hoplab-web:${{ github.sha }} \
              && docker compose pull api web \
              && docker compose up -d --remove-orphans \
              ; status=\$?; docker logout ghcr.io; docker image prune -f; exit \$status"
