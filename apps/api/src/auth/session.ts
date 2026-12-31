@@ -46,6 +46,12 @@ export async function installSession(app: FastifyInstance, deps: Pick<Deps, 'db'
   })
 }
 
+/** Вошедший: хук requireUser уже отсёк гостей — сюда гость не доходит (а если дошёл, это 401, не 500). */
+export function viewerOf(request: FastifyRequest): Account {
+  if (request.viewer === null) throw new Unauthorized('войдите')
+  return request.viewer
+}
+
 export const requireUser: onRequestAsyncHookHandler = async (request) => {
   if (request.viewer === null) throw new Unauthorized('войдите')
 }

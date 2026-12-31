@@ -2,15 +2,15 @@
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { AppError, Unauthorized } from '../errors'
+import { AppError } from '../errors'
+import { okSchema } from '../schemas'
 import { AVATAR_MAX_BYTES } from './avatar'
 import {
-  adminUserSchema, brewerSchema, credentialsSchema, emailSchema, meSchema, nameSchema, nickParams, okSchema, registerSchema,
+  adminUserSchema, brewerSchema, credentialsSchema, emailSchema, meSchema, nameSchema, nickParams, registerSchema,
   resetSchema, roleBodySchema, tokenSchema, uidParams,
 } from './schemas'
 import * as service from './service'
-import type { Account } from './service'
-import { SESSION_COOKIE, clearSessionCookie, requireAdmin, requireUser, setSessionCookie } from './session'
+import { SESSION_COOKIE, clearSessionCookie, requireAdmin, requireUser, setSessionCookie, viewerOf } from './session'
 
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const TOO_BIG = `картинка больше ${AVATAR_MAX_BYTES / 1024 / 1024} МБ`
@@ -21,12 +21,6 @@ const sourceOf = (request: FastifyRequest): service.Source => ({
   origin: request.headers.origin,
   base: `${request.protocol}://${request.headers.host ?? ''}`,
 })
-
-/** Вошедший: хук requireUser уже отсёк гостей. */
-function viewerOf(request: FastifyRequest): Account {
-  if (request.viewer === null) throw new Unauthorized('войдите')
-  return request.viewer
-}
 
 export const authRoutes: FastifyPluginAsyncZod = async (app) => {
   const { deps } = app
