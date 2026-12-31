@@ -18,8 +18,10 @@ function picked(sg: number) {
 </script>
 
 <template>
-  <BrewDayGravityHelper :kind="kind" @use="picked">
+  <!-- attrs — от поповера калькулятора (aria-expanded, aria-controls…): кнопка — его настоящий «открыватель» -->
+  <BrewDayGravityHelper v-slot="{ attrs }" :kind="kind" @use="picked">
     <WlButton
+      v-bind="attrs"
       size="lg"
       icon-position="end"
       class="w-32 justify-between"
