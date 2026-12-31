@@ -1,6 +1,6 @@
 // Проверка рецепта при сохранении (service/app/recipes/program.py, calc.py): без мощности, показатели, закладки, программа.
 import { describe, expect, it } from 'vitest'
-import { checkBoilItems, checkProgram, checkRecipe, recipeSchema, targetsOf, withoutWatts } from '../src'
+import { checkBoilItems, checkProgram, checkRecipe, deviceProgram, recipeSchema, targetsOf, withoutWatts } from '../src'
 import { LIMITS } from './fixtures'
 
 const recipe = (over: Record<string, unknown> = {}) => recipeSchema.parse({ name: 'Тест', ...over })
@@ -91,5 +91,41 @@ describe('checkRecipe', () => {
     expect(checkRecipe(recipe(), LIMITS)).toBeNull()
     expect(checkRecipe(recipe({ hops: [{ name: 'A' }] }), LIMITS)).toContain('«A»')
     expect(checkRecipe(recipe({ mash: [{ temp: 120, minutes: 10 }] }), LIMITS)).toContain('температура 120')
+  })
+})
+
+describe('программа для агента (deviceProgram, build_program у Python)', () => {
+  const limits = { maxSteps: 9, maxAdditions: 9, minTemp: 20, maxTemp: 100, boilTemp: 100.1, minWatts: 100, maxWatts: 2500, wattsStep: 100 }
+  const r = {
+    name: 'Пиво',
+    mash: [{ name: 'Осахаривание', temp: 66, minutes: 60, watts: 2000 }, { name: null, temp: 78, minutes: 10, watts: null }],
+    boil: { minutes: 60, watts: null },
+    hops: [{ use: 'boil' as const, name: 'Magnum', amount: 20, minutes: 60 }, { use: 'boil' as const, name: 'Citra', amount: 30, minutes: 10 }],
+  }
+
+  it('шаги, таймеры и закладки; шагу без мощности — потолок модели; кипячение — 100 °C', () => {
+    const out = deviceProgram('rid', r, 'bid', limits)
+    expect(out).toEqual({ program: {
+      recipeId: 'rid', brewId: 'bid', name: 'Пиво',
+      steps: [
+        { name: 'Осахаривание', temp: 66, minutes: 60, watts: 2000, boil: false },
+        { name: null, temp: 78, minutes: 10, watts: 2500, boil: false },
+        { name: 'Кипячение', temp: 100, minutes: 60, watts: 2500, boil: true },
+      ],
+      timers: [10],
+      slots: [
+        { minutes: 60, label: 'Magnum 20 г', items: [{ minutes: 60, kind: 'hop', name: 'Magnum', amount: 20, unit: 'g', whirlpool: null }] },
+        { minutes: 10, label: 'Citra 30 г', items: [{ minutes: 10, kind: 'hop', name: 'Citra', amount: 30, unit: 'g', whirlpool: null }] },
+      ],
+    } })
+  })
+
+  it('свой нагрев — шаг перед первой паузой; отказы — текстом', () => {
+    const heated = deviceProgram('rid', { ...r, heat: { watts: 1500 } }, null, limits)
+    expect('program' in heated && heated.program.steps[0]).toEqual({ name: 'Нагрев', temp: 66, minutes: 1, watts: 1500, boil: false })
+    expect(deviceProgram('rid', r, null, { ...limits, maxWatts: null })).toEqual({ error: 'мощность ТЭНа не задана, а потолок мощности пивоварни ещё неизвестен' })
+    expect(deviceProgram('rid', { ...r, mash: [{ temp: 66, minutes: 60, watts: 2600 }] }, null, limits)).toEqual({ error: 'шаг 1: мощность 2600 W — нужно 100…2500 кратно 100' })
+    expect(deviceProgram('rid', { ...r, hops: [{ use: 'boil' as const, name: 'X', minutes: 90 }] }, null, limits)).toEqual({ error: '«X» за 90 мин — кипячение длится 60 мин' })
+    expect(deviceProgram('rid', { name: '' }, null, limits)).toEqual({ error: 'в рецепте нет программы: ни пауз, ни кипячения' })
   })
 })
