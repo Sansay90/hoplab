@@ -13,7 +13,7 @@ watch(() => auth.user?.name, (n) => { name.value = n ?? '' })
 const changed = computed(() => !!name.value.trim() && name.value.trim() !== auth.user?.name)
 // ник проверяется как раньше (checkNick): ошибка — у поля, после ухода из него или попытки сохранить.
 // checkNick отдаёт FormError Nuxt UI (name необязателен) — приводим к FieldError useFormCheck
-const check = useFormCheck(() => ({ name: name.value }), s => checkNick(s.name).map(e => ({ name: e.name ?? 'name', message: e.message })))
+const check = useFormCheck(() => ({ name: name.value }), s => checkNick(s.name))
 
 async function pick(e: Event) {
   const el = e.target as HTMLInputElement

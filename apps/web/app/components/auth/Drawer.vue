@@ -22,8 +22,7 @@ function validate(s: typeof form) {
   if (mode.value === 'register') return [...checkEmail(s.email), ...(s.name.trim() ? checkNick(s.name) : []), ...checkNewPassword(s.password)]
   return [...checkEmail(s.email), ...(s.password ? [] : [{ name: 'password', message: 'Введите пароль' }])]
 }
-// проверки отдают ошибки в виде Nuxt UI (name необязателен) — useFormCheck ждёт name всегда
-const check = useFormCheck(() => ({ ...form }), s => validate(s).map(({ name = '', message }) => ({ name, message })))
+const check = useFormCheck(() => ({ ...form }), validate)
 
 // панель открыли заново или сменили вход ↔ регистрацию — ошибки спрятаны до касания
 watch([open, mode], () => {

@@ -10,7 +10,7 @@ const token = computed(() => (typeof route.query.token === 'string' ? route.quer
 const form = reactive({ password: '' })
 const { pending, error, run } = useAuthForm()
 // checkNewPassword отдаёт ошибки в виде Nuxt UI (name необязателен) — useFormCheck ждёт name всегда
-const check = useFormCheck(() => form.password, p => checkNewPassword(p).map(({ name = 'password', message }) => ({ name, message })))
+const check = useFormCheck(() => form.password, checkNewPassword)
 
 async function submit() {
   if (!await run(() => auth.reset(token.value, form.password))) return

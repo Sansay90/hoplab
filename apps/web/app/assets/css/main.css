@@ -58,6 +58,14 @@
     --wl-font-subheading-size: 18px;
     --wl-font-subheading-line-height: 26px;
     --wl-dimension-btn-font-size: 16px;
+    /* размеры текста внутри компонентов: без них Legato берёт свои запасные 11–13,5 px
+       (подписи полей, подсказки и ошибки, текст окон, подписи переключателей) */
+    --wl-component-body-font-size: var(--wl-font-body-size);
+    --wl-component-label-font-size: var(--wl-font-label-size);
+    --wl-component-small-font-size: var(--wl-font-small-size);
+    --wl-component-control-font-size: var(--wl-dimension-btn-font-size);
+    --wl-scale-control-sm: var(--wl-font-small-size);
+    --wl-scale-control-lg: 17px;
     --wl-dimension-btn-height: 44px;
     --wl-dimension-btn-height-sm: 36px;
     --wl-dimension-btn-height-lg: 52px;
@@ -108,6 +116,11 @@
   /* окна: заголовок крупнее, текст — основной цвет */
   .wl-dialog__title, .wl-drawer__title { font-size: 1.25rem; }
   .wl-dialog__content, .wl-drawer__content { color: var(--wl-text); }
+
+  /* пустое состояние: без пунктирной рамки (как было у UEmpty naked), текст — читаемого размера */
+  .wl-empty { border: 0; }
+  .wl-empty__title { font-size: 1.125rem; color: var(--wl-text); }
+  .wl-empty__desc { font-size: 1rem; }
 
   /* тосты — под шапкой страницы, как были тосты Nuxt UI */
   .wl-toast[data-position="top-right"] { top: 4.5rem; }
