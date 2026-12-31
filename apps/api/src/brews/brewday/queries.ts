@@ -2,6 +2,7 @@
 // брошенные дни. Прав и HTTP здесь нет.
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, max, ne, or, sql } from 'drizzle-orm'
 import { brewEntries, brewReminders, brews, events, readings } from '../../db/schema'
+import { boundedTransaction } from '../../db'
 import type { Db, Tx } from '../../db'
 
 export type BrewRow = typeof brews.$inferSelect
@@ -55,7 +56,7 @@ export type StaleState = Pick<BrewRow, keyof typeof DAY_COLUMNS> & { fresh: bool
  *  под замок по возрастанию id (порядок, как у всех, кто берёт несколько партий); затем у каждой — свежее состояние
  *  новым запросом (виден и пришедший, пока ждали замок, замер или конец программы) и decide. Вернуть закрытые. */
 export async function closeStale(db: Db, before: Date, decide: (b: StaleState) => DayPatch | null) {
-  return db.transaction(async (tx) => {
+  return boundedTransaction(db, async (tx) => {
     const candidates = await tx.select({ id: brews.id }).from(brews)
       .where(and(lt(brews.startedAt, before), or(
         and(isNull(brews.dayEndedAt), byBrewer),
@@ -84,7 +85,7 @@ export async function closeStale(db: Db, before: Date, decide: (b: StaleState) =
 export async function claimReminder(db: Db, brewId: string, key: string, row: () => { sentAt: Date; silent: boolean },
   allowed: (brew: BrewRow, entries: StepEntry[], happened: ProgressEvent[]) => boolean, kinds: readonly string[],
   inside?: (tx: Tx) => Promise<void>) {
-  return db.transaction(async (tx) => {
+  return boundedTransaction(db, async (tx) => {
     const [brew] = await tx.select().from(brews).where(eq(brews.id, brewId)).for('update')
     if (!brew) return false
     const entries = await tx.select({ brewId: brewEntries.brewId, at: brewEntries.at, kind: brewEntries.kind, value: brewEntries.value })

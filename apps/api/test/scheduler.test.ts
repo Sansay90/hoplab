@@ -10,7 +10,8 @@ import { brews, devices, readings, sessions, users } from '../src/db/schema'
 import { createScheduler } from '../src/scheduler'
 import type { Job, JobName, SchedulerLog } from '../src/scheduler'
 import { describeDb, testDatabaseUrl, useTestDb } from './db'
-import { createTestJobs, makeApp } from './helpers'
+import { createClient, createTestJobs, makeApp } from './helpers'
+import { shortRecipe } from './recipe'
 
 function journal() {
   const errors: string[] = []
@@ -102,6 +103,83 @@ describe('планировщик', () => {
     await vi.advanceTimersByTimeAsync(1500)
     expect(a.runs).toHaveLength(5)
     await jobs.close()
+  })
+
+  it.each([
+    ['Invalid Date', () => new Date(Number.NaN)],
+    ['за пределами Date', () => new Date(8.64e15 + 1)],
+    ['в прошлом', () => new Date(Date.now() - 1000)],
+    ['дальше интервала', () => new Date(Date.now() + 10 * 60_000)],
+  ])('срок %s — обычный интервал, таймер не крутится вхолостую', async (_, next) => {
+    vi.useFakeTimers()
+    const jobs = createScheduler({ log: journal().log })
+    const a = fakeJob('brewday', 60_000, { nextAt: () => Promise.resolve(next()) })
+    jobs.schedule(a.job)
+    jobs.start()
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect(a.runs).toHaveLength(1)                                       // только проход на старте
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(a.runs).toHaveLength(2)
+    await jobs.close()
+  })
+
+  it('ручной запуск со scope не отодвигает назначенный общий проход (срок партии A не теряется из-за шага в B)', async () => {
+    vi.useFakeTimers()
+    const jobs = createScheduler({ log: journal().log })
+    const deadlineA = Date.now() + 10_000
+    // срок A виден, только пока он впереди (как r.at > now у таймеров варочного дня)
+    const a = fakeJob('brewday', 30_000, { nextAt: now => Promise.resolve(now.getTime() < deadlineA ? new Date(deadlineA) : null) })
+    jobs.schedule(a.job)
+    jobs.start()
+    await vi.advanceTimersByTimeAsync(10_050)                            // общий проход назначен на срок + 100 мс
+    await jobs.run('brewday', { scope: 'B' })                             // шаг в партии B — уже после срока A
+    await vi.advanceTimersByTimeAsync(100)
+    expect(a.runs.map(r => r.scope ?? 'общий')).toEqual(['общий', 'B', 'общий'])
+    expect(a.runs[2]!.at).toBeLessThanOrEqual(deadlineA + 150)
+    await jobs.run('brewday', { scope: 'B' })                             // а более ранний срок ручной запуск приближает
+    await jobs.close()
+  })
+
+  it('ждать не дольше waitMs: зависший проход не держит того, кто ждёт; работа доделывается сама', async () => {
+    vi.useFakeTimers()
+    const jobs = createScheduler({ log: journal().log })
+    let finished = false
+    jobs.schedule({ name: 'brewday', everyMs: 60_000, run: () => new Promise((resolve) => {
+      setTimeout(() => {
+        finished = true
+        resolve(0)
+      }, 10_000)
+    }) })
+    let answered = false
+    void jobs.run('brewday', { scope: 'B', waitMs: 2000 }).then(() => { answered = true })
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(answered).toBe(false)
+    await vi.advanceTimersByTimeAsync(2)
+    expect({ answered, finished }).toEqual({ answered: true, finished: false })
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(finished).toBe(true)
+    await jobs.close()
+  })
+
+  it('остановка: первый вызов (preClose) отменяет сразу, второй (onClose) дожидается того же', async () => {
+    vi.useFakeTimers()
+    const jobs = createScheduler({ log: journal().log })
+    let aborted = false
+    jobs.schedule({ name: 'readings', everyMs: 100, run: (_now, { signal }) => new Promise((resolve) => {
+      signal.addEventListener('abort', () => { aborted = true })
+      setTimeout(resolve, 1000)
+    }) })
+    jobs.start()
+    await vi.advanceTimersByTimeAsync(10)
+    const first = jobs.close()
+    expect(aborted).toBe(true)
+    let second = false
+    void jobs.close().then(() => { second = true })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(second).toBe(false)                                           // второй тоже ждёт идущую задачу
+    await vi.advanceTimersByTimeAsync(500)
+    await first
+    expect(second).toBe(true)
   })
 
   it('задача не накладывается сама на себя: следующий запуск ждёт окончания предыдущего', async () => {
@@ -239,7 +317,8 @@ describeDb('фоновые чистки и остановка', () => {
     const deviceId = device!.id
     const now = new Date('2026-12-31T12:00:00Z')
     const old = new Date(now.getTime() - 40 * DAY_MS)                    // ровно на начале минуты
-    const [oldBrew] = await db().insert(brews).values({ userId, name: 'Старая', source: 'device', deviceId, startedAt: old }).returning({ id: brews.id })
+    const done = { status: 'finished', endedAt: old, dayEndedAt: old }
+    const [oldBrew] = await db().insert(brews).values({ userId, name: 'Старая', source: 'device', deviceId, startedAt: old, ...done }).returning({ id: brews.id })
     const [young] = await db().insert(brews).values({ userId, name: 'Молодая', source: 'device', deviceId, startedAt: new Date(now.getTime() - 5 * DAY_MS) }).returning({ id: brews.id })
     const series = (start: Date, count: number, brewId: string | null, temp = 20) =>
       Array.from({ length: count }, (_, i) => ({ deviceId, brewId, at: new Date(start.getTime() + i * 2000), temp: temp + i / 10, target: 65, step: 1, status: 'heating' }))
@@ -252,7 +331,7 @@ describeDb('фоновые чистки и остановка', () => {
     ])
     const before = await db().$count(readings)
     expect(before).toBe(360)
-    const deleted = await thinReadings({ db: db() }, now)
+    const deleted = await thinReadings({ db: db() }, now, { batch: 40 })   // порциями по 40 строк
     expect(deleted).toBe(145 + 29 + 57)
     expect(await db().$count(readings)).toBe(before - deleted)
     const kept = await db().select().from(readings).where(eq(readings.brewId, oldBrew!.id)).orderBy(asc(readings.at))
@@ -265,8 +344,87 @@ describeDb('фоновые чистки и остановка', () => {
     expect(READINGS_KEEP_DAYS).toBe(30)
     const stop = new AbortController()
     stop.abort()
-    expect(await thinReadings({ db: db() }, new Date(now.getTime() + 60 * DAY_MS), stop.signal)).toBe(0)   // остановка — бросить
+    expect(await thinReadings({ db: db() }, new Date(now.getTime() + 60 * DAY_MS), { signal: stop.signal })).toBe(0)   // остановка — бросить
   })
+
+  it('прореживание не трогает партии с идущей программой и открытым варочным днём', async () => {
+    const userId = await owner()
+    const [device] = await db().insert(devices).values({ userId, tuyaId: 't-2', name: 'Easy Brew' }).returning({ id: devices.id })
+    const deviceId = device!.id
+    const now = new Date('2026-12-31T12:00:00Z')
+    const old = new Date(now.getTime() - 31 * DAY_MS)
+    const [running] = await db().insert(brews).values({ userId, name: 'Идёт', source: 'device', deviceId, startedAt: old, status: 'running', dayEndedAt: old }).returning({ id: brews.id })
+    const [open] = await db().insert(brews).values({ userId, name: 'День идёт', source: 'manual', startedAt: old, status: 'finished' }).returning({ id: brews.id })
+    const minute = (brewId: string) => Array.from({ length: 30 }, (_, i) => ({ deviceId, brewId, at: new Date(old.getTime() + i * 2000), temp: 20 }))
+    await db().insert(readings).values([...minute(running!.id), ...minute(open!.id)])
+    expect(await thinReadings({ db: db() }, now)).toBe(0)
+    expect(await db().$count(readings)).toBe(60)
+    await db().update(brews).set({ status: 'finished', endedAt: old }).where(eq(brews.id, running!.id))   // программа кончилась
+    expect(await thinReadings({ db: db() }, now)).toBe(29)
+  })
+
+  it('прореживание идёт только по суткам с показаниями: точка в 1970 году не даёт тысяч запросов', async () => {
+    const userId = await owner()
+    const [device] = await db().insert(devices).values({ userId, tuyaId: 't-3', name: 'Easy Brew' }).returning({ id: devices.id })
+    const deviceId = device!.id
+    const now = new Date('2026-12-31T12:00:00Z')
+    const old = new Date(now.getTime() - 40 * DAY_MS)
+    await db().insert(readings).values([
+      { deviceId, at: new Date(0), temp: 20 },
+      ...Array.from({ length: 30 }, (_, i) => ({ deviceId, at: new Date(old.getTime() + i * 2000), temp: 20 })),
+    ])
+    const pool = db().$client
+    const queries = vi.spyOn(pool, 'query')
+    const connects = vi.spyOn(pool, 'connect')
+    try {
+      expect(await thinReadings({ db: db() }, now)).toBe(29)
+      expect(queries.mock.calls.length + connects.mock.calls.length).toBeLessThan(20)    // а не ~20 000 суток с 1970-го
+    } finally {
+      queries.mockRestore()
+      connects.mockRestore()
+    }
+  })
+
+  /** Своя транзакция на отдельном соединении держит строку партии под замком, пока не отпустят. */
+  async function holding(sql: string, params: unknown[]) {
+    const client = await db().$client.connect()
+    await client.query('begin')
+    await client.query(sql, params)
+    return { release: async () => { await client.query('rollback'); client.release() } }
+  }
+
+  it('чужой замок на брошенной партии: запись шага в другой партии отвечает быстро, остановка не виснет', async () => {
+    const { jobs, logged } = createTestJobs()
+    const app = await makeApp({}, createDb(testDatabaseUrl() ?? ''), { jobs })
+    try {
+      const brewer = createClient(app)
+      await brewer.signup('brewer@test.local')
+      const rid = (await brewer.post('/recipes', shortRecipe)).body.id as string
+      const stale = (await brewer.post('/brews', { recipeId: rid, startedAt: Date.now() / 1000 - 40 * 3600 })).body.id as string
+      await db().update(brews).set({ dayEndedAt: null, status: 'running', endedAt: null }).where(eq(brews.id, stale))   // брошенный день
+      const bid = (await brewer.post('/brews', { recipeId: rid })).body.id as string
+      const lock = await holding('select 1 from brews where id = $1 for update', [stale])
+      try {
+        const pass = jobs.run('brewday')                                  // общий проход встанет на замке брошенной партии
+        await new Promise(r => setTimeout(r, 200))
+        const t = Date.now()
+        const res = await brewer.post(`/brews/${bid}/entries`, { kind: 'step', value: 3 })
+        expect(res.status).toBe(200)
+        expect(Date.now() - t).toBeLessThan(2800)                         // ждёт проход не дольше 2 с
+        await pass                                                         // проход упал по lock_timeout, а не висит
+        expect(logged.some(l => l.level === 'error' && l.message === 'фоновая задача brewday: ошибка')).toBe(true)
+        void jobs.run('brewday')                                          // снова встаёт на замке — и тут остановка
+        await new Promise(r => setTimeout(r, 200))
+        const closing = Date.now()
+        await app.close()
+        expect(Date.now() - closing).toBeLessThan(4500)
+      } finally {
+        await lock.release()
+      }
+    } finally {
+      await app.close()
+    }
+  }, 20_000)
 
   it('app.close() дожидается идущих задач до закрытия базы: запущенный планировщик останавливается без ошибок', async () => {
     const { jobs, logged } = createTestJobs()

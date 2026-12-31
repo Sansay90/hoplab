@@ -8,7 +8,8 @@
 // уведомление: одновременные проходы и перезапуск не дают дублей, а уведомление без отметки (и наоборот) не остаётся.
 // Опоздавшее больше срока (брожение — 12 ч, варочный день — 2 ч: варку записали задним числом или сервис стоял) и
 // «молча» (этап начат по факту, сухое уже записано) — отмечается без уведомления (silent). Вкладкам — notice, на
-// устройства — push по настройке pushBrews: после commit (announceNotices). Сбой у одной партии не мешает остальным —
+// устройства — push по настройке pushBrews: сразу после commit каждой партии (announceNotices), чтобы сбой или
+// остановка на следующей партии не съели уже записанное. Транзакции — с lock_timeout и statement_timeout. Сбой у одной партии не мешает остальным —
 // проход доделывается и бросает в конце (журнал планировщика).
 import { FERMENT_FACTS, FERMENT_SCAN_DAYS, fermentDue, fermentPlanSchema, watchesFerment } from '@hoplab/core'
 import type { Reminder, ReminderFact } from '@hoplab/core'
@@ -66,7 +67,7 @@ export async function remindFerment(deps: Store, now: Date) {
   const [rows, reminded] = await Promise.all([q.factsOf(deps.db, ids, FERMENT_FACTS), q.remindedKeys(deps.db, ids)])
   const byBrew = group(rows)
   const done = group(reminded)
-  const created: CreatedNotice[] = []
+  let created = 0
   const failures: unknown[] = []
   for (const brew of brews) {
     try {
@@ -86,14 +87,16 @@ export async function remindFerment(deps: Store, now: Date) {
         const fresh = notify.filter(r => taken.includes(r.key))
         mine = await createNotices(tx, fresh.map(r => brewNotice(current, r, 'brew')))
       })
-      if (keys.length) created.push(...mine)
+      if (keys.length) {
+        announceNotices(deps, mine)                       // сразу после commit партии, не в конце прохода
+        created += mine.length
+      }
     } catch (e) {
       failures.push(e)
     }
   }
-  announceNotices(deps, created)
   rethrow(failures)
-  return created.length
+  return created
 }
 
 /** Проход таймеров варочного дня в now (brewId — только эта партия, сразу после записи «step»): без brewId сначала
@@ -102,7 +105,7 @@ export async function remindFerment(deps: Store, now: Date) {
  *  создано. */
 export async function remindBrewDay(deps: Store, now: Date, brewId?: string) {
   if (!brewId) for (const c of await closeStaleDays(deps, now)) publishBrew(deps.events, c.userId, c.brewId)
-  const created: CreatedNotice[] = []
+  let created = 0
   const failures: unknown[] = []
   for (const due of await brewDayTimers(deps, now, brewId)) {
     const brew = { id: due.brewId, userId: due.userId, name: due.name }
@@ -112,13 +115,15 @@ export async function remindBrewDay(deps: Store, now: Date, brewId?: string) {
         const claimed = await claimBrewDayReminder(deps, due.brewId, key, now, async (tx, reminder, notify) => {
           mine = notify ? await createNotices(tx, [brewNotice(brew, reminder, 'brewday')]) : []
         })
-        if (claimed) created.push(...mine)
+        if (claimed) {
+          announceNotices(deps, mine)
+          created += mine.length
+        }
       }
     } catch (e) {
       failures.push(e)
     }
   }
-  announceNotices(deps, created)
   rethrow(failures)
-  return created.length
+  return created
 }

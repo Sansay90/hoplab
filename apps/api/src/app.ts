@@ -84,6 +84,10 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   app.addHook('onClose', async () => {
     await deps.jobs.close()
   })
+  // отмена фоновых задач — с начала остановки, не дожидаясь закрытия сервера (onClose её только дожидается)
+  app.addHook('preClose', () => {
+    void deps.jobs.close()
+  })
   app.setValidatorCompiler(requestValidator)
   declareValidationResponse(app) // 422 — в OpenAPI всех маршрутов с запросом
   app.setSerializerCompiler(serializerCompiler)

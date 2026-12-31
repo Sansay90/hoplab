@@ -21,6 +21,11 @@ import type { DayPatch } from './queries'
 type Store = Pick<Deps, 'db'>
 
 const unix = (date: Date) => date.getTime() / 1000
+/** Самое позднее время, которое ещё помещается в Date (±8,64·10^15 мс), с. */
+const MAX_UNIX = 8.64e12
+/** Срок напоминания — настоящее время: длительность шага без верхней границы (её нет и у Python) может увести срок за
+ *  пределы Date, а такой срок не должен ни сработать, ни стать сроком таймера. */
+const realTime = (r: Reminder) => Number.isFinite(r.at) && Math.abs(r.at) <= MAX_UNIX
 
 function group<T extends { brewId: string | null }>(rows: T[]) {
   const out = new Map<string, T[]>()
@@ -45,7 +50,7 @@ async function timers(deps: Store, now: Date, brewId?: string) {
     const happened: DeviceEventFact[] = (byEvents.get(b.id) ?? []).map(e => ({ at: unix(e.at), kind: e.kind, data: e.data }))
     return [{
       brew: b,
-      items: dayTimers(stepsOf(recipe.data), unix(b.startedAt), facts, happened),
+      items: dayTimers(stepsOf(recipe.data), unix(b.startedAt), facts, happened).filter(realTime),
       done: new Set((done.get(b.id) ?? []).map(r => r.key)),
     }]
   })
