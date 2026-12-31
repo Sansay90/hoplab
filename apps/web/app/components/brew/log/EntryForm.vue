@@ -5,6 +5,7 @@
 // дня (каждый выбор — новый объект, даже того же вида).
 import type { BrewEntry } from '~/types'
 import type { EntryKind } from '@hoplab/core'
+import { WlButton, WlField, WlInput, WlSelect, WlTextarea } from 'legato-ui'
 
 const props = defineProps<{ brewId: string; entry?: BrewEntry; preset?: { kind: EntryKind } | null }>()
 const emit = defineEmits<{ saved: [entry: BrewEntry]; cancel: [] }>()
@@ -23,7 +24,8 @@ watch(clock, () => {
 })
 const text = ref(props.entry?.text ?? '')
 
-const items = entryKindItems()
+// виды записей по группам — заголовками в списке
+const groups = entryKindItems().map(([head, ...items]) => ({ label: head!.label, items: items.filter(i => 'value' in i) }))
 const transition = computed(() => !!props.entry && !!ENTRY_KINDS[props.entry.kind].transition)
 // вид не из общего выбора («Партия вылита») — подписью, как у перехода, но комментарий правится
 const own = computed(() => !!props.entry && !!ENTRY_KINDS[props.entry.kind].own)
@@ -57,46 +59,71 @@ async function save() {
       <div v-if="transition || own" class="min-w-56 flex-1 pb-2.5 text-base font-medium text-highlighted">
         {{ transition ? entry!.text || ENTRY_KINDS[entry!.kind].label : ENTRY_KINDS[entry!.kind].label }}
       </div>
-      <UFormField v-else label="Что записать" class="min-w-56 flex-1">
-        <USelect v-model="kind" :items="items" :disabled="!!entry" size="lg" class="w-full" />
-      </UFormField>
-      <UFormField v-if="input" :label="input.suffix === 'л' ? 'Литров' : 'Значение'">
+      <WlField v-else v-slot="field" label="Что записать" class="min-w-56 flex-1">
+        <WlSelect
+          :id="field.inputId"
+          :model-value="kind"
+          :options="groups"
+          option-label="label"
+          option-value="value"
+          option-group-label="label"
+          option-group-children="items"
+          :disabled="!!entry"
+          size="lg"
+          class="w-full"
+          :aria-describedby="field.ariaDescribedby"
+          @update:model-value="v => { if (v) kind = v }"
+        >
+          <template #value="{ option }">
+            <span v-if="option" class="flex min-w-0 items-center gap-2">
+              <Icon :name="option.icon" class="size-5 shrink-0 text-muted" /><span class="truncate">{{ option.label }}</span>
+            </span>
+          </template>
+          <template #option="{ option }">
+            <span class="flex min-w-0 items-center gap-2">
+              <Icon :name="option.icon" class="size-5 shrink-0 text-muted" /><span class="truncate">{{ option.label }}</span>
+            </span>
+          </template>
+        </WlSelect>
+      </WlField>
+      <WlField v-if="input" v-slot="field" :label="input.suffix === 'л' ? 'Литров' : 'Значение'">
         <div class="flex items-center gap-2">
           <BrewGravityField v-if="ENTRY_KINDS[kind].unit === 'sg'" v-model="value" :kind="kind" />
-          <UInputNumber
+          <BrewDayNumberField
             v-else
+            :id="field.inputId"
             v-model="value"
             :min="input.min"
             :max="input.max"
             :step="input.step"
-            :step-snapping="false"
-            :format-options="{ maximumFractionDigits: input.digits }"
-            :increment="false"
-            :decrement="false"
+            :digits="input.digits"
             placeholder="—"
-            size="lg"
             class="w-28"
+            :aria-describedby="field.ariaDescribedby"
           />
           <span class="text-base text-muted">{{ input.suffix }}</span>
         </div>
-      </UFormField>
-      <UFormField :label="transition ? 'Начат' : 'Когда'">
-        <UInput v-model="when" type="datetime-local" size="lg" />
-      </UFormField>
+      </WlField>
+      <WlField v-slot="field" :label="transition ? 'Начат' : 'Когда'">
+        <WlInput :id="field.inputId" v-model="when" type="datetime-local" size="lg" :aria-describedby="field.ariaDescribedby" />
+      </WlField>
     </div>
-    <UTextarea
+    <!-- min-h-0: у Legato высота поля не меньше 88 px, а rows="1" — строка, растущая по тексту -->
+    <WlTextarea
       v-if="!transition"
       v-model="text"
-      autoresize
+      auto-resize
       :rows="1"
-      :maxrows="8"
-      size="lg"
+      :max-rows="8"
       :placeholder="kind === 'note' ? 'Что заметили' : 'Комментарий — необязательно'"
-      class="w-full"
+      class="min-h-0 w-full"
     />
     <div class="flex gap-2">
-      <UButton type="submit" :label="entry ? 'Сохранить' : 'Записать'" :icon="entry ? 'i-lucide-check' : 'i-lucide-plus'" size="lg" :loading="pending" :disabled="!ready" />
-      <UButton v-if="entry" label="Отмена" color="neutral" variant="ghost" size="lg" @click="emit('cancel')" />
+      <WlButton type="submit" variant="primary" size="lg" :loading="pending" :disabled="!ready">
+        <template #icon><Icon :name="entry ? 'i-lucide-check' : 'i-lucide-plus'" class="size-5" /></template>
+        {{ entry ? 'Сохранить' : 'Записать' }}
+      </WlButton>
+      <WlButton v-if="entry" variant="ghost" size="lg" @click="emit('cancel')">Отмена</WlButton>
     </div>
   </form>
 </template>

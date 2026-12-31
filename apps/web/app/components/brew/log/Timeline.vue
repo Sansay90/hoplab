@@ -4,6 +4,7 @@
 // подсказки, закладки — как записала пивоварня, мельче и бледнее). Кнопки записи видны всегда — на телефоне нет
 // наведения. Сначала — последние RECENT, остальное — по кнопке «Все записи».
 import type { BrewEntry, BrewEvent } from '~/types'
+import { WlButton, WlIconButton } from 'legato-ui'
 
 const props = defineProps<{ brewId: string; entries: BrewEntry[]; events: BrewEvent[] }>()
 const RECENT = 12
@@ -59,7 +60,7 @@ function saved() {
           <!-- заголовок строкой: значок, время, что и сколько, кнопки; заметка — под ним на всю ширину -->
           <div v-else-if="'entry' in r" class="group rounded-lg px-2 py-1 hover:bg-elevated/50">
             <div class="flex items-center gap-2">
-              <UIcon :name="ENTRY_KINDS[r.entry.kind].icon" class="size-5 shrink-0 text-primary" />
+              <Icon :name="ENTRY_KINDS[r.entry.kind].icon" class="size-5 shrink-0 text-primary" />
               <span class="num w-12 shrink-0 text-base leading-none text-muted">{{ fmtTime(r.at) }}</span>
               <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 leading-tight">
                 <span class="text-base text-toned">{{ ENTRY_KINDS[r.entry.kind].short ?? ENTRY_KINDS[r.entry.kind].label }}</span>
@@ -68,30 +69,25 @@ function saved() {
                 </span>
               </div>
               <div class="flex shrink-0 gap-0.5">
-                <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" size="sm" aria-label="Изменить" @click="editing = r.entry.id" />
-                <UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" size="sm" aria-label="Удалить" @click="remove(r.entry)" />
+                <WlIconButton icon="i-lucide-pencil" size="sm" aria-label="Изменить" @click="editing = r.entry.id" />
+                <WlIconButton icon="i-lucide-trash-2" size="sm" aria-label="Удалить" @click="remove(r.entry)" />
               </div>
             </div>
             <p v-if="r.entry.text" class="mt-0.5 ps-6 text-sm break-words whitespace-pre-line text-muted">{{ r.entry.text }}</p>
           </div>
           <!-- событие пивоварни — в той же сетке и кегле, что запись; отличается приглушённым цветом -->
           <div v-else class="flex items-center gap-2 rounded-lg px-2 py-1">
-            <UIcon :name="EVENT_LOOK[r.event.kind].icon" class="size-5 shrink-0" :class="EVENT_LOOK[r.event.kind].tone" />
+            <Icon :name="EVENT_LOOK[r.event.kind].icon" class="size-5 shrink-0" :class="EVENT_LOOK[r.event.kind].tone" />
             <span class="num w-12 shrink-0 text-base leading-none text-muted">{{ fmtTime(r.at) }}</span>
             <span class="min-w-0 flex-1 text-base leading-tight text-muted">{{ r.event.text }}</span>
           </div>
         </li>
       </ul>
     </section>
-    <UButton
-      v-if="total > RECENT"
-      :label="expanded ? 'Свернуть' : `Все записи (${total})`"
-      :icon="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-      color="neutral"
-      variant="ghost"
-      size="sm"
-      @click="expanded = !expanded"
-    />
+    <WlButton v-if="total > RECENT" variant="ghost" size="sm" :aria-expanded="expanded" @click="expanded = !expanded">
+      <template #icon><Icon :name="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-4" /></template>
+      {{ expanded ? 'Свернуть' : `Все записи (${total})` }}
+    </WlButton>
   </div>
   <p v-else class="text-base text-muted">Записей пока нет: добавьте первый замер или заметку.</p>
 </template>

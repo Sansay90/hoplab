@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { EntryKind } from '@hoplab/core'
+import type { WlMenuItem } from 'legato-ui'
 import { brewDay, fmtGravity, fmtNumber, hopGrams, lastMeasures, plural, SEP, totalKg, waterVolumes } from '@hoplab/core'
+import { WlButton, WlCard, WlDivider, WlEmpty, WlIconButton, WlLink, WlMenu, WlSkeleton, WlTag } from 'legato-ui'
 // Партия — одна страница варки для кастрюли и пивоварни: «Сейчас» (текущий шаг, таймер; на подключённой пивоварне —
 // её живое состояние), таймлайн варочного дня из рецепта партии с замерами на своих шагах, итог против плана,
 // брожение по плану, журнал, температура с пивоварни, рецепт партии. Изменилась на сервисе (пивоварня сменила
@@ -153,113 +155,111 @@ async function remove() {
   await navigateTo('/brews')
 }
 
-const menu = computed(() => [[
+const menu = computed<WlMenuItem[]>(() => [
   // пока идёт программа пивоварни, день ведёт она
-  ...(brew.value?.phase === 'brewday' && !running.value ? [{ label: 'Закончить варочный день', icon: 'i-lucide-check', onSelect: finish }] : []),
-  ...(brew.value?.phase !== 'dumped' ? [{ label: 'Партия вылита', icon: 'i-lucide-circle-x', disabled: running.value, onSelect: () => { dumping.value = true } }] : []),
-  { label: 'Удалить варку', icon: 'i-lucide-trash-2', color: 'error' as const, disabled: running.value, onSelect: remove },
-]])
+  ...(brew.value?.phase === 'brewday' && !running.value ? [{ key: 'finish', label: 'Закончить варочный день', icon: 'i-lucide-check', command: finish }] : []),
+  ...(brew.value?.phase !== 'dumped' ? [{ key: 'dump', label: 'Партия вылита', icon: 'i-lucide-circle-x', disabled: running.value, command: () => { dumping.value = true } }] : []),
+  { key: 'remove', label: 'Удалить варку', icon: 'i-lucide-trash-2', danger: true, disabled: running.value, command: remove },
+])
 </script>
 
 <template>
-  <UDashboardPanel id="brew">
+  <PagePanel id="brew">
     <template #header>
-      <UDashboardNavbar :title="brew?.name ?? 'Варка'">
+      <PageNavbar :title="brew?.name ?? 'Варка'">
         <template #leading>
-          <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" to="/brews" aria-label="Мои варки" />
+          <WlIconButton icon="i-lucide-arrow-left" to="/brews" aria-label="Мои варки" />
         </template>
         <template #right>
-          <UBadge v-if="connected" :color="brewery.status.tone" variant="soft" :label="brewery.status.label" class="hidden sm:inline-flex" />
-          <UDropdownMenu v-if="brew" :items="menu">
-            <UButton icon="i-lucide-ellipsis-vertical" color="neutral" variant="ghost" aria-label="Ещё" />
-          </UDropdownMenu>
+          <WlTag v-if="connected" :tone="toneOf(brewery.status.tone)" class="hidden sm:inline-flex">{{ brewery.status.label }}</WlTag>
+          <WlMenu v-if="brew" popup :items="menu" placement="bottom" align="end" aria-label="Ещё">
+            <template #trigger="{ toggle, attrs }">
+              <WlIconButton v-bind="attrs" icon="i-lucide-ellipsis-vertical" aria-label="Ещё" @click="toggle" />
+            </template>
+          </WlMenu>
         </template>
-      </UDashboardNavbar>
+      </PageNavbar>
     </template>
 
     <template #body>
       <div v-if="brew && view" class="mx-auto w-full max-w-6xl space-y-4 sm:space-y-6">
-        <UCard :ui="{ body: 'p-5 sm:p-6' }">
+        <WlCard>
           <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
             <div class="min-w-0 sm:flex-1">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <NuxtLink v-if="brew.recipeId" :to="`/recipes/${brew.recipeId}`" class="text-2xl font-semibold text-highlighted hover:underline">{{ brew.name }}</NuxtLink>
                 <span v-else class="text-2xl font-semibold text-highlighted">{{ brew.name }}</span>
-                <UBadge
-                  :label="equipmentLabel(brew)"
-                  :icon="connected ? 'i-lucide-plug' : 'i-lucide-cooking-pot'"
-                  color="neutral"
-                  variant="subtle"
-                />
-                <UBadge v-if="stage" :label="stage.label" :color="stage.color" variant="subtle" />
+                <WlTag :icon="connected ? 'i-lucide-plug' : 'i-lucide-cooking-pot'">{{ equipmentLabel(brew) }}</WlTag>
+                <WlTag v-if="stage" :tone="toneOf(stage.color)">{{ stage.label }}</WlTag>
               </div>
               <div class="mt-1 text-base text-muted first-letter:uppercase">{{ date }}</div>
             </div>
             <dl v-if="figures.length" class="flex flex-wrap gap-x-6 gap-y-2 sm:justify-end">
               <div v-for="f in figures" :key="f.label">
                 <dd class="num text-2xl font-semibold text-highlighted">{{ f.value }}</dd>
-                <dt class="text-xs text-muted">{{ f.label }}</dt>
+                <dt class="text-sm text-muted">{{ f.label }}</dt>
               </div>
             </dl>
           </div>
           <BrewPlanFact :brew="brew" class="mt-5" />
-        </UCard>
+        </WlCard>
 
         <!-- рецепт партии — свёрнут: сколько чего взвесить, один раз -->
-        <UCollapsible v-if="snapshot" v-model:open="recipeOpen">
-          <UButton
-            :label="`Рецепт партии${SEP}${batchLabel}`"
-            icon="i-lucide-scroll-text"
-            :trailing-icon="recipeOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-            color="neutral"
-            variant="outline"
+        <div v-if="snapshot">
+          <WlButton
             size="lg"
             block
-            :ui="{ base: 'justify-start', label: 'flex-1 text-left truncate' }"
-          />
-          <template #content>
-            <div class="mt-4 space-y-4">
-              <p class="text-sm text-muted">
-                Под объём и эффективность оборудования на день варки; правки оригинала сюда не попадают.
-                <NuxtLink v-if="brew.recipeId" :to="`/recipes/${brew.recipeId}`" class="text-primary hover:underline">Открыть оригинал</NuxtLink>
-              </p>
-              <RecipeWaterSummary v-if="snapshot.water && volumes && (snapshot.water.ratio || snapshot.water.additions?.length)" :water="snapshot.water" :volumes="volumes" />
-              <RecipeViewFermentables v-if="snapshot.fermentables?.length" :items="snapshot.fermentables" />
-              <RecipeViewHops v-if="snapshot.hops?.length" :items="snapshot.hops" />
-              <RecipeViewYeasts v-if="snapshot.yeasts?.length" :items="snapshot.yeasts" />
-              <RecipeViewMiscs v-if="snapshot.miscs?.length" :items="snapshot.miscs" />
-              <RecipeViewProgram :recipe="snapshot" />
-            </div>
-          </template>
-        </UCollapsible>
+            class="justify-start"
+            :aria-expanded="recipeOpen"
+            aria-controls="batch-recipe"
+            :pt="{ label: { class: 'flex min-w-0 flex-1 items-center gap-2 text-left' } }"
+            @click="recipeOpen = !recipeOpen"
+          >
+            <template #icon><Icon name="i-lucide-scroll-text" class="size-5" /></template>
+            <span class="min-w-0 flex-1 truncate">Рецепт партии{{ SEP }}{{ batchLabel }}</span>
+            <Icon :name="recipeOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-5 shrink-0" />
+          </WlButton>
+          <div v-if="recipeOpen" id="batch-recipe" class="mt-4 space-y-4">
+            <p class="text-sm text-muted">
+              Под объём и эффективность оборудования на день варки; правки оригинала сюда не попадают.
+              <WlLink v-if="brew.recipeId" :to="`/recipes/${brew.recipeId}`">Открыть оригинал</WlLink>
+            </p>
+            <RecipeWaterSummary v-if="snapshot.water && volumes && (snapshot.water.ratio || snapshot.water.additions?.length)" :water="snapshot.water" :volumes="volumes" />
+            <RecipeViewFermentables v-if="snapshot.fermentables?.length" :items="snapshot.fermentables" />
+            <RecipeViewHops v-if="snapshot.hops?.length" :items="snapshot.hops" />
+            <RecipeViewYeasts v-if="snapshot.yeasts?.length" :items="snapshot.yeasts" />
+            <RecipeViewMiscs v-if="snapshot.miscs?.length" :items="snapshot.miscs" />
+            <RecipeViewProgram :recipe="snapshot" />
+          </div>
+        </div>
 
         <BrewDayNowCard v-if="view.active && view.steps.length" :brew="brew" :view="view" :connected="connected" :controlled="!!eq?.controlled" @changed="refresh()" />
 
         <div class="grid gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
           <div class="min-w-0 space-y-4 sm:space-y-6">
-            <UCard v-if="view.steps.length" :ui="{ body: 'p-5 sm:p-6' }">
-              <template #header>
+            <WlCard v-if="view.steps.length">
+              <template #title>
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 class="text-xl font-semibold text-highlighted">Варка</h2>
                   <span class="num text-sm text-muted">{{ view.steps.length }} {{ plural(view.steps.length, 'шаг', 'шага', 'шагов') }}</span>
                 </div>
               </template>
               <BrewDayTimeline :brew="brew" :view="view" :now="t" @measure="measure" @stage="advanceStage" @entry="entry" />
-            </UCard>
+            </WlCard>
             <!-- ход брожения и график — когда оно началось; до дрожжей всё есть в таймлайне; вылили в варочный день — брожения нет -->
             <BrewFermentCard v-if="!view.active && !(brew.phase === 'dumped' && brew.fermentStart == null)" :brew="brew" @changed="refresh()" @stage="advanceStage" />
             <BrewTempChart v-if="readings.length > 1" :points="readings" />
           </div>
 
           <div class="min-w-0 space-y-4 sm:space-y-6">
-            <UCard id="journal" :ui="{ body: 'p-5 sm:p-5' }" class="scroll-mt-4">
-              <template #header>
+            <WlCard id="journal" class="scroll-mt-4">
+              <template #title>
                 <h2 class="text-xl font-semibold text-highlighted">Журнал</h2>
               </template>
               <BrewLogEntryForm :brew-id="id" :preset="preset" @saved="refresh()" />
-              <USeparator class="my-5" />
+              <WlDivider class="my-5" />
               <BrewLogTimeline :brew-id="id" :entries="brew.entries" :events="brew.events" @changed="refresh()" />
-            </UCard>
+            </WlCard>
 
             <template v-if="connected">
               <BrewAdditionsCard v-if="view.byBrewery" />
@@ -269,18 +269,23 @@ const menu = computed(() => [[
         </div>
         <BrewDumpModal v-model:open="dumping" :brew-id="brew.id" @done="refresh()" />
       </div>
-      <UEmpty
+      <WlEmpty
         v-else-if="missing"
         icon="i-lucide-search-x"
         title="Варка не найдена"
         description="Её удалили или это чужая варка."
-        :actions="[{ label: 'Мои варки', to: '/brews', icon: 'i-lucide-arrow-left' }]"
-        variant="naked"
-      />
+      >
+        <template #action>
+          <WlButton size="lg" to="/brews">
+            <template #icon><Icon name="i-lucide-arrow-left" class="size-5" /></template>
+            Мои варки
+          </WlButton>
+        </template>
+      </WlEmpty>
       <div v-else-if="status === 'pending'" class="mx-auto w-full max-w-6xl space-y-6">
-        <USkeleton class="h-48 w-full" />
-        <USkeleton class="h-80 w-full" />
+        <WlSkeleton height="12rem" />
+        <WlSkeleton height="20rem" />
       </div>
     </template>
-  </UDashboardPanel>
+  </PagePanel>
 </template>

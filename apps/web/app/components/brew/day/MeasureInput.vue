@@ -74,27 +74,21 @@ onBeforeUnmount(() => {
     <span class="flex items-center gap-1.5">
       <!-- плотность — только через калькулятор прибора: значение записывается сразу -->
       <BrewGravityField v-if="gravity" v-model="value" :kind="kind" :placeholder="placeholder" @picked="save" />
-      <UInputNumber
+      <BrewDayNumberField
         v-else
         v-model="value"
         :min="input.min"
         :max="input.max"
         :step="input.step"
-        :step-snapping="false"
-        :format-options="{ maximumFractionDigits: input.digits }"
-        :increment="false"
-        :decrement="false"
+        :digits="input.digits"
         :placeholder="placeholder"
-        size="lg"
         class="w-28"
-        :ui="{ base: 'num' }"
-        @keydown.enter.prevent="save"
-        @blur="save"
+        @commit="save"
       />
       <span class="w-6 text-base text-muted">{{ input.suffix }}</span>
-      <span v-if="pending" class="flex items-center text-sm text-muted"><UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" /></span>
-      <UIcon v-else-if="saved" name="i-lucide-check" class="size-5 text-success" aria-label="Записано" />
-      <UIcon v-else-if="lastInput != null && !fresh" name="i-lucide-check" class="size-5 text-muted" aria-label="Записано раньше" />
+      <span v-if="pending" class="flex items-center text-sm text-muted"><Icon name="i-lucide-loader-circle" class="size-4 animate-spin" /></span>
+      <Icon v-else-if="saved" name="i-lucide-check" class="size-5 text-success" aria-label="Записано" />
+      <Icon v-else-if="lastInput != null && !fresh" name="i-lucide-check" class="size-5 text-muted" aria-label="Записано раньше" />
     </span>
     <span v-if="hint" class="num text-sm text-muted">{{ hint }}</span>
   </label>
