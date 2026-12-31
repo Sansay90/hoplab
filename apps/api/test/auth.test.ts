@@ -259,7 +259,7 @@ describeDb('вход по почте', () => {
     await client().post('/auth/forgot', { email: 'emoji@test.local' })
     expect((await client().post('/auth/reset', { token: outbox.link('reset'), password })).status).toBe(200)
     expect((await client().post('/auth/login', { email: 'emoji@test.local', password: '🍺'.repeat(129) })).status).toBe(422)
-    const spec = app.swagger() as { paths: Record<string, { post: { requestBody: { content: { 'application/json': { schema: { properties: Record<string, { maxLength?: number }> } } } } } }> }
+    const spec = app.swagger() as unknown as { paths: Record<string, { post: { requestBody: { content: { 'application/json': { schema: { properties: Record<string, { maxLength?: number }> } } } } } }> }
     expect(spec.paths['/api/auth/login']?.post.requestBody.content['application/json'].schema.properties.password?.maxLength).toBe(128)
   })
 
