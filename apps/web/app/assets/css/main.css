@@ -2,16 +2,18 @@
    Legato, а утилиты раскладки (w-full, flex, gap…) на Wl-компонентах — перебивают их собственные правила.
    Сброс Legato (styles/reset.css) не подключён: его роль играет preflight Tailwind, а reset ставит body 14px. */
 @layer theme, base, wl, components, utilities;
+/* внутри wl: токены, компоненты, затем свои поправки (wl.app ниже) — порядок как у base.css Legato */
+@layer wl.reset, wl.tokens, wl.components, wl.app;
 
 @import "tailwindcss";
 
 /* тёмная тема — класс .dark на <html> (@nuxtjs/color-mode), а не медиазапрос: вариант dark: следует переключателю */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Legato UI: компоненты и токены (base.css), базовые темы и бренд Hoplab поверх них (legato/*.css из *.theme.json —
-   `pnpm theme`). Тема выбирается атрибутами <html data-wl-theme="legato|legato-dark" data-wl-brand="hoplab">
+/* Legato UI: токены и стили используемых компонентов (legato/components.css), базовые темы и бренд Hoplab поверх
+   них (legato/*.css из *.theme.json — `pnpm theme`). Тема выбирается атрибутами <html data-wl-theme="legato|legato-dark" data-wl-brand="hoplab">
    (plugins/legato.ts). Шрифт Legato Sans не подключён: интерфейс остаётся на Fira Sans (@theme ниже). */
-@import "legato-ui/styles/base.css";
+@import "./legato/components.css";
 @import "legato-ui/themes/legato.css";
 @import "legato-ui/themes/legato-dark.css";
 @import "./legato/hoplab.css";
