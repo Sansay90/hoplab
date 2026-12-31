@@ -6,15 +6,15 @@
 
 ```
 браузер ──HTTPS──▶ nginx ─┬─ страницы ──▶ web (Nuxt: публичные страницы рендерит сервер)
-                          └─ /api ──────▶ service (FastAPI, Postgres) ◀──WSS── agent ──Tuya, домашняя сеть──▶ пивоварня
+                          └─ /api ──────▶ api (Fastify, Postgres) ◀──WSS── agent ──Tuya, домашняя сеть──▶ пивоварня
 ```
 
 | | |
 |---|---|
-| [service/](./service/README.md) | сервис: API, вход и роли, рецепты, варки, уведомления, связь с агентами |
+| [apps/api/](./apps/api/) | сервис на Node (Fastify): API, вход и роли, рецепты, варки, уведомления, связь с агентами; устройство — [CLAUDE.md, «Архитектура API»](./CLAUDE.md#архитектура-api-appsapi-packagescore) |
 | [agent/](./agent/README.md) | агент у пивоварни: подключение по домашней сети, протокол с сервисом; [протокол пивоварни](./agent/PROTOCOL.md) |
 | [apps/web/](./apps/web/README.md) | интерфейс: Nuxt 4 + Nuxt UI |
-| [shared/](./shared/README.md) | общие примеры расчётов для сервиса и интерфейса |
+| [packages/core/](./packages/core/) | расчёты и правила рецепта — общие для интерфейса и сервиса |
 | [deploy/](./deploy/README.md) | сервер и выкатка |
 
 Документация — [docs/](./docs/README.md):
@@ -26,4 +26,4 @@
 - [roadmap.md](./docs/roadmap.md) — куда идём; [glossary.md](./docs/glossary.md) — словарь;
 - [CLAUDE.md](./CLAUDE.md) — правила для агентов разработки.
 
-Быстрый старт для разработки — `service`: `docker compose up -d db`, `pip install -r requirements-dev.txt`, `python -m app`; интерфейс: `pnpm install`, `pnpm --filter @hoplab/web dev` → http://localhost:3000. Подробно — [docs/development.md](./docs/development.md).
+Быстрый старт для разработки — из корня: `pnpm install`, `docker compose -f compose.dev.yaml up -d --wait` (база), `cp apps/api/.env.example apps/api/.env`, `pnpm --filter @hoplab/api dev` (API), `pnpm --filter @hoplab/web dev` → http://localhost:3000. Подробно — [docs/development.md](./docs/development.md).

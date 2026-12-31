@@ -69,13 +69,13 @@ app/
   pages/    index (варка) · recipes/ (каталог, new, [id], [id]/edit) · settings · admin/users · verify · reset
 server/routes/api/[...].ts  /api → сервис (NUXT_API_SERVER): dev, рендеринг на сервере, локальный Docker
 server/utils/forwarded.ts   заголовки запроса к сервису: X-Forwarded-* и доверие к своему прокси (NUXT_TRUST_PROXY)
-test/unit/  vitest; сверка с общими примерами сервиса (../../shared) — в packages/core/test/shared
+test/unit/  vitest; закреплённые образцы расчётов — в packages/core/test/cases
 Dockerfile  образ сервера Nuxt: node:24-alpine, порт 3000, не root, HEALTHCHECK по «/» (SPA-оболочка — отвечает и без сервиса)
 ```
 
 ## Правила
 
-- Расчёт показателей и программа пивоварни живут и здесь, и в сервисе — меняются вместе, с примерами в [shared/](../../shared/README.md).
+- Расчёт показателей и программа пивоварни — в `packages/core` (`import … from '@hoplab/core'`), одни для интерфейса и сервиса; здесь — только вид.
 - Тексты — для пивовара: что сделать и что происходит, без инструкций разработчику и внутренностей протокола.
 - Числа — по-русски: дробная часть через запятую (`format.ts`), плотность — в выбранных единицах (°P или SG).
 - Цвет пива — шкала «в бокале» (`beer.ts`): тёмное пиво с ~50 EBC почти чёрное, а не красное.
