@@ -1,0 +1,2762 @@
+[
+  {
+    "name": "по дням: сухое на 4-й день и переход к следующему этапу",
+    "plan": {
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 4,
+          "gravity": null,
+          "items": [
+            "Citra 100 г",
+            "Simcoe 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790608400.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      }
+    ],
+    "expected": [
+      {
+        "key": "dry-4",
+        "at": 1790259200.0,
+        "title": "Сухое охмеление",
+        "text": "Citra 100 г, Simcoe 50 г",
+        "silent": false
+      },
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1790864000.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "по дням: этап начат по факту — переход к нему молча, следующие от факта",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790692064.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "stage",
+        "at": 1790432000,
+        "value": 1,
+        "text": "Дображивание"
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-1",
+        "at": 1790432000.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": true
+      },
+      {
+        "key": "stage-2",
+        "at": 1790691200.0,
+        "title": "Пора: Холодное осветление",
+        "text": "4 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1790950400.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "холодное осветление по факту начинает холодный этап",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1791037664.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "cold_crash",
+        "at": 1790777600
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": true
+      },
+      {
+        "key": "stage-2",
+        "at": 1790777600.0,
+        "title": "Пора: Холодное осветление",
+        "text": "4 °C, 3 дн.",
+        "silent": true
+      },
+      {
+        "key": "end",
+        "at": 1791036800.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "перескок вперёд — пропущенный этап молча",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790605664.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "cold_crash",
+        "at": 1790518400
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": true
+      },
+      {
+        "key": "stage-2",
+        "at": 1790604800.0,
+        "title": "Пора: Холодное осветление",
+        "text": "4 °C, 3 дн.",
+        "silent": true
+      },
+      {
+        "key": "end",
+        "at": 1790777600.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "записанное сухое — молча",
+    "plan": {
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 4,
+          "gravity": null,
+          "items": [
+            "Citra 100 г",
+            "Simcoe 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790260064.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "dry_hop",
+        "at": 1790172800,
+        "text": "Citra 100 г, Simcoe 50 г"
+      }
+    ],
+    "expected": [
+      {
+        "key": "dry-4",
+        "at": 1790259200.0,
+        "title": "Сухое охмеление",
+        "text": "Citra 100 г, Simcoe 50 г",
+        "silent": true
+      },
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1790864000.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "сухое без состава — по порядку",
+    "plan": {
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 3,
+          "gravity": null,
+          "items": [
+            "Citra 50 г"
+          ]
+        },
+        {
+          "day": 5,
+          "gravity": null,
+          "items": [
+            "Mosaic 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790518400,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "dry_hop",
+        "at": 1790216000.0
+      }
+    ],
+    "expected": [
+      {
+        "key": "dry-3",
+        "at": 1790172800.0,
+        "title": "Сухое охмеление",
+        "text": "Citra 50 г",
+        "silent": true
+      },
+      {
+        "key": "dry-5",
+        "at": 1790345600.0,
+        "title": "Сухое охмеление",
+        "text": "Mosaic 50 г",
+        "silent": false
+      },
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1790864000.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "замер внесли задним числом — напоминание с записи",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790566064.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790172800,
+        "value": 1.03
+      },
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790518400,
+        "value": 1.0115,
+        "createdAt": 1790565200.0
+      }
+    ],
+    "expected": [
+      {
+        "key": "stable-1",
+        "at": 1790565200.0,
+        "title": "Похоже, брожение закончилось",
+        "text": "Плотность 1,012 (2,9 °P) не меняется двое суток — можно переходить к этапу «Дображивание»",
+        "silent": false
+      },
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "stage-2",
+        "at": 1790864000.0,
+        "title": "Пора: Холодное осветление",
+        "text": "4 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791123200.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "расписание на момент до записи замера — по времени замера",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790535680.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790172800,
+        "value": 1.03
+      },
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790518400,
+        "value": 1.0115,
+        "createdAt": 1790561600.0
+      }
+    ],
+    "expected": [
+      {
+        "key": "stable-1",
+        "at": 1790518400.0,
+        "title": "Похоже, брожение закончилось",
+        "text": "Плотность 1,012 (2,9 °P) не меняется двое суток — можно переходить к этапу «Дображивание»",
+        "silent": false
+      },
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "stage-2",
+        "at": 1790864000.0,
+        "title": "Пора: Холодное осветление",
+        "text": "4 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791123200.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "выдержка: плотность стоит двое суток — можно переходить к следующему",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790519264.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790172800,
+        "value": 1.03
+      },
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790432000,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790518400,
+        "value": 1.0115
+      }
+    ],
+    "expected": [
+      {
+        "key": "stable-1",
+        "at": 1790518400.0,
+        "title": "Похоже, брожение закончилось",
+        "text": "Плотность 1,012 (2,9 °P) не меняется двое суток — можно переходить к этапу «Дображивание»",
+        "silent": false
+      },
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "stage-2",
+        "at": 1790864000.0,
+        "title": "Пора: Холодное осветление",
+        "text": "4 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791123200.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "выдержка: сутки без изменений — мало",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790432864.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790172800,
+        "value": 1.03
+      },
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790432000,
+        "value": 1.012
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "stage-2",
+        "at": 1790864000.0,
+        "title": "Пора: Холодное осветление",
+        "text": "4 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791123200.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "выдержка: встала выше плана — застряло, по дням дальше не зовём",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790605664.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790172800,
+        "value": 1.03
+      },
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.018
+      },
+      {
+        "kind": "gravity",
+        "at": 1790518400,
+        "value": 1.018
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-2",
+        "at": 1790864000.0,
+        "title": "Пора: Холодное осветление",
+        "text": "4 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791123200.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "последний этап выдержки: стоит — можно разливать",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1791209600,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "cold_crash",
+        "at": 1790864000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790950400,
+        "value": 1.011
+      },
+      {
+        "kind": "gravity",
+        "at": 1791123200,
+        "value": 1.011
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": true
+      },
+      {
+        "key": "stage-2",
+        "at": 1790864000.0,
+        "title": "Пора: Холодное осветление",
+        "text": "4 °C, 3 дн.",
+        "silent": true
+      },
+      {
+        "key": "end",
+        "at": 1791123200.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      },
+      {
+        "key": "stable-3",
+        "at": 1791123200.0,
+        "title": "Похоже, брожение закончилось",
+        "text": "Плотность 1,011 (2,8 °P) не меняется двое суток — можно разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "без этапов: стоит — можно разливать",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01
+    },
+    "start": 1790000000,
+    "now": 1790518400,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790172800,
+        "value": 1.03
+      },
+      {
+        "kind": "gravity",
+        "at": 1790259200,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790432000,
+        "value": 1.012
+      }
+    ],
+    "expected": [
+      {
+        "key": "stable-0",
+        "at": 1790432000.0,
+        "title": "Похоже, брожение закончилось",
+        "text": "Плотность 1,012 (3,1 °P) не меняется двое суток — можно разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "имена этапов не заданы",
+    "plan": {
+      "fermentation": [
+        {
+          "name": null,
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.02
+        },
+        {
+          "name": "",
+          "temp": 18,
+          "days": 2,
+          "until": "days",
+          "gravity": null
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790432864.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      }
+    ],
+    "expected": [
+      {
+        "key": "measure-5",
+        "at": 1790432864.0,
+        "title": "Пора замерить плотность",
+        "text": "«Этап 1» по прикидке подходит к концу — до 1,020 (5,1 °P)",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1790605664.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "до плотности: дошли — пора к следующему, цель от фактической OG",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Диацетиловая пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 2,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 5,
+          "gravity": 1.02,
+          "items": [
+            "Citra 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790519264.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "og",
+        "at": 1790000000,
+        "value": 1.054
+      },
+      {
+        "kind": "gravity",
+        "at": 1790259200,
+        "value": 1.032
+      },
+      {
+        "kind": "gravity",
+        "at": 1790518400,
+        "value": 1.0255
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-1",
+        "at": 1790518400.0,
+        "title": "Пора: Подъём",
+        "text": "Плотность 1,026 (6,4 °P) — цель достигнута. 14 °C, до 1,019 (4,9 °P)",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791296864.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "до плотности: прикидка прошла без замеров — пора замерить",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Диацетиловая пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 2,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 5,
+          "gravity": 1.02,
+          "items": [
+            "Citra 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790432864.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "og",
+        "at": 1790000000,
+        "value": 1.05
+      }
+    ],
+    "expected": [
+      {
+        "key": "measure-5",
+        "at": 1790432864.0,
+        "title": "Пора замерить плотность",
+        "text": "«Основное» по прикидке подходит к концу — до 1,024 (6,1 °P); Сухое охмеление (Citra 50 г) — при 1,020 (5,1 °P)",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791210464.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "до плотности: свежий замер — замерять не нужно",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Диацетиловая пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 2,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 5,
+          "gravity": 1.02,
+          "items": [
+            "Citra 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790475200.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790432000,
+        "value": 1.04
+      }
+    ],
+    "expected": [
+      {
+        "key": "end",
+        "at": 1791252800.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "до плотности: замедлилось",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Диацетиловая пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 2,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 5,
+          "gravity": 1.02,
+          "items": [
+            "Citra 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790605664.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790518400,
+        "value": 1.03
+      },
+      {
+        "kind": "gravity",
+        "at": 1790604800,
+        "value": 1.029
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Подъём",
+        "text": "Брожение замедлилось: плотность 1,029 (7,3 °P), цель не наступила. 14 °C, до 1,018 (4,6 °P)",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791383264.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "второй этап: дошли и сухое по плотности",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Диацетиловая пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 2,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 5,
+          "gravity": 1.02,
+          "items": [
+            "Citra 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790692064.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790518400,
+        "value": 1.023
+      },
+      {
+        "kind": "stage",
+        "at": 1790518400,
+        "value": 1,
+        "text": "Подъём"
+      },
+      {
+        "kind": "gravity",
+        "at": 1790691200,
+        "value": 1.0175
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-2",
+        "at": 1790691200.0,
+        "title": "Пора: Диацетиловая пауза",
+        "text": "Плотность 1,018 (4,5 °P) — цель достигнута. 16,5 °C, до конечной плотности",
+        "silent": false
+      },
+      {
+        "key": "dry-g0",
+        "at": 1790691200.0,
+        "title": "Сухое охмеление",
+        "text": "Citra 50 г — плотность 1,018 (4,5 °P)",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791296000.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "сухое по плотности уже записано — молча",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Диацетиловая пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 2,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 5,
+          "gravity": 1.02,
+          "items": [
+            "Citra 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790692064.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790518400,
+        "value": 1.023
+      },
+      {
+        "kind": "stage",
+        "at": 1790518400,
+        "value": 1,
+        "text": "Подъём"
+      },
+      {
+        "kind": "dry_hop",
+        "at": 1790604800,
+        "text": "Citra 50 г"
+      },
+      {
+        "kind": "gravity",
+        "at": 1790691200,
+        "value": 1.0175
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-2",
+        "at": 1790691200.0,
+        "title": "Пора: Диацетиловая пауза",
+        "text": "Плотность 1,018 (4,5 °P) — цель достигнута. 16,5 °C, до конечной плотности",
+        "silent": false
+      },
+      {
+        "key": "dry-g0",
+        "at": 1790691200.0,
+        "title": "Сухое охмеление",
+        "text": "Citra 50 г — плотность 1,018 (4,5 °P)",
+        "silent": true
+      },
+      {
+        "key": "end",
+        "at": 1791296000.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "до FG: стоит двое суток — пора к холоду",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Диацетиловая пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 2,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 5,
+          "gravity": 1.02,
+          "items": [
+            "Citra 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790951264.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "stage",
+        "at": 1790086400,
+        "value": 1
+      },
+      {
+        "kind": "stage",
+        "at": 1790172800,
+        "value": 2
+      },
+      {
+        "kind": "gravity",
+        "at": 1790777600,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790864000,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790950400,
+        "value": 1.0115
+      }
+    ],
+    "expected": [
+      {
+        "key": "dry-g0",
+        "at": 1790777600.0,
+        "title": "Сухое охмеление",
+        "text": "Citra 50 г — плотность 1,012 (3,1 °P)",
+        "silent": false
+      },
+      {
+        "key": "stage-3",
+        "at": 1790950400.0,
+        "title": "Пора: Холодное осветление",
+        "text": "Плотность 1,012 (2,9 °P) не меняется двое суток. 4 °C, 2 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791124064.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "до FG: встала выше плана — застряло",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Диацетиловая пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 2,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 5,
+          "gravity": 1.02,
+          "items": [
+            "Citra 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790951264.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "stage",
+        "at": 1790086400,
+        "value": 1
+      },
+      {
+        "kind": "stage",
+        "at": 1790172800,
+        "value": 2
+      },
+      {
+        "kind": "gravity",
+        "at": 1790777600,
+        "value": 1.02
+      },
+      {
+        "kind": "gravity",
+        "at": 1790864000,
+        "value": 1.02
+      },
+      {
+        "kind": "gravity",
+        "at": 1790950400,
+        "value": 1.0195
+      }
+    ],
+    "expected": [
+      {
+        "key": "dry-g0",
+        "at": 1790777600.0,
+        "title": "Сухое охмеление",
+        "text": "Citra 50 г — плотность 1,020 (5,1 °P)",
+        "silent": false
+      },
+      {
+        "key": "stuck-3",
+        "at": 1790950400.0,
+        "title": "Похоже, брожение застряло",
+        "text": "Плотность 1,020 (5,0 °P) не меняется двое суток, а по плану — 1,010 (2,6 °P). Поднимите температуру на 2–3 °C и взболтайте дрожжи",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791124064.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "холод после «до FG» — без «можно разливать» по прошлым замерам",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Диацетиловая пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 2,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 5,
+          "gravity": 1.02,
+          "items": [
+            "Citra 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790433728.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "stage",
+        "at": 1790086400,
+        "value": 1
+      },
+      {
+        "kind": "stage",
+        "at": 1790172800,
+        "value": 2
+      },
+      {
+        "kind": "gravity",
+        "at": 1790259200,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790432000,
+        "value": 1.0115
+      },
+      {
+        "kind": "stage",
+        "at": 1790432900.0,
+        "value": 3
+      }
+    ],
+    "expected": [
+      {
+        "key": "dry-g0",
+        "at": 1790259200.0,
+        "title": "Сухое охмеление",
+        "text": "Citra 50 г — плотность 1,012 (3,1 °P)",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1790605700.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "сухое по плотности на выдержках — в его день пора замерить",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 3,
+          "gravity": 1.02,
+          "items": [
+            "Citra 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790173664.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      }
+    ],
+    "expected": [
+      {
+        "key": "measure-2",
+        "at": 1790173664.0,
+        "title": "Пора замерить плотность",
+        "text": "Сухое охмеление (Citra 50 г) — при 1,020 (5,1 °P)",
+        "silent": false
+      },
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "stage-2",
+        "at": 1790864000.0,
+        "title": "Пора: Холодное осветление",
+        "text": "4 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791123200.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "сухое по плотности на выдержках — дошли",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        },
+        {
+          "name": "Холодное осветление",
+          "temp": 4,
+          "days": 3,
+          "until": "days",
+          "gravity": null
+        }
+      ],
+      "dryHops": [
+        {
+          "day": 3,
+          "gravity": 1.02,
+          "items": [
+            "Citra 50 г"
+          ]
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790260064.0,
+    "entries": [
+      {
+        "kind": "pitch",
+        "at": 1790000000
+      },
+      {
+        "kind": "gravity",
+        "at": 1790259200,
+        "value": 1.019
+      }
+    ],
+    "expected": [
+      {
+        "key": "dry-g0",
+        "at": 1790259200.0,
+        "title": "Сухое охмеление",
+        "text": "Citra 50 г — плотность 1,019 (4,8 °P)",
+        "silent": false
+      },
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "stage-2",
+        "at": 1790864000.0,
+        "title": "Пора: Холодное осветление",
+        "text": "4 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791123200.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: по дням: этап по факту сдвигает следующие",
+    "plan": {
+      "og": 1.048,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3
+        },
+        {
+          "name": "Холодное",
+          "temp": 4,
+          "days": 3
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790518400,
+    "entries": [
+      {
+        "kind": "stage",
+        "at": 1790432000,
+        "value": 1
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-1",
+        "at": 1790432000.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": true
+      },
+      {
+        "key": "stage-2",
+        "at": 1790691200.0,
+        "title": "Пора: Холодное",
+        "text": "4 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1790950400.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: по дням: «похоже, закончилось» — по замерам идущего этапа",
+    "plan": {
+      "og": 1.048,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7
+        },
+        {
+          "name": "Дображивание",
+          "temp": 20,
+          "days": 3
+        },
+        {
+          "name": "Холодное",
+          "temp": 4,
+          "days": 3
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790561600.0,
+    "entries": [
+      {
+        "kind": "gravity",
+        "at": 1790172800,
+        "value": 1.03
+      },
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790518400,
+        "value": 1.0115
+      }
+    ],
+    "expected": [
+      {
+        "key": "stable-1",
+        "at": 1790518400.0,
+        "title": "Похоже, брожение закончилось",
+        "text": "Плотность 1,012 (2,9 °P) не меняется двое суток — можно переходить к этапу «Дображивание»",
+        "silent": false
+      },
+      {
+        "key": "stage-1",
+        "at": 1790604800.0,
+        "title": "Пора: Дображивание",
+        "text": "20 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "stage-2",
+        "at": 1790864000.0,
+        "title": "Пора: Холодное",
+        "text": "4 °C, 3 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791123200.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: до плотности: цель от фактической OG, дошли",
+    "plan": {
+      "og": 1.05,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg"
+        },
+        {
+          "name": "Холод",
+          "temp": 4,
+          "days": 2,
+          "until": "days"
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790302400.0,
+    "entries": [
+      {
+        "kind": "og",
+        "at": 1790000000,
+        "value": 1.054
+      },
+      {
+        "kind": "gravity",
+        "at": 1790259200,
+        "value": 1.0255
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-1",
+        "at": 1790259200.0,
+        "title": "Пора: Подъём",
+        "text": "Плотность 1,026 (6,4 °P) — цель достигнута. 14 °C, до 1,019 (4,9 °P)",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791209600.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: до плотности: прикидка прошла — этап держится, следующие сдвигаются",
+    "plan": {
+      "og": 1.05,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg"
+        },
+        {
+          "name": "Холод",
+          "temp": 4,
+          "days": 2,
+          "until": "days"
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790604800,
+    "entries": [
+      {
+        "kind": "gravity",
+        "at": 1790259200,
+        "value": 1.032
+      }
+    ],
+    "expected": [
+      {
+        "key": "measure-7",
+        "at": 1790604800.0,
+        "title": "Пора замерить плотность",
+        "text": "«Основное» по прикидке подходит к концу — до 1,024 (6,1 °P)",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791382400.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: до плотности: замедлилось — половина пути от плотности на начало этапа",
+    "plan": {
+      "og": 1.05,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg"
+        },
+        {
+          "name": "Холод",
+          "temp": 4,
+          "days": 2,
+          "until": "days"
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790604800,
+    "entries": [
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.0235
+      },
+      {
+        "kind": "stage",
+        "at": 1790354240.0,
+        "value": 1
+      },
+      {
+        "kind": "gravity",
+        "at": 1790449280.0,
+        "value": 1.022
+      },
+      {
+        "kind": "gravity",
+        "at": 1790561600.0,
+        "value": 1.0205
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-2",
+        "at": 1790561600.0,
+        "title": "Пора: Пауза",
+        "text": "Брожение замедлилось: плотность 1,020 (5,2 °P), цель не наступила. 16,5 °C, до конечной плотности",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791131840.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: до плотности: второй этап, до половины пути — не замедлилось",
+    "plan": {
+      "og": 1.05,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg"
+        },
+        {
+          "name": "Холод",
+          "temp": 4,
+          "days": 2,
+          "until": "days"
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790475200.0,
+    "entries": [
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.0235
+      },
+      {
+        "kind": "stage",
+        "at": 1790354240.0,
+        "value": 1
+      },
+      {
+        "kind": "gravity",
+        "at": 1790449280.0,
+        "value": 1.022
+      }
+    ],
+    "expected": [
+      {
+        "key": "end",
+        "at": 1791131840.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: до FG: стоит двое суток после падения",
+    "plan": {
+      "og": 1.05,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "fg"
+        },
+        {
+          "name": "Холод",
+          "temp": 4,
+          "days": 2,
+          "until": "days"
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790475200.0,
+    "entries": [
+      {
+        "kind": "gravity",
+        "at": 1790259200,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790432000,
+        "value": 1.0115
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-1",
+        "at": 1790432000.0,
+        "title": "Пора: Холод",
+        "text": "Плотность 1,012 (2,9 °P) не меняется двое суток. 4 °C, 2 дн.",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1790777600.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: до FG: лаг-фаза не в счёт",
+    "plan": {
+      "og": 1.05,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "fg"
+        },
+        {
+          "name": "Холод",
+          "temp": 4,
+          "days": 2,
+          "until": "days"
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790302400.0,
+    "entries": [
+      {
+        "kind": "gravity",
+        "at": 1790086400,
+        "value": 1.049
+      },
+      {
+        "kind": "gravity",
+        "at": 1790259200,
+        "value": 1.049
+      }
+    ],
+    "expected": [
+      {
+        "key": "end",
+        "at": 1790777600.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: выдержка после FG: «похоже» — только с её начала",
+    "plan": {
+      "og": 1.05,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg"
+        },
+        {
+          "name": "Холод",
+          "temp": 4,
+          "days": 2,
+          "until": "days"
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790449280.0,
+    "entries": [
+      {
+        "kind": "stage",
+        "at": 1790086400,
+        "value": 1
+      },
+      {
+        "kind": "stage",
+        "at": 1790172800,
+        "value": 2
+      },
+      {
+        "kind": "gravity",
+        "at": 1790259200,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790432000,
+        "value": 1.0115
+      },
+      {
+        "kind": "stage",
+        "at": 1790440640.0,
+        "value": 3
+      }
+    ],
+    "expected": [
+      {
+        "key": "end",
+        "at": 1790613440.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: ни один этап ещё не начат",
+    "plan": {
+      "og": 1.05,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 12,
+          "days": 5,
+          "until": "gravity",
+          "gravity": 1.024
+        },
+        {
+          "name": "Подъём",
+          "temp": 14,
+          "days": 3,
+          "until": "gravity",
+          "gravity": 1.018
+        },
+        {
+          "name": "Пауза",
+          "temp": 16.5,
+          "days": 4,
+          "until": "fg"
+        },
+        {
+          "name": "Холод",
+          "temp": 4,
+          "days": 2,
+          "until": "days"
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1789913600,
+    "entries": [],
+    "expected": [
+      {
+        "key": "end",
+        "at": 1791209600.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: до FG: встала заметно выше плана — застряло, «пора» нет",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7,
+          "until": "fg"
+        },
+        {
+          "name": "Холод",
+          "temp": 4,
+          "days": 2,
+          "until": "days"
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790475200.0,
+    "entries": [
+      {
+        "kind": "gravity",
+        "at": 1790259200,
+        "value": 1.02
+      },
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.02
+      },
+      {
+        "kind": "gravity",
+        "at": 1790432000,
+        "value": 1.0195
+      }
+    ],
+    "expected": [
+      {
+        "key": "stuck-1",
+        "at": 1790432000.0,
+        "title": "Похоже, брожение застряло",
+        "text": "Плотность 1,020 (5,0 °P) не меняется двое суток, а по плану — 1,010 (2,6 °P). Поднимите температуру на 2–3 °C и взболтайте дрожжи",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1790777600.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: по дням: встала выше плана на тёплом этапе — застряло",
+    "plan": {
+      "og": 1.048,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 7
+        },
+        {
+          "name": "Холодное",
+          "temp": 4,
+          "days": 3
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790561600.0,
+    "entries": [
+      {
+        "kind": "gravity",
+        "at": 1790172800,
+        "value": 1.03
+      },
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.018
+      },
+      {
+        "kind": "gravity",
+        "at": 1790518400,
+        "value": 1.0175
+      }
+    ],
+    "expected": [
+      {
+        "key": "stuck-1",
+        "at": 1790518400.0,
+        "title": "Похоже, брожение застряло",
+        "text": "Плотность 1,018 (4,5 °P) не меняется двое суток, а по плану — 1,010 (2,6 °P). Поднимите температуру на 2–3 °C и взболтайте дрожжи",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1790864000.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: холодный этап: плотность выше плана — не «застряло»",
+    "plan": {
+      "og": 1.05,
+      "fg": 1.01,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 3
+        },
+        {
+          "name": "Холод",
+          "temp": 4,
+          "days": 7
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790691200,
+    "entries": [
+      {
+        "kind": "gravity",
+        "at": 1790345600,
+        "value": 1.018
+      },
+      {
+        "kind": "gravity",
+        "at": 1790518400,
+        "value": 1.018
+      },
+      {
+        "kind": "gravity",
+        "at": 1790648000.0,
+        "value": 1.0178
+      }
+    ],
+    "expected": [
+      {
+        "key": "stage-1",
+        "at": 1790259200.0,
+        "title": "Пора: Холод",
+        "text": "4 °C, 7 дн.",
+        "silent": false
+      },
+      {
+        "key": "stable-2",
+        "at": 1790648000.0,
+        "title": "Похоже, брожение закончилось",
+        "text": "Плотность 1,018 (4,5 °P) не меняется двое суток — можно разливать",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1790864000.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  },
+  {
+    "name": "брожение: в SG соседние значения: 1,012 → 1,011 — в пределах ошибки, «похоже» есть",
+    "plan": {
+      "og": 1.048,
+      "fermentation": [
+        {
+          "name": "Основное",
+          "temp": 18,
+          "days": 14
+        }
+      ]
+    },
+    "start": 1790000000,
+    "now": 1790867600,
+    "entries": [
+      {
+        "kind": "gravity",
+        "at": 1790432000,
+        "value": 1.03
+      },
+      {
+        "kind": "gravity",
+        "at": 1790691200,
+        "value": 1.012
+      },
+      {
+        "kind": "gravity",
+        "at": 1790864000,
+        "value": 1.011
+      }
+    ],
+    "expected": [
+      {
+        "key": "stable-1",
+        "at": 1790864000.0,
+        "title": "Похоже, брожение закончилось",
+        "text": "Плотность 1,011 (2,8 °P) не меняется двое суток — можно разливать",
+        "silent": false
+      },
+      {
+        "key": "end",
+        "at": 1791209600.0,
+        "title": "Брожение по плану закончено",
+        "text": "Можно переливать и разливать",
+        "silent": false
+      }
+    ]
+  }
+]

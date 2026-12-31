@@ -1,5 +1,5 @@
 """Пересчитать ожидания в общих примерах (calc-cases.json, program-cases.json, scale-cases.json, ferment-cases.json,
-format-cases.json)
+reminder-cases.json, format-cases.json)
 и каталог видов оборудования (kinds.json) по реализации сервиса.
 
 Запускать, только когда правило намеренно изменено в обеих реализациях: после пересчёта packages/core должен
@@ -18,9 +18,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(SHARED), "service"))
 from pydantic import TypeAdapter  # noqa: E402
 
 from app.brewery.kinds import CATEGORIES  # noqa: E402
-from app.brewery.reminders import Ferment  # noqa: E402
+from app.brewery.reminders import Ferment, schedule  # noqa: E402
 from app.brewery.schemas import EquipmentCategory  # noqa: E402
-from app.models import from_unix  # noqa: E402
+from app.models import from_unix, unix  # noqa: E402
 from app.recipes.calc import calc_recipe  # noqa: E402
 from app.recipes.program import addition_slots, device_timers, program_steps, ru_num  # noqa: E402
 from app.recipes.scale import scale_recipe  # noqa: E402
@@ -36,6 +36,16 @@ def ferment(case):
     """Где брожение партии: идущий этап, даты и цели этапов, «пора» и «похоже, закончилось»."""
     entries = [SimpleNamespace(kind=e["kind"], at=from_unix(e["at"]), value=e["value"]) for e in case["entries"]]
     return Ferment(case["plan"], from_unix(case["start"]), entries, from_unix(case["now"])).view()
+
+
+def reminders(case):
+    """Напоминания о брожении на момент now (reminders.py, schedule): ключ, когда, заголовок, текст, молча ли.
+    createdAt записи — когда её внесли (нет — тогда же, когда замер); записи — по времени, как их читает Reminders."""
+    entries = [SimpleNamespace(kind=e["kind"], at=from_unix(e["at"]), value=e.get("value"), text=e.get("text"),
+                               created_at=from_unix(e.get("createdAt", e["at"]))) for e in case["entries"]]
+    return [{"key": key, "at": unix(at), "title": title, "text": text, "silent": silent}
+            for key, at, title, text, silent in schedule(case["plan"], from_unix(case["start"]), entries,
+                                                         from_unix(case["now"]))]
 
 
 def update_format():
@@ -80,6 +90,7 @@ if __name__ == "__main__":
     update("program-cases.json", program)
     update("scale-cases.json", lambda r, to: scale_recipe(r, to["volume"], to["efficiency"]))
     update("ferment-cases.json", ferment)
+    update("reminder-cases.json", reminders)
     update_format()
     write("kinds.json", kinds())
     print("kinds.json")
