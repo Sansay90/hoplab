@@ -17,6 +17,7 @@
     "db:check": "tsx scripts/db-check.ts",
     "import-legacy": "tsx src/cli/import-legacy.ts",
     "vapid": "tsx src/cli/vapid.ts",
+    "openapi": "tsx src/cli/openapi.ts",
     "new:module": "tsx scripts/new-module.ts"
   },
   "dependencies": {
