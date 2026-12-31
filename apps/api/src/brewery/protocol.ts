@@ -86,17 +86,29 @@ export const snapshotSchema = z.object({
 
 export type Snapshot = z.infer<typeof snapshotSchema>
 
+// Границы чисел записей — то, что примут колонки базы: за ними запись не по схеме (подтверждается и не пишется), а не
+// ошибка базы посреди пачки показаний.
+/** Время агента — unix-секунды в пределах timestamptz и Date (до 5138 года). */
+const unixTime = z.number().min(0).max(1e11)
+/** Температура (real в базе): за ±10 000 °C — сбой датчика, а не данные. */
+const degrees = z.number().min(-1e4).max(1e4)
+/** integer в базе. */
+const int32 = z.int().min(-(2 ** 31)).max(2 ** 31 - 1)
+/** Предел события целиком (events.data): у Python предела не было, но запись больше этого — уже не событие. */
+const EVENT_MAX = 64 * 1024
+
 /** Событие пивоварни (BrewEvent): kind, text, at — колонки events, остальное — events.data. Виды (EventKind
  *  в schemas.py): alert, alertCleared, step, addition, added, end, powerOff, error, offline, online. Словарь
- *  расширяемый — как events.kind в базе без check: новый вид от более нового агента записывается, а не теряется. */
-const brewEventSchema = z.object({
+ *  расширяемый — как events.kind в базе без check: новый вид от более нового агента записывается, а не теряется.
+ *  Известные поля проверяются, остальные сохраняются как есть (как events.data у Python: всё, кроме kind, text, at). */
+const brewEventSchema = z.looseObject({
   kind: z.string().min(1),
   text: z.string(),
-  at: z.number(),
+  at: unixTime,
   alert: nullish(z.string()),
-  step: nullish(z.int()),
+  step: nullish(int32),
   addition: nullish(additionSlotSchema),
-})
+}).refine(e => JSON.stringify(e).length <= EVENT_MAX, `событие больше ${EVENT_MAX / 1024} КБ`)
 
 export type BrewEvent = z.infer<typeof brewEventSchema>
 
@@ -123,10 +135,10 @@ export const readingSchema = z.object({
   type: z.literal('reading'),
   seq,
   brewId,
-  at: z.number(),                              // unix-время
-  temp: z.number(),
-  target: nullish(z.number()),
-  step: nullish(z.int()),
+  at: unixTime,
+  temp: degrees,
+  target: nullish(degrees),
+  step: nullish(int32),
   status: nullish(z.string()),
 })
 
@@ -134,7 +146,7 @@ export const brewStartedSchema = z.object({
   type: z.literal('brewStarted'),
   seq,
   id: z.string().min(1),
-  at: z.number(),
+  at: unixTime,
   name: nullish(z.string()),
   recipeId: nullish(z.string()),
   recipe: nullish(z.record(z.string(), z.unknown())), // программа пивоварни — для истории
@@ -151,7 +163,7 @@ export const brewFinishedSchema = z.object({
   type: z.literal('brewFinished'),
   seq,
   id: z.string().min(1),
-  at: nullish(z.number()),
+  at: nullish(unixTime),
   status: nullish(z.string()),                 // finished / stopped; другое — как stopped (hub.py)
   energyWh: nullish(z.number()),
 })

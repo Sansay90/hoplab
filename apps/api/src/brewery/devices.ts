@@ -1,33 +1,28 @@
 // Пивоварни пользователей (как service/app/brewery/devices.py): то, что сервису нужно и без агента на связи, —
-// модель и ограничения. Заведённая агентом пивоварня сразу становится оборудованием пивовара (queries.attachDevice).
+// модель и ограничения. Заведённая агентом пивоварня сразу становится оборудованием пивовара (queries.findOrCreateDevice).
 import type { Deps } from '../deps'
 import { Forbidden } from '../errors'
 import { limitsSchema } from './protocol'
 import type { DeviceLimits, Hello } from './protocol'
-import { attachDevice as attach, deviceLimits, latestDeviceOf, updateDevice as update } from './queries'
-import type { AgentRow } from './queries'
+import { deviceLimits, findOrCreateDevice, latestDeviceOf } from './queries'
+import type { AgentRow, DeviceRow } from './queries'
 
 /** Пока пивоварня ни разу не подключалась — ограничения Easy Brew, пока единственной модели (agent/recipe.py). */
 export const DEFAULT_LIMITS: Readonly<DeviceLimits> = Object.freeze({
   maxSteps: 9, maxAdditions: 9, minTemp: 20, maxTemp: 100, boilTemp: 100.1, minWatts: 100, maxWatts: null, wattsStep: 100,
 })
 
-/** Агент сообщил в hello, какую пивоварню обслуживает, — завести её или привязать к нему. Возвращает id пивоварни.
- *  Forbidden — пивоварня заведена у другого пользователя. */
-export async function attachDevice({ db }: Pick<Deps, 'db'>, agent: AgentRow, hello: Hello): Promise<string> {
+/** Агент сообщил в hello, какую пивоварню обслуживает: найти или завести её. Forbidden — пивоварня заведена у другого
+ *  пользователя. Модель, ограничения и привязку к агенту у заведённой ранее пивоварни хаб пишет своей очередью
+ *  (helloDevice), после записей прежнего соединения. Возвращает и отметку последней записанной записи агента. */
+export async function resolveDevice({ db }: Pick<Deps, 'db'>, agent: AgentRow, hello: Hello): Promise<DeviceRow> {
   const { tuyaId } = hello.device
-  const id = await attach(db, agent, {
-    tuyaId, name: hello.device.name || 'Пивоварня', model: hello.model ?? null, limits: hello.limits ?? null,
+  const row = await findOrCreateDevice(db, {
+    userId: agent.userId, agentId: agent.id, tuyaId, name: hello.device.name || 'Пивоварня', model: hello.model ?? null,
+    limits: hello.limits ?? null,
   })
-  if (id === 'foreign') throw new Forbidden(`пивоварня ${tuyaId} принадлежит другому пользователю`)
-  return id
-}
-
-/** Агент узнал модель (сообщение device): пустые значения не затирают известные. */
-export async function updateDevice(
-  { db }: Pick<Deps, 'db'>, deviceId: string, fields: { model?: string | null; limits?: DeviceLimits | null },
-) {
-  await update(db, deviceId, fields)
+  if (row.userId !== agent.userId) throw new Forbidden(`пивоварня ${tuyaId} принадлежит другому пользователю`)
+  return row
 }
 
 /** Ограничения пивоварни: сохранённые от агента, иначе — по умолчанию (и гостю, и без пивоварни). */
