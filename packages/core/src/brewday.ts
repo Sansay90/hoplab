@@ -1,5 +1,5 @@
-// Варочный день партии: шаги, текущий шаг и когда начат каждый приходят с сервиса (service/app/brewery/brewday.py —
-// по записям «step» пивовара и событиям программы пивоварни). Здесь — что приготовить на шаге (вода и соли, засыпь,
+// Варочный день партии: шаги, текущий шаг и когда начат каждый приходят с сервиса (считает daysteps.ts — по записям
+// «step» пивовара и событиям программы пивоварни). Здесь — что приготовить на шаге (вода и соли, засыпь,
 // дрожжи, промывочная вода, объём и плотность до кипячения — из рецепта партии с испарением оборудования; на идущей
 // промывке — хватает ли экстракта по объёму и плотности в котле) и живой шаг пивоварни, пока она варит эту
 // партию: k-й шаг программы — k-я пауза, кипячение — кипячение, подсказка «солод» — засыпь, «конец затирания» —
@@ -11,14 +11,12 @@ import type { GravityUnit } from './beer'
 import { fmtGravity, gravityIn } from './beer'
 import { extractForSg, mashShare, mashSgMax, preBoilSg, sgFromExtract } from './calc'
 import { fmtMinutes, fmtNumber, SEP } from './format'
+import type { ENTRY_KINDS } from './logbook'
 import type { RecipeInput } from './schema'
 import { WATER_AGENTS, waterAmount, waterVolumes } from './water'
 
-/** Вид записи журнала варки. */
-export type EntryKind
-  = | 'mash_gravity' | 'first_wort' | 'preboil_gravity' | 'og' | 'gravity' | 'fg' | 'ph' | 'preboil_volume'
-    | 'postboil_volume' | 'fermenter_volume' | 'mash_temp' | 'pitch_temp' | 'temp' | 'pitch' | 'dry_hop' | 'cold_crash'
-    | 'package' | 'dumped' | 'note' | 'stage' | 'step'
+/** Вид записи журнала варки (виды и их проверка — logbook.ts). */
+export type EntryKind = (typeof ENTRY_KINDS)[number]
 
 /** Запись журнала: вид, когда (unix-время, с) и значение (плотность — SG, pH, объём — л, температура — °C). */
 export interface BrewEntryFact { kind: EntryKind; at: number; value?: number | null }

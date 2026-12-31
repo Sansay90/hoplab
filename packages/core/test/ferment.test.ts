@@ -91,6 +91,15 @@ describe('сухое охмеление рецепта', () => {
     ])
     expect(groups.map(g => g.items[0])).toEqual(['Simcoe 50 г', 'Mosaic 50 г', 'Citra 50 г'])
   })
+
+  it('количество — по одному правилу с сервисом (ruNum, как %g): без округления до десятых и без разрядов', () => {
+    const items = dryHopDays([
+      { name: 'Citra', amount: 75.25, use: 'dry_hop', day: 3 },
+      { name: 'Mosaic', amount: 1000, use: 'dry_hop', day: 3 },
+      { name: '', amount: 0, use: 'dry_hop', day: 3 },
+    ])[0]!.items
+    expect(items).toEqual(['Citra 75,25 г', 'Mosaic 1000 г', 'Хмель'])
+  })
 })
 
 describe('брожение по плотности', () => {

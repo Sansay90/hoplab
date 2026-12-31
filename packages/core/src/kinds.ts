@@ -9,6 +9,7 @@
 // Поле: key, label, type (number | select | bool), для числа — unit, min, max, step, digits (знаков после запятой),
 // prefix (перед значением в кратком описании: «котёл 40 л»), default — у нового; для выбора — options; для «да/нет» —
 // short (в кратком описании, если да); help — подсказка под полем.
+import { ruNum } from './format'
 
 export type EquipmentKind
   = | 'manual' | 'allinone' | 'easybrew' | 'mash_tun' | 'hlt' | 'burner' | 'hop_spider' | 'mill' | 'chiller' | 'pump'
@@ -196,12 +197,6 @@ export function catalogView(): EquipmentCategory[] {
     id: c.id, label: c.label,
     kinds: c.kinds.map(({ id, label, hint, system, fields }) => ({ id, label, hint, system, fields })),
   }))
-}
-
-/** Число по-русски для текстов: 3,5; digits — округлить и убрать хвостовые нули (13,4 из 13,40). */
-function ruNum(v: number, digits?: number) {
-  const s = digits == null ? String(Number(v.toPrecision(6))) : v.toFixed(digits).replace(/0+$/, '').replace(/\.$/, '')
-  return s.replace('.', ',')
 }
 
 /** Параметры не подошли виду: текст ошибки — человеческим языком. */
