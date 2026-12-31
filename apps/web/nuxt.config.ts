@@ -15,6 +15,10 @@ const ICONS = [
   'arrow-up-down', 'calculator', 'bookmark', 'bookmark-check', 'chevrons-up-down', 'user', 'thumbs-up', 'thumbs-down', 'message-circle', 'reply',
   'circle-user', 'log-out', 'log-in', 'mail-check', 'mail-warning', 'link-2-off', 'globe', 'lock', 'lock-keyhole',
   'eye-off', 'shield', 'users', 'camera', 'calendar', 'cooking-pot', 'star',
+  // виды оборудования (utils/equipment.ts: equipmentIcon) — сканер не смотрит в utils, без них окно «Добавить
+  // оборудование» шло за значками на сервер и получало 404
+  'cylinder', 'box', 'snowflake', 'refrigerator', 'heater', 'radio', 'test-tube', 'pipette', 'weight', 'magnet',
+  'flask-round', 'barrel', 'fire-extinguisher', 'container', 'filter', 'bottle-wine',
   // служебные: стрелки, меню, тема, загрузка
   'arrow-left', 'arrow-right', 'arrow-up-right', 'check', 'chevron-down', 'chevron-left', 'chevron-right', 'chevron-up',
   'chevrons-left', 'chevrons-right', 'circle-alert', 'circle-x', 'copy-check', 'ellipsis', 'eye', 'eye-off',
