@@ -1,0 +1,31 @@
+# Hoplab у себя на ПК: только база. API и интерфейс в разработке запускаются pnpm'ом (docs/development.md):
+#   docker compose -f compose.dev.yaml up -d --wait   Postgres на 127.0.0.1:5433 (только этот ПК)
+#   docker compose -f compose.dev.yaml down           остановить (данные остаются в томе pgdata)
+#   docker compose -f compose.dev.yaml down -v        остановить и стереть базу
+# Адреса: API — postgresql://hoplab:hoplab@127.0.0.1:5433/hoplab (apps/api/.env.example), тесты —
+# TEST_DATABASE_URL=postgresql://hoplab:hoplab@127.0.0.1:5433/hoplab_test (база *_test создаётся сама).
+# Пароль — только для своего ПК; свой — POSTGRES_PASSWORD в окружении (и тот же в адресах выше).
+# Весь стек в Docker, как на сервере, — deploy/compose.yaml; проверка на ПК — deploy/scripts/verify-compose.sh.
+name: hoplab-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hoplab
+      POSTGRES_USER: hoplab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hoplab}
+      TZ: ${TZ:-Europe/Moscow}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hoplab -d hoplab"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

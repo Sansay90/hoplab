@@ -70,11 +70,11 @@ function pyG(v: number) {
   return sign + trim(withPoint(mantissa, P - 1 - exponent))
 }
 
-/** Число по-русски для текстов — ровно как у сервиса (service/app/recipes/program.py, ru_num): без digits — f"{v:g}"
+/** Число по-русски для текстов — ровно как у прежнего сервиса на Python (ru_num): без digits — f"{v:g}"
  *  (шесть значащих цифр, без разрядов и хвостовых нулей: 75,25; 1000; 1e-05); digits — round(v, digits) и хвостовые нули
  *  прочь (13,4 из 13,40; 62,25 → 62,2 — ровно посередине к чётному, как у Python). Одно правило для всех текстов,
  *  которые пишет сервис: сухое охмеление в плане, закладки, таймеры шагов, ошибки параметров. digits = 0 — без
- *  обрезки нулей (у Python здесь ошибка: 100 → «1»; таких вызовов нет). Общие примеры — shared/format-cases.json. */
+ *  обрезки нулей (у Python здесь ошибка: 100 → «1»; таких вызовов нет). Образцы — test/cases/format-cases.json. */
 export function ruNum(v: number, digits?: number) {
   const s = digits == null ? pyG(v) : digits > 0 ? pyFixed(v, digits).replace(/0+$/, '').replace(/\.$/, '') : pyFixed(v, 0)
   return s.replace('.', ',')

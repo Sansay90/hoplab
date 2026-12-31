@@ -7,7 +7,7 @@ import { purgeExpiredSessions } from '../src/auth'
 import { recipes, sessions, users } from '../src/db/schema'
 import { createAuthLimits } from '../src/throttle'
 import { describeDb, useTestDb } from './db'
-import { deref } from './contract-lib'
+import { deref } from './openapi'
 import { createClient, createOutbox, makeApp } from './helpers'
 import { shortRecipe } from './recipe'
 

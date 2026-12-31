@@ -1,62 +1,58 @@
 # Разработка
 
-Как устроен проект — [architecture.md](./architecture.md). Нужны Python 3.13, Node.js 24, pnpm 10 (`corepack enable` или `npm i -g pnpm@10.33.0`) и Docker (база для сервиса и тестов).
-
-Команды ниже — из активированного окружения Python: `.venv\Scripts\activate` (Windows) или `source .venv/bin/activate` (Linux, macOS).
+Как устроен проект — [architecture.md](./architecture.md). Нужны Node.js 24, pnpm 10 (`corepack enable` или `npm i -g pnpm@10.33.0`), Docker (база для API и тестов) и, для агента и дымовых тестов хаба, Python 3.13.
 
 ## Первый запуск
 
 ```sh
-# база — в Docker, порт 5433 только на этом ПК
-cd service
-cp .env.example .env                      # POSTGRES_PASSWORD и DATABASE_URL с тем же паролем
-docker compose up -d db
-
-# сервис
-python -m venv .venv                      # и активировать (см. выше)
-pip install -r requirements-dev.txt
-python -m app                             # http://127.0.0.1:8000, документация API — /docs
-
-# интерфейс
-cd ..                                     # корень репозитория: монорепа pnpm
+# из корня репозитория: монорепа pnpm (apps/web, apps/api, packages/core)
 pnpm install
-pnpm --filter @hoplab/web dev             # http://localhost:3000; /api Nuxt проксирует сервису на :8000
+
+# база — в Docker, 127.0.0.1:5433 (только этот ПК)
+docker compose -f compose.dev.yaml up -d --wait
+
+# API: настройки — apps/api/.env (секретов в образце нет; база — из compose.dev.yaml)
+cp apps/api/.env.example apps/api/.env
+pnpm --filter @hoplab/api dev             # http://127.0.0.1:8000, документация API — /docs; миграции — при старте
+
+# интерфейс — во втором окне
+pnpm --filter @hoplab/web dev             # http://localhost:3000; /api Nuxt проксирует API на :8000
 
 # агент — если рядом есть пивоварня (ключи — agent/README.md)
-cd ../agent
+cd agent
 cp .env.example .env                      # SERVICE_URL=ws://127.0.0.1:8000/api/agent, AGENT_TOKEN, BREWERY_IP
-python -m venv .venv                      # и активировать
+python -m venv .venv                      # активировать: .venv\Scripts\activate (Windows) или source .venv/bin/activate
 pip install -r requirements-dev.txt
 python -m agent
 ```
 
-Токен агента выдаёт сервис: `python -m app agents new "Название"` (из `service`, после первой регистрации в интерфейсе). Первый зарегистрировавшийся на своём ПК — администратор.
+Первый зарегистрировавшийся на своём ПК — администратор. Токен агента: `pnpm --filter @hoplab/api agents new "Название" --email <почта>` (после регистрации в интерфейсе). Ключ уведомлений в браузер — `pnpm --filter @hoplab/api vapid` → `VAPID_PRIVATE_KEY` в `apps/api/.env`. Базу остановить — `docker compose -f compose.dev.yaml down` (данные остаются в томе), стереть — `down -v`.
 
-Всё в Docker, как на сервере: `docker compose up -d --build` в `service/` — база, сервис (`service/Dockerfile`, :8000) и интерфейс (`apps/web/Dockerfile`, контекст — корень репозитория, http://127.0.0.1:3000; тот же порт, что у `pnpm dev`); агент — `docker compose up -d --build` в `agent/`.
+Весь стек в Docker, как на сервере (`deploy/compose.yaml`: база, `api`, `web`), — проверочным скриптом ниже (`KEEP=1` оставляет его запущенным); агент в Docker — `docker compose up -d --build` в `agent/`.
 
 ## Проверки
 
 Те же, что в CI (`.github/workflows/deploy.yml`), — перед пушем:
 
 ```sh
-ruff check service agent                  # из корня репозитория (настройки — ruff.toml)
-cd agent && pytest
-cd service && pytest
-pnpm install --frozen-lockfile           # из корня репозитория
-pnpm lint && pnpm typecheck && pnpm test # web, api, core; границы слоёв — тест apps/api/test/boundaries.test.ts
+pnpm install --frozen-lockfile                # из корня репозитория
+pnpm lint && pnpm typecheck && pnpm test      # web, api, core; границы слоёв — тест apps/api/test/boundaries.test.ts
+pnpm --filter @hoplab/api db:check            # схема базы и миграции в синхроне
 pnpm knip && pnpm audit --audit-level high
+ruff check agent                              # из корня (настройки — ruff.toml)
+cd agent && pytest
 ```
 
-API на Fastify (`apps/api`) с переменными Python-сервиса: `ENV_FILE=../../service/.env pnpm --filter @hoplab/api dev` (без `ENV_FILE` читается `.env` в `apps/api`; непустые переменные окружения важнее файла, пустые — как незаданные).
-
-- **Тесты сервиса** поднимают настоящий сервис в потоке и работают с настоящим Postgres. База — `TEST_DATABASE_URL`, а без неё — `hoplab_test` рядом с базой из `DATABASE_URL` (создаётся сама; нужна запущенная база из `service/compose.yaml`). Её имя обязано кончаться на `_test`: перед каждым тестом таблицы очищаются. Агент в сквозных тестах настоящий (`Controller`, `Link`), пивоварня — имитация (`agent/agent/fake.py`).
-- **Тесты интерфейса** (vitest) — чистые утилиты вида `app/utils`, без Nuxt: `apps/web/test/unit`. **Тесты api и core** (vitest) — `apps/api/test` (приложение собирается через `buildApp` и опрашивается `app.inject()`, без сети и базы), `packages/core/test` (порог покрытия 90 % строк).
-- **Сквозные тесты хаба** (`apps/api/test/hub*.test.ts`) — настоящий сервис на порту и Postgres (`TEST_DATABASE_URL`); агент — быстрый TS-клиент протокола (`test/support/agent.ts`), а в дымовых тестах — настоящий агент на Python с имитацией пивоварни (`test/support/fake_agent.py`) из `agent/.venv`: `python -m venv agent/.venv && agent/.venv/bin/pip install -r agent/requirements.txt` (агенту нужен Python 3.13; путь к другому Python — `HOPLAB_AGENT_PYTHON`). Без venv дымовые тесты пропускаются.
-- **Автоисправления:** `ruff check --fix service agent`, `pnpm lint:fix`.
+- **Тесты api** (vitest, `apps/api/test`): приложение собирается через `buildApp` и опрашивается `app.inject()`; тесты с базой — на настоящем Postgres по `TEST_DATABASE_URL` (имя базы обязано кончаться на `_test`: она очищается; создаётся сама, схема — миграциями): `TEST_DATABASE_URL=postgresql://hoplab:hoplab@127.0.0.1:5433/hoplab_test pnpm test` (база из `compose.dev.yaml`). Без переменной тесты базы пропускаются. Файлы тестов api идут по очереди (`fileParallelism: false`) — не задавайте `VITEST_MAX_WORKERS`.
+- **Сквозные тесты хаба** (`apps/api/test/hub*.test.ts`, `brewery-http.test.ts`) — настоящий сервис на порту и Postgres; агент — быстрый TS-клиент протокола (`test/support/agent.ts`), а в дымовых тестах — настоящий агент на Python с имитацией пивоварни (`test/support/fake_agent.py`) из `agent/.venv`: `python -m venv agent/.venv && agent/.venv/bin/pip install -r agent/requirements.txt` (агенту нужен Python 3.13; путь к другому Python — `HOPLAB_AGENT_PYTHON`). Без venv дымовые тесты пропускаются.
+- **Тесты core** (`packages/core/test`, порог покрытия 90 % строк) — в том числе закреплённые образцы `test/cases/*.json` (расчёт, программа, пересчёт, брожение, напоминания, каталог оборудования): ожидания когда-то посчитал прежний сервис на Python; правило изменилось намеренно — ожидания правятся руками в том же изменении.
+- **Тесты интерфейса** (vitest) — чистые утилиты вида `app/utils`, без Nuxt: `apps/web/test/unit`. **Тесты агента** (pytest) — `agent/tests`, без пивоварни и сервиса.
+- **Перенос данных** (`apps/api/test/import-legacy.test.ts`, `auth-compat.test.ts`) — на закреплённом синтетическом дампе старой базы `apps/api/test/fixtures/legacy.sql`. Его собрал код прежнего сервиса на Python; генератор ушёл вместе с сервисом (история — в git), так что дамп больше не пересоздаётся.
+- **Автоисправления:** `pnpm lint:fix`, `ruff check --fix agent`.
 
 ## Проверка образов и compose на ПК
 
-Перед переключением на стек на Node и при правке `apps/api/Dockerfile`, `apps/web/Dockerfile` или `deploy/compose.yaml`:
+Перед выкаткой, переключением со старого стека и при правке `apps/api/Dockerfile`, `apps/web/Dockerfile` или `deploy/compose.yaml`:
 
 ```sh
 deploy/scripts/verify-compose.sh              # собрать образы hoplab-api:step8 и hoplab-web:step8, проверить, убрать за собой
@@ -68,14 +64,13 @@ KEEP=1 deploy/scripts/verify-compose.sh       # оставить стек для
 
 ## Как вносить изменения
 
-- **API.** Схемы — `schemas.py` своего раздела в `service/app/…`. Поменял — `pnpm api:types` в `apps/web`: выгружает `apps/web/openapi.json`, по нему nuxt-open-fetch строит типизированные `$api` / `useApi`. Руками типы не пишутся; CI сверяет `openapi.json` с сервисом. Новое API (`apps/api`) выгружает свой OpenAPI командой `pnpm --filter @hoplab/api openapi`, совпадение с контрактом Python проверяют `apps/api/test/contract.test.ts` и `pnpm --filter @hoplab/api check:web-types` (типы интерфейса на гибриде Python и нового API; подробности — `CLAUDE.md`, «OpenAPI и сверка контракта»).
-- **Новый эндпоинт** — в `router.py` своего раздела. Кто спрашивает — зависимости `Viewer` / `CurrentUser` / `Admin` (`auth/dependencies.py`), общие объекты — из `deps.py`. Отказ — ошибка из `errors.py` в модуле данных, а не `HTTPException` в роутере. Права — только в `access.py`.
-- **Схема базы.** Правка `app/models.py` → `alembic revision --autogenerate -m "что изменилось"` в `service`, проверить сгенерированное, миграции применяются при старте. Применённые миграции не правятся.
-- **Правила, которые живут в двух местах:** программа пивоварни (`service/app/recipes/program.py` и `packages/core/src/program.ts`), расчёт показателей (`service/app/recipes/calc.py` и `packages/core/src/calc.ts`), пересчёт, расписание брожения, схема рецепта и каталог оборудования (пары `service/app/…` ≡ `packages/core/src/…`, см. CLAUDE.md, раздел «Ядро»). Меняешь правило — меняешь обе стороны и примеры в `shared/` (там же — как их пересчитать).
-- **Протокол агента** — меняются обе стороны: `service/app/brewery/hub.py` и `agent/agent/link.py`, описание — `agent/README.md`, «Протокол».
-- **API на Node** (`apps/api`) — слои, запреты и чек-лист ревью: раздел «Архитектура API» в [CLAUDE.md](../CLAUDE.md). Нарушенная граница не проходит `pnpm lint`.
+- **API** (`apps/api`) — слои, запреты и чек-лист ревью: раздел «Архитектура API» в [CLAUDE.md](../CLAUDE.md); нарушенная граница не проходит `pnpm lint`. Новый раздел — `pnpm new:module <имя>`.
+- **Схемы API** — zod в `schemas.ts` раздела. Поменял — `pnpm api:types` в `apps/web`: выгружает `apps/web/openapi.json` из API, по нему nuxt-open-fetch строит типизированные `$api` / `useApi`. Руками типы не пишутся; файл — в тот же коммит, иначе красный `apps/api/test/contract.test.ts`.
+- **Схема базы.** Правка `apps/api/src/db/schema.ts` → `pnpm --filter @hoplab/api db:generate` → папка `apps/api/drizzle/` в тот же коммит; миграции применяются при старте API. Применённые миграции не правятся. Новая колонка — ещё и пара в сверке переноса (`src/db/legacy/verify.ts`, иначе тест красный).
+- **Расчёты и правила рецепта** — только в `packages/core`: им пользуются и интерфейс, и API.
+- **Протокол агента** — меняются обе стороны: `apps/api/src/brewery/protocol.ts` и `hub.ts` ↔ `agent/agent/link.py`, описание — `agent/README.md`, «Протокол».
 - **Тексты** — по-русски, для пивовара, а не для разработчика: в интерфейсе нет инструкций про запуск, Docker и т. п. Комментарии в коде и сообщения коммитов — тоже по-русски.
 
 ## Выкатка
 
-Пуш в `main` → CI: линтеры, тесты, сверка схемы API → образ `ghcr.io/sansay90/hoplab` → сервер. Образы собираются на каждой проверке, в том числе в pull request, но публикуются и выкатываются только из `main`. Сервер и секреты — [deploy/README.md](../deploy/README.md).
+Пуш в `main` → CI: линтеры, тесты, образы `ghcr.io/sansay90/hoplab-api` и `hoplab-web` (из `main` — в ghcr). На сервер — только вручную: запуском workflow с флагом «Выкатить на сервер» или, если сервер недоступен из GitHub, руками (`docker save | ssh … docker load`). Сервер, секреты и пошаговые команды — [deploy/README.md](../deploy/README.md).

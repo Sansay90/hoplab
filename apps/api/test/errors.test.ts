@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AppError, Conflict, Forbidden, Invalid, Lost, NotFound, Offline, TooMany, Unauthorized, Unsupported } from '../src/errors'
-import { deref } from './contract-lib'
+import { deref } from './openapi'
 import { makeApp } from './helpers'
 
 // ошибка предметной области → код ответа и тело {detail}

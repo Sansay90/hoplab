@@ -2,7 +2,7 @@
 # /api он проксирует сервису по NUXT_API_SERVER (в проде nginx отдаёт /api сервису сам, мимо Nuxt).
 # Монорепа pnpm: контекст сборки — корень репозитория.
 #   docker build -f apps/web/Dockerfile -t hoplab-web .
-#   docker run -p 3000:3000 -e NUXT_API_SERVER=http://service:8000 hoplab-web
+#   docker run -p 3000:3000 -e NUXT_API_SERVER=http://api:8000 hoplab-web
 
 FROM node:24-alpine AS build
 RUN npm install -g pnpm@10.33.0

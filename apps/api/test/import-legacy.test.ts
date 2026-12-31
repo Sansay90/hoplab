@@ -1,5 +1,5 @@
-// Перенос данных из старой базы на синтетическом дампе (test/fixtures/legacy.sql — собран кодом старого сервиса,
-// service/scripts/legacy_fixture.py): старая база — *_legacy_test из дампа, новая — *_test с миграциями.
+// Перенос данных из старой базы на синтетическом дампе (test/fixtures/legacy.sql — собран кодом старого сервиса и
+// закреплён, генератор ушёл вместе с сервисом): старая база — *_legacy_test из дампа, новая — *_test с миграциями.
 import { readFileSync } from 'node:fs'
 import { getTableColumns, getTableName, sql } from 'drizzle-orm'
 import { getTableConfig } from 'drizzle-orm/pg-core'

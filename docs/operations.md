@@ -16,55 +16,13 @@ docker compose exec db psql -U hoplab hoplab    # база
 
 ## Выкатка
 
-- **Обычная:** пуш в `main` → GitHub Actions: проверки → образы `ghcr.io/sansay90/hoplab-api:<коммит>` и `hoplab-web` → сервер → проверка `/api/health`. Миграции API применяет сам при старте.
-- **Повторить** без пуша — Actions → «Проверка и выкатка» → Run workflow.
-- **Откатить:** надёжно — `git revert` плохого коммита и пуш. Быстро — прежний образ, если он ещё на сервере (`docker images ghcr.io/sansay90/hoplab-api`): `APP_TAG=<коммит> docker compose up -d api web`. Схему базы откат образа **не** возвращает (миграции Drizzle только вперёд): если новая версия принесла миграцию, старый код может с ней не работать — тогда `git revert` с новой миграцией «назад» или восстановление базы из бэкапа (ниже).
+- **Из GitHub:** пуш в `main` → проверки → образы `ghcr.io/sansay90/hoplab-api:<коммит>` и `hoplab-web` в ghcr. На сервер — только вручную: Actions → «Проверка и выкатка» → Run workflow с флагом «Выкатить на сервер» (сервер должен быть доступен из GitHub) → проверка `/api/health`. Миграции API применяет сам при старте.
+- **Руками** (сервер без доступа из GitHub — сейчас так): образы собираются на ПК и переносятся `docker save | ssh … docker load`, на сервере — свои теги в `.env` (`API_IMAGE`, `WEB_IMAGE`) и `docker compose up -d` — пошагово в [deploy/README.md](../deploy/README.md#выкатка-на-сервер-без-доступа-из-github).
+- **Откатить:** надёжно — `git revert` плохого коммита и выкатка заново. Быстро — прежний образ, если он ещё на сервере (`docker images hoplab-api`, `docker images ghcr.io/sansay90/hoplab-api`): вернуть его тег в `.env` (`API_IMAGE`, `WEB_IMAGE`) или `APP_TAG=<коммит>`, затем `docker compose up -d api web`. Схему базы откат образа **не** возвращает (миграции Drizzle только вперёд): если новая версия принесла миграцию, старый код может с ней не работать — тогда `git revert` с новой миграцией «назад» или восстановление базы из бэкапа (ниже).
 
 ## Переключение со стека на Python на стек на Node
 
-Один раз, при слиянии ветки `node` в `main`. Реальных пользователей нет, окно простоя ~30 минут допустимо. Новые образы собираются и публикуются только при пуше в `main`, поэтому слияние и есть выкатка: CI положит на сервер `compose.yaml` нового стека и `compose.legacy.yaml`, подтянет `api` и `web`, поднимет их на **пустой** базе (`pgdata2`) и снесёт старые контейнеры `app` и `web` как лишние (`--remove-orphans`). Данные переносятся сразу после. Том `hoplab_pgdata` (старая база) выкатка не трогает.
-
-**До слияния** (на ПК и на сервере):
-
-1. На ПК: `deploy/scripts/verify-compose.sh` — зелёный; перенос на копии настоящей базы (`pg_dump` прода → `import-legacy --verify`) и проверка руками и настоящим агентом (в `agent/.env` временно `SERVICE_URL` на ПК).
-2. В `/opt/hoplab/.env`: `VAPID_PRIVATE_KEY` тот же (формат ключа совместим), остальное как есть; пароль `POSTGRES_PASSWORD` без символов `:/@?#%` (он входит в адрес базы).
-3. Агент дома не трогать: он переподключится сам (тот же токен и адрес).
-
-**Окно:**
-
-```sh
-cd /opt/hoplab
-# 1. остановить старый стек: после копии в старую базу писать больше никто не должен
-docker compose stop app web
-# 2. копия старой базы (старый compose.yaml ещё на месте); хранить и вне сервера
-docker compose exec -T db pg_dump -U hoplab -Fc hoplab > ~/hoplab-legacy-$(date +%F).dump
-# 3. слить node → main; дождаться зелёной выкатки (Actions). Если CI красный — вернуть сайт: docker compose start app web
-#    После выкатки api и web уже работают на пустой базе — остановить сразу, пока в неё никто не зарегистрировался:
-docker compose stop api web
-# 4. старая база — второй Postgres на томе hoplab_pgdata (по умолчанию не запускается; прежний db выкатка заменила новым)
-docker compose --profile migrate up -d --wait legacy-db
-# 5. сначала пробный прогон, потом настоящий перенос со сверкой (миграции новой базы команда применяет сама)
-docker compose run --rm api node dist/cli/import-legacy.mjs --dry-run
-docker compose run --rm api node dist/cli/import-legacy.mjs --verify
-# 6. поднять новый стек; старую базу остановить (её том остаётся)
-docker compose up -d api web
-docker compose stop legacy-db
-docker compose ps    # api и web — healthy
-```
-
-Если в шаге 5 «база не пуста» (кто-то успел зарегистрироваться): `docker compose down && docker volume rm hoplab_pgdata2`, затем `docker compose up -d db` и шаг 5 заново.
-
-**Проверка после:** вход своей учёткой (первое), каталог, рецепт с фото, аватар, `/docs`; агент подключился (`docker compose logs api`), поток событий (SSE) в интерфейсе; `docker stats --no-stream` — `api` и `web` ниже лимитов. Первые дни не варить: записанное в новый стек при откате теряется.
-
-**Откат** (nginx не менялся, том старой базы цел):
-
-```sh
-cd /opt/hoplab
-docker compose --profile migrate down            # новый стек (тома не удаляются)
-docker compose -f compose.legacy.yaml up -d --remove-orphans    # прежний: app, web, db на томе hoplab_pgdata
-```
-
-Образ `ghcr.io/sansay90/hoplab:latest` (сервис на Python) собирается из `main`, пока жив `service/`. Старые контейнеры, образы и тома `hoplab_pgdata`, копии `pg_dump` — не удалять месяц; потом: `docker volume rm hoplab_pgdata`, `compose.legacy.yaml` и сервис `legacy-db` вместе с томом `pgdata` убрать из репозитория.
+Один раз: остановить прежний стек, снять `pg_dump`, перенести данные командой `import-legacy --verify` (старая база — `legacy-db`, профиль `migrate`), поднять новый стек, проверить; том старой базы `hoplab_pgdata` не удалять месяц. Пошагово, с проверкой после и откатом, — [deploy/README.md, «Переключение со старого стека»](../deploy/README.md#переключение-со-старого-стека). Проверка того же пути на ПК — `deploy/scripts/verify-compose.sh`.
 
 ## Память контейнеров
 
@@ -89,7 +47,7 @@ docker compose exec api node dist/cli/agents.mjs new "Название" --email 
 docker compose exec api node dist/cli/agents.mjs list --email <почта владельца>
 ```
 
-(Команда `agents` появится с хабом пивоварни — слияние ветки хаба.) Токен печатается один раз — передать владельцу пивоварни для `AGENT_TOKEN` в `agent/.env`. Отозвать — удалить строку из `agents` (`delete from agents where name = …`); отзыв с сайта — в планах.
+Токен печатается один раз — передать владельцу пивоварни для `AGENT_TOKEN` в `agent/.env`. Отозвать — удалить строку из `agents` (`delete from agents where name = …`); отзыв с сайта — в планах.
 
 ### Администратор
 
@@ -141,7 +99,7 @@ docker compose exec -T db pg_restore -U hoplab -d hoplab --clean < hoplab-2026-1
 
 **Сайт не открывается.** `docker compose ps`: `api` или `web` (интерфейс) не `healthy` → `docker compose logs api` / `logs web` — чаще всего упала миграция или нет переменной в `.env`. nginx отвечает 502 на страницы — не слушает `web` (`127.0.0.1:3000`), на `/api` — `api` (`127.0.0.1:8000`). Страницы открываются, а рецептов нет — `web` не достучался до сервиса (`NUXT_API_SERVER` в `compose.yaml`).
 
-**CI красный.** Job «Сервис и агент» — линтер ruff, тесты или устаревший `apps/web/openapi.json` (в `apps/web`: `pnpm api:types`). Job «Node» — ESLint (в том числе границы слоёв api), типы, vitest или knip. Job «Уязвимости зависимостей» (`pnpm audit`) и «Секреты в истории» — gitleaks нашёл ключ или пароль в коммите — это отдельные отметки, срочную правку в `main` они не держат. Пока проверка красная, образ не собирается, а на сервер ничего не уходит. Сборка образов идёт на каждой проверке, публикация и выкатка — только из `main`.
+**CI красный.** Job «Агент» — линтер ruff или тесты агента. Job «Node» — ESLint (в том числе границы слоёв api), типы, схема базы и миграции (`db:check`), vitest (в том числе устаревший `apps/web/openapi.json` — тест `contract.test.ts`; в `apps/web`: `pnpm api:types`) или knip. Job «Уязвимости зависимостей» (`pnpm audit`) и «Секреты в истории» — gitleaks нашёл ключ или пароль в коммите — это отдельные отметки, срочную правку в `main` они не держат. Пока проверка красная, образ не собирается. Сборка образов идёт на каждой проверке, публикация в ghcr — только из `main`, выкатка — только вручную.
 
 **Агент не подключается.** Журнал агента (`docker compose logs -f` в `agent/` или окно `python -m agent`):
 - «сервис не принял агента — проверьте AGENT_TOKEN» — токен неверный или отозван;
@@ -159,9 +117,10 @@ docker compose exec -T db pg_restore -U hoplab -d hoplab --clean < hoplab-2026-1
 ## У себя на ПК
 
 ```sh
-cd service && docker compose up -d db          # база для разработки и тестов
-cd service && docker compose up -d --build     # + сервис и интерфейс, как на сервере: http://127.0.0.1:3000
-cd agent && docker compose up -d --build       # агент — к адресу из agent/.env
+docker compose -f compose.dev.yaml up -d --wait   # из корня: база для разработки и тестов (127.0.0.1:5433)
+pnpm --filter @hoplab/api dev                     # API (:8000), настройки — apps/api/.env
+pnpm --filter @hoplab/web dev                     # интерфейс: http://localhost:3000
+cd agent && docker compose up -d --build          # агент — к адресу из agent/.env
 ```
 
-Агент у пивоварни можно запускать и на ПК, и на Raspberry Pi или NAS — ему нужны только домашняя сеть и интернет.
+Весь стек в Docker, как на сервере, — `deploy/scripts/verify-compose.sh` (`KEEP=1` — оставить запущенным); подробно — [development.md](./development.md). Агент у пивоварни можно запускать и на ПК, и на Raspberry Pi или NAS — ему нужны только домашняя сеть и интернет.

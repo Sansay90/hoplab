@@ -17,7 +17,7 @@ TAG=step8
 API_IMAGE=hoplab-api:$TAG
 WEB_IMAGE=hoplab-web:$TAG
 FIXTURE_EMAIL=admin@fixture.test
-FIXTURE_PASSWORD=fixture-password-1   # service/scripts/legacy_fixture.py
+FIXTURE_PASSWORD=fixture-password-1   # пароль пользователей дампа apps/api/test/fixtures/legacy.sql
 
 WORK=$(mktemp -d)
 ok() { printf '  ok   %s\n' "$*"; }

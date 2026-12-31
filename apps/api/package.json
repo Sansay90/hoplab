@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "API Hoplab на Fastify (сервис, который заменит Python-сервис в service/)",
+  "description": "API Hoplab на Fastify: сервис рецептов, партий и пивоварен",
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "build": "tsdown",
@@ -19,7 +19,6 @@
     "vapid": "tsx src/cli/vapid.ts",
     "openapi": "tsx src/cli/openapi.ts",
     "new:module": "tsx scripts/new-module.ts",
-    "check:web-types": "tsx scripts/web-types.ts",
     "agents": "tsx src/cli/agents.ts"
   },
   "dependencies": {

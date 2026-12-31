@@ -15,6 +15,6 @@
 | [bugs.md](./bugs.md) | найденные и ещё не исправленные баги |
 | [glossary.md](./glossary.md) | словарь: пиво, пивоварня, система |
 
-По папкам: [service/](../service/README.md) — API и настройки сервиса, [agent/](../agent/README.md) — агент и протокол с сервисом ([протокол пивоварни](../agent/PROTOCOL.md)), [apps/web/](../apps/web/README.md) — интерфейс, [shared/](../shared/README.md) — общие примеры, [deploy/](../deploy/README.md) — сервер.
+По папкам: `apps/api/` — сервис (устройство — [CLAUDE.md, «Архитектура API»](../CLAUDE.md#архитектура-api-appsapi-packagescore), настройки — `apps/api/.env.example`), `packages/core/` — расчёты и правила рецепта, [agent/](../agent/README.md) — агент и протокол с сервисом ([протокол пивоварни](../agent/PROTOCOL.md)), [apps/web/](../apps/web/README.md) — интерфейс, [deploy/](../deploy/README.md) — сервер.
 
 Документация живёт в репозитории и меняется вместе с кодом: поменял поведение — поправь описание в том же изменении.

@@ -1,4 +1,4 @@
-// Пересчёт под оборудование: коэффициенты и проверка, что варка влезает в котёл (общие примеры — shared/scale-cases.json).
+// Пересчёт под оборудование: коэффициенты и проверка, что варка влезает в котёл (образцы — test/cases/scale-cases.json).
 import { describe, expect, it } from 'vitest'
 import { hopGrams, kettleWarnings, scaleFactors, scaleRecipe } from '../src'
 import { draft, hop, malt } from './fixtures'

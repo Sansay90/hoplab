@@ -1,11 +1,11 @@
-// Схема рецепта: общие рецепты проходят, отказы по телу рецепта (422 у сервиса, service/tests) — отклоняются так же.
+// Схема рецепта: общие рецепты проходят, отказы по телу рецепта (422 у сервиса) — отклоняются так же.
 import { describe, expect, it } from 'vitest'
 import { recipeSchema } from '../src'
-import calcCases from '../../../shared/calc-cases.json'
-import programCases from '../../../shared/program-cases.json'
-import scaleCases from '../../../shared/scale-cases.json'
+import calcCases from './cases/calc-cases.json'
+import programCases from './cases/program-cases.json'
+import scaleCases from './cases/scale-cases.json'
 
-// у общих примеров рецепт — только то, что читают расчёты, без названия (у сервиса оно обязательно): название подставляем
+// у образцов рецепт — только то, что читают расчёты, без названия (у сервиса оно обязательно): название подставляем
 const named = (name: string, recipe: object) => ({ name, ...recipe })
 
 const shared: (readonly [string, unknown])[] = [
@@ -16,7 +16,7 @@ const shared: (readonly [string, unknown])[] = [
   ] as const),
 ]
 
-describe('общие рецепты (shared/*.json) проходят схему', () => {
+describe('рецепты образцов (cases/*.json) проходят схему', () => {
   it.each(shared)('%s', (_, recipe) => {
     expect(recipeSchema.safeParse(recipe).success).toBe(true)
   })

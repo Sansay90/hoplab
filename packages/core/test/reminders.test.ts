@@ -1,6 +1,6 @@
 // Напоминания о брожении: что пора, без повторов, старое — молча (service/tests/test_reminders.py — в части правил;
 // сквозные проходы с базой, лентой и push — apps/api/test/reminders.test.ts). Тексты и ключи по общим примерам —
-// test/shared/reminder-cases.test.ts.
+// test/cases/reminder-cases.test.ts.
 import { describe, expect, it } from 'vitest'
 import {
   conditionText, FERMENT_LATE, fermentDue, fermentPlanSchema, fermentReminders, fermentReminderStart, gravityText, ruFixed,

@@ -1,6 +1,6 @@
 // Расписание брожения партии: этапы с датами и состоянием, «пора переходить», «брожение закончилось». Чистые функции
-// от плана партии, замеров и времени. Так же считает напоминания сервис (service/app/brewery/reminders.py, Ferment);
-// общие примеры — shared/ferment-cases.json.
+// от плана партии, замеров и времени. По ним же считает напоминания API (reminders.ts); образцы —
+// test/cases/ferment-cases.json.
 import { ruNum } from './format'
 
 export const DAY = 86400
@@ -75,8 +75,8 @@ export const ogOf = (entries: Fact[]) => [...entries].sort((a, b) => a.at - b.at
  *  от фактической OG. Сухое охмеление — при своей плотности (дошли — когда) или в свой день («на N-й день» —
  *  через N − 1 суток). finished — план пройден: последний этап позади. Разлито — всё позади. Вылита до розлива
  *  (dumpedAt) — план на день, когда вылили: прерванный этап и следующие не сделаны. closed — разлито или вылито,
- *  отмечать на плане больше нечего. Так же считает
- *  напоминания сервис (service/app/brewery/reminders.py, Ferment); общие примеры — shared/ferment-cases.json. */
+ *  отмечать на плане больше нечего. По нему же
+ *  считает напоминания API; образцы — test/cases/ferment-cases.json. */
 export function fermentPlan(plan: PlanIn | null | undefined, start: number, at: number, packagedAt?: number | null, entries: Fact[] = [],
   dumpedAt?: number | null) {
   const dumped = dumpedAt != null && !packagedAt
