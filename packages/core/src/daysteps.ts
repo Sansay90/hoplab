@@ -22,7 +22,12 @@ export const PROGRESS_EVENTS = ['step', 'alert', 'alertCleared', 'end'] as const
 const ALERT_STEPS: Record<string, BrewDayStep['kind']> = { malt: 'mash_in', mashEnd: 'sparge' }
 
 /** Шаг из рецепта партии; own — у программы свой шаг «Нагрев» (нагрев своей мощностью), паузы в ней со второго шага. */
-export type RecipeStep = Omit<BrewDayStep, 'at'> & { own?: boolean }
+export type RecipeStep = Omit<BrewDayStep, 'at' | 'temp' | 'minutes' | 'watts'> & {
+  temp: number | null
+  minutes: number | null
+  watts: number | null
+  own?: boolean
+}
 
 type StepsSource = Pick<RecipeInput, 'mash' | 'heat' | 'boil' | 'fermentation' | 'hops' | 'miscs' | 'fermentables'>
 
@@ -33,8 +38,7 @@ export function stepsOf(r: StepsSource, automated = false): RecipeStep[] {
   const mash = r.mash ?? []
   const first = mash[0]
   const chillTo = (r.fermentation ?? []).find(st => st.temp != null)?.temp ?? null
-  type Draft = Omit<RecipeStep, 'index' | 'key' | 'temp' | 'minutes' | 'watts' | 'measures' | 'additions'>
-    & Partial<Pick<RecipeStep, 'temp' | 'minutes' | 'watts' | 'measures' | 'additions'>>
+  type Draft = Pick<RecipeStep, 'kind' | 'name' | 'own'> & Partial<Pick<RecipeStep, 'temp' | 'minutes' | 'watts' | 'measures' | 'additions'>>
   const steps: Draft[] = [{ kind: 'prepare', name: 'Подготовка' }]
   if (first) {
     const heat = heatWatts(r)
