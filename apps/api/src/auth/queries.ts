@@ -1,6 +1,9 @@
 // SQL раздела: пользователи, сессии, ссылки из писем, аватары. Прав и HTTP здесь нет.
-import { and, asc, count, eq, getTableColumns, gt, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
-import { authTokens, recipes, sessions, userAvatars, users } from '../db/schema'
+import { and, asc, count, eq, getTableColumns, getTableName, gt, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
+import {
+  agents, authTokens, brews, commentVotes, comments, devices, equipment, favorites, notifications, pushSubscriptions,
+  recipePhotos, recipeVotes, recipes, sessions, userAvatars, users,
+} from '../db/schema'
 import type { Db } from '../db/client'
 import type { User } from '../db'
 import type { LinkKind } from './tokens'
@@ -71,11 +74,6 @@ export interface NewAccount {
 
 /** Первые пользователи, как их видит регистрация: хватает, чтобы понять «пусто» и «единственный без почты». */
 export type Owner = Pick<User, 'id' | 'email'>
-/** Решение регистрации: чьи данные забрать (claim — пользователь без почты) и какую роль выдать (undefined — не менять). */
-export interface RegistrationPlan {
-  claim?: string
-  role?: 'user' | 'admin'
-}
 export interface SessionRow { tokenHash: string; userAgent: string | null; expiresAt: Date }
 export interface LinkRow { tokenHash: string; expiresAt: Date }
 
@@ -83,34 +81,28 @@ export interface LinkRow { tokenHash: string; expiresAt: Date }
 export type Registered = { user: Account } | 'email_taken' | 'nick_taken' | 'duplicate'
 
 /**
- * Регистрация одной транзакцией: пользователь (или владелец данных до входа), сессия и ссылка подтверждения почты.
- * Транзакции регистраций идут по очереди (advisory-блокировка, она же — на пустой таблице), поэтому выбор «первый /
- * администратор / забрать данные до входа» (plan) и запись не перебивают друг друга. Хэш пароля считают до вызова:
- * scrypt не должен держать блокировку.
+ * Регистрация одной транзакцией: новый пользователь, сессия и ссылка подтверждения почты. Данные до входа (учётка без
+ * почты) регистрация не трогает — они переходят при подтверждении почты (takeOverPreLogin). Транзакции регистраций идут
+ * по очереди (advisory-блокировка, она же — на пустой таблице), поэтому выбор роли «первый / администратор» (role — по
+ * свежему списку первых пользователей; undefined — по умолчанию) и запись не перебивают друг друга. Хэш пароля считают
+ * до вызова: scrypt не должен держать блокировку.
  */
 export async function registerAccount(
-  db: Db, data: NewAccount, plan: (existing: Owner[]) => RegistrationPlan, session: SessionRow, verify: LinkRow,
+  db: Db, data: NewAccount, role: (existing: Owner[]) => 'user' | 'admin' | undefined, session: SessionRow, verify: LinkRow,
 ): Promise<Registered> {
   try {
     return await db.transaction(async (tx): Promise<Registered> => {
       await lock(tx, LOCK_REGISTER)
       const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, data.email))
       if (taken) return 'email_taken'
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const { claim, role } = plan(await firstUsers(tx))
-        if (data.nameKey && await nickTaken(tx, data.nameKey, claim)) return 'nick_taken'
-        const values = { ...data, ...(role ? { role } : {}) }
-        // забрать данные до входа можно, только пока почты у пользователя нет; опоздали — обычная регистрация
-        const [row] = claim
-          ? await tx.update(users).set(values).where(and(eq(users.id, claim), isNull(users.email))).returning({ id: users.id })
-          : await tx.insert(users).values(values).returning({ id: users.id })
-        if (!row) continue
-        await tx.insert(sessions).values({ ...session, userId: row.id })
-        await tx.insert(authTokens).values({ ...verify, userId: row.id, kind: 'verify' })
-        const user = await accountById(tx, row.id)
-        return user ? { user } : 'duplicate'
-      }
-      return 'duplicate'
+      if (data.nameKey && await nickTaken(tx, data.nameKey)) return 'nick_taken'
+      const given = role(await firstUsers(tx))
+      const [row] = await tx.insert(users).values({ ...data, ...(given ? { role: given } : {}) }).returning({ id: users.id })
+      if (!row) return 'duplicate'
+      await tx.insert(sessions).values({ ...session, userId: row.id })
+      await tx.insert(authTokens).values({ ...verify, userId: row.id, kind: 'verify' })
+      const user = await accountById(tx, row.id)
+      return user ? { user } : 'duplicate'
     })
   } catch (e) {
     if (isDuplicate(e, [UNIQUE_EMAIL, UNIQUE_NICK])) return 'duplicate'
@@ -250,6 +242,73 @@ async function useLinkToken(tx: Pick<Db, 'update'>, tokenHash: string, kind: Lin
   return row?.userId ?? null
 }
 
+// ── данные до входа ───────────────────────────────────────────────────────────
+
+/** Все ссылки на пользователя (внешние ключи на users.id): при переходе данных до входа они переезжают. Новая таблица
+ *  со ссылкой на пользователя — сюда же (test/auth-takeover.test.ts сверяет список со схемой); уникальность, в которую
+ *  входит пользователь, — разобрать в takeOverPreLogin до переезда. */
+export const USER_REFS = [
+  [sessions, sessions.userId], [authTokens, authTokens.userId], [userAvatars, userAvatars.userId],
+  [recipes, recipes.userId], [recipePhotos, recipePhotos.userId], [favorites, favorites.userId],
+  [recipeVotes, recipeVotes.userId], [comments, comments.userId], [commentVotes, commentVotes.userId],
+  [agents, agents.userId], [devices, devices.userId], [equipment, equipment.userId], [brews, brews.userId],
+  [notifications, notifications.userId], [notifications, notifications.actorId], [pushSubscriptions, pushSubscriptions.userId],
+] as const
+
+/**
+ * Данные до входа переходят учётке id, почту которой подтверждают (в транзакции подтверждения, строка id уже под
+ * замком): учётка без почты, если она одна и администратора с подтверждённой почтой ещё нет (isAdmin и
+ * inheritsPreLoginData в access.ts — менять вместе), становится этой учёткой. Почта, пароль, роль и настройки — от
+ * подтверждающей, ник и аватар — её, если заданы; всё, что подтверждающая успела завести до подтверждения (сессии,
+ * ссылки из писем, рецепты, оборудование…), переезжает к владельцу данных, сама строка удаляется: id, на которые
+ * ссылаются пивоварни, партии и история, не меняются. Две подтверждающие сразу: строка без почты — под замком,
+ * вторая после ожидания видит её уже с почтой и ничего не забирает. → id, под которым учётка живёт дальше.
+ */
+async function takeOverPreLogin(tx: Runner, id: string): Promise<string> {
+  const owners = await tx.select({ id: users.id, avatarVersion: users.avatarVersion }).from(users)
+    .where(isNull(users.email)).orderBy(asc(users.id)).limit(2).for('update')
+  const [owner] = owners
+  if (owners.length !== 1 || !owner) return id
+  const [admin] = await tx.select({ id: users.id }).from(users)
+    .where(and(eq(users.role, 'admin'), isNotNull(users.emailVerifiedAt))).limit(1)
+  const [me] = await tx.select().from(users).where(eq(users.id, id))
+  if (admin || !me) return id
+  const to = owner.id
+
+  // уникальность с пользователем внутри: оставляем владельца данных, а аватар — новый, если он есть
+  await tx.delete(favorites).where(and(eq(favorites.userId, id),
+    inArray(favorites.recipeId, tx.select({ id: favorites.recipeId }).from(favorites).where(eq(favorites.userId, to)))))
+  await tx.delete(recipeVotes).where(and(eq(recipeVotes.userId, id),
+    inArray(recipeVotes.recipeId, tx.select({ id: recipeVotes.recipeId }).from(recipeVotes).where(eq(recipeVotes.userId, to)))))
+  await tx.delete(commentVotes).where(and(eq(commentVotes.userId, id),
+    inArray(commentVotes.commentId, tx.select({ id: commentVotes.commentId }).from(commentVotes).where(eq(commentVotes.userId, to)))))
+  const [avatar] = await tx.select({ id: userAvatars.userId }).from(userAvatars).where(eq(userAvatars.userId, id))
+  if (avatar) await tx.delete(userAvatars).where(eq(userAvatars.userId, to))
+  const [main] = await tx.select({ id: equipment.id }).from(equipment).where(and(eq(equipment.userId, to), eq(equipment.main, true)))
+  if (main) await tx.update(equipment).set({ main: false }).where(eq(equipment.userId, id))
+
+  for (const [table, ref] of USER_REFS) {
+    const column = sql.identifier(ref.name)
+    await tx.execute(sql`update ${sql.identifier(getTableName(table))} set ${column} = ${to} where ${column} = ${id}`)
+  }
+  // своё стало своим: голоса за свои рецепты и комментарии и уведомления о себе самом не нужны
+  await tx.delete(recipeVotes).where(and(eq(recipeVotes.userId, to),
+    inArray(recipeVotes.recipeId, tx.select({ id: recipes.id }).from(recipes).where(eq(recipes.userId, to)))))
+  await tx.delete(commentVotes).where(and(eq(commentVotes.userId, to),
+    inArray(commentVotes.commentId, tx.select({ id: comments.id }).from(comments).where(eq(comments.userId, to)))))
+  await tx.delete(notifications).where(and(eq(notifications.userId, to), eq(notifications.actorId, to)))
+
+  await tx.delete(users).where(eq(users.id, id)) // ссылок на неё уже нет; почта и ник освобождаются
+  await tx.update(users).set({
+    email: me.email, passwordHash: me.passwordHash, role: me.role, emailVerifiedAt: me.emailVerifiedAt,
+    pushComments: me.pushComments, pushBrews: me.pushBrews,
+    ...(me.name ? { name: me.name, nameKey: me.nameKey } : {}),
+    // новый адрес аватара больше обоих прежних: старая картинка не возьмётся из кеша
+    ...(avatar ? { avatarVersion: owner.avatarVersion + me.avatarVersion + 1 } : {}),
+  }).where(eq(users.id, to))
+  return to
+}
+
 /** Что отозвать при подтверждении почты (решает сервис): все сессии, кроме keepSession (хэш токена; null — все), и
  *  пароль — тогда войти можно только через «Забыли пароль». */
 export interface VerifyRevoke { keepSession: string | null; dropPassword: boolean }
@@ -259,18 +318,22 @@ export interface VerifyRevoke { keepSession: string | null; dropPassword: boolea
  * до подтверждения), отозвано. Порядок блокировок — строка пользователя, потом ссылка (как у сброса пароля), поэтому
  * вход по старому паролю либо успел до подтверждения (и его сессия отозвана), либо видит уже другой хэш. Пароль
  * отзывается так: хэша нет (NULL, как у владельца данных до входа) — проверка идёт по хэшу-пустышке, вход —
- * «неверная почта или пароль». → пользователь и что отозвано, или null (ссылка не годится).
+ * «неверная почта или пароль». Если inherit(пользователь) — в той же транзакции ему переходят данные до входа
+ * (takeOverPreLogin), и дальше он живёт под id их владельца. → пользователь и что отозвано, или null (ссылка не годится).
  */
-export async function confirmEmail(db: Db, tokenHash: string, now: Date, revoke: (user: Initiator) => VerifyRevoke | null) {
+export async function confirmEmail(
+  db: Db, tokenHash: string, now: Date, revoke: (user: Initiator) => VerifyRevoke | null, inherit: (user: Initiator) => boolean,
+) {
   const done = await db.transaction(async (tx) => {
     const [link] = await tx.select({ userId: authTokens.userId }).from(authTokens)
       .where(and(eq(authTokens.tokenHash, tokenHash), eq(authTokens.kind, 'verify')))
     if (!link) return null
     const [user] = await tx.select({ id: users.id, role: users.role, emailVerifiedAt: users.emailVerifiedAt })
       .from(users).where(eq(users.id, link.userId)).for('update')
-    const id = await useLinkToken(tx, tokenHash, 'verify', now)
-    if (!id || !user) return null
+    const used = await useLinkToken(tx, tokenHash, 'verify', now)
+    if (!used || !user) return null
     const plan = revoke(user)
+    const id = inherit(user) ? await takeOverPreLogin(tx, used) : used
     await tx.update(users).set({
       emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, ${now.toISOString()}::timestamptz)`,
       ...(plan?.dropPassword ? { passwordHash: null } : {}),
@@ -296,16 +359,21 @@ export async function linkIsAlive(db: Db, tokenHash: string, kind: LinkKind, now
 /**
  * Новый пароль по ссылке одной транзакцией: пароль, погашение этой и остальных ссылок сброса, закрытие прежних входов,
  * новая сессия. Порядок блокировок — строка пользователя, потом ссылки (как у входа): две ссылки одного человека не
- * ждут друг друга по кругу. Почта считается подтверждённой → пользователь или null (ссылка не годится).
+ * ждут друг друга по кругу. Почта считается подтверждённой — поэтому, если inherit(пользователь), ему, как при
+ * подтверждении по ссылке, переходят данные до входа (takeOverPreLogin) → пользователь или null (ссылка не годится).
  */
-export async function resetPassword(db: Db, tokenHash: string, passwordHash: string, session: SessionRow, now: Date) {
+export async function resetPassword(
+  db: Db, tokenHash: string, passwordHash: string, session: SessionRow, now: Date, inherit: (user: Initiator) => boolean,
+) {
   const userId = await db.transaction(async (tx) => {
     const [link] = await tx.select({ userId: authTokens.userId }).from(authTokens)
       .where(and(eq(authTokens.tokenHash, tokenHash), eq(authTokens.kind, 'reset')))
     if (!link) return null
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, link.userId)).for('update')
-    const id = await useLinkToken(tx, tokenHash, 'reset', now) // атомарно: параллельный сброс по той же ссылке опоздает
-    if (!id) return null
+    const [user] = await tx.select({ id: users.id, role: users.role, emailVerifiedAt: users.emailVerifiedAt })
+      .from(users).where(eq(users.id, link.userId)).for('update')
+    const used = await useLinkToken(tx, tokenHash, 'reset', now) // атомарно: параллельный сброс по той же ссылке опоздает
+    if (!used || !user) return null
+    const id = inherit(user) ? await takeOverPreLogin(tx, used) : used
     await tx.update(users).set({ passwordHash, emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, ${now.toISOString()}::timestamptz)` })
       .where(eq(users.id, id))
     // остальные ещё живые ссылки сброса этого человека больше не нужны: иначе одна из них закрыла бы новый вход
