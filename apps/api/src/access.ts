@@ -7,6 +7,9 @@
 // | свои рецепты: создать, править, удалить, добавить фото           |       |      да      |  да   |
 // | опубликовать свой рецепт (почта подтверждена)                    |       |      да      |  да   |
 // | своя пивоварня, варки, уведомления                               |       |      да      |  да   |
+// | читать обсуждение видимого рецепта                               |  да   |      да      |  да   |
+// | написать комментарий, голосовать (не за своё)                    |       |      да      |  да   |
+// | править свой комментарий; удалить свой (админ — любой)           |       |      да      |  да   |
 // | снять с публикации или удалить чужой опубликованный рецепт, фото |       |              |  да   |
 // | пользователи и их роли                                           |       |              |  да   |
 //
@@ -29,6 +32,12 @@ export interface RecipeAccess {
   visibility: string
 }
 
+/** Что права знают о комментарии: чей и удалён ли. */
+export interface CommentAccess {
+  userId: string
+  deletedAt: Date | null
+}
+
 export function isAdmin(user: Actor) {
   return user !== null && user.role === ADMIN
 }
@@ -48,4 +57,19 @@ export function canModerate(user: Actor, recipe: RecipeAccess) {
 
 export function canPublish(user: Actor) {
   return user !== null && user.emailVerifiedAt !== null
+}
+
+/** Править можно свой неудалённый комментарий. */
+export function canEditComment(user: Actor, comment: CommentAccess) {
+  return user !== null && comment.userId === user.id && comment.deletedAt === null
+}
+
+/** Удалить — автор или администратор (любой комментарий; рецепт при этом не модерируется). */
+export function canDeleteComment(user: Actor, comment: Pick<CommentAccess, 'userId'>) {
+  return user !== null && (comment.userId === user.id || isAdmin(user))
+}
+
+/** Голосовать за комментарий — вошедший, но не за свой. */
+export function canVoteComment(user: Actor, comment: Pick<CommentAccess, 'userId'>) {
+  return user !== null && comment.userId !== user.id
 }

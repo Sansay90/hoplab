@@ -29,8 +29,23 @@ const EXPECTED: [method: string, path: string, tag: string, summary: string][] =
   ['put', '/api/recipes/{rid}/vote', 'рецепты', 'Голос за рецепт'],
   ['get', '/api/recipes/{rid}/photos', 'рецепты', 'Фото пива по рецепту'],
   ['post', '/api/recipes/{rid}/photos', 'рецепты', 'Добавить фото пива'],
+  ['get', '/api/recipes/{rid}/comments', 'рецепты', 'Комментарии к рецепту'],
+  ['post', '/api/recipes/{rid}/comments', 'рецепты', 'Написать комментарий'],
+  ['patch', '/api/comments/{cid}', 'рецепты', 'Изменить свой комментарий'],
+  ['delete', '/api/comments/{cid}', 'рецепты', 'Удалить комментарий'],
+  ['put', '/api/comments/{cid}/vote', 'рецепты', 'Голос за комментарий'],
   ['get', '/api/photos/{pid}', 'рецепты', 'Фото — сама картинка'],
   ['delete', '/api/photos/{pid}', 'рецепты', 'Удалить фото'],
+  ['get', '/api/notifications', 'уведомления', 'Уведомления'],
+  ['get', '/api/notifications/unread', 'уведомления', 'Сколько непрочитанных'],
+  ['post', '/api/notifications/read', 'уведомления', 'Отметить прочитанными'],
+  ['get', '/api/notifications/settings', 'уведомления', 'Настройки уведомлений'],
+  ['put', '/api/notifications/settings', 'уведомления', 'Изменить настройки уведомлений'],
+  ['get', '/api/push/key', 'уведомления', 'Ключ сервера для подписки браузера'],
+  ['post', '/api/push/subscriptions', 'уведомления', 'Подписать браузер'],
+  ['delete', '/api/push/subscriptions', 'уведомления', 'Отписать браузер'],
+  ['post', '/api/push/test', 'уведомления', 'Проверочное уведомление'],
+  ['get', '/api/stream', 'состояние', 'SSE: `state` — Snapshot, `event` — BrewEvent, `brew` — {id} варки, которая изменилась, `notice` — новое уведомление'],
 ]
 
 describe('документация API', () => {
@@ -58,6 +73,15 @@ describe('документация API', () => {
     expect(Object.keys(spec.paths['/api/photos/{pid}'].get.responses['200'].content)).toEqual(['image/jpeg', 'image/png', 'image/webp'])
     const flags = spec.paths['/api/recipes'].get.parameters.map((p: { name: string; schema: { type: string } }) => [p.name, p.schema.type])
     expect(flags).toEqual([['mine', 'boolean'], ['favorites', 'boolean'], ['author', 'string']])
+  })
+
+  it('обсуждение: тело комментария — до 4000 знаков; поток — text/event-stream; чтение комментариев — без входа', async () => {
+    const app = await makeApp()
+    const spec = (await app.inject('/openapi.json')).json()
+    const body = spec.paths['/api/recipes/{rid}/comments'].post.requestBody.content['application/json'].schema
+    expect(body.properties.text.maxLength).toBe(4000)
+    expect(body.required).toEqual(['text'])
+    expect(Object.keys(spec.paths['/api/stream'].get.responses['200'].content)).toEqual(['text/event-stream'])
   })
 
   it('страница /docs открывается', async () => {

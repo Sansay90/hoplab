@@ -15,6 +15,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod'
 import type { Config } from './config'
 import type { Deps } from './deps'
 import { adminRoutes, authRoutes, brewerRoutes, installSession } from './auth'
+import { discussionRoutes } from './discussion'
 import { AppError } from './errors'
 import { healthRoutes } from './health'
 import { notificationRoutes } from './notifications'
@@ -134,6 +135,7 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   await app.register(adminRoutes, { prefix: '/api' })
   await app.register(brewerRoutes, { prefix: '/api' })
   await app.register(recipeRoutes, { prefix: '/api' })
+  await app.register(discussionRoutes, { prefix: '/api' })
   await app.register(notificationRoutes, { prefix: '/api' })
   await app.register(pushRoutes, { prefix: '/api' })
   await app.register(streamRoutes, { prefix: '/api', pingMs: options.ssePingMs })
