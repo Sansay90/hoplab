@@ -2,6 +2,7 @@
 // под замком партии. Прав и HTTP здесь нет.
 import { and, asc, eq, gte, inArray, isNotNull, lte, not, sql } from 'drizzle-orm'
 import { brewEntries, brewReminders, brews } from '../../db/schema'
+import { boundedTransaction } from '../../db'
 import type { Db, DbOrTx, Tx } from '../../db'
 
 /** Разлито или вылито — за брожением больше не следим. */
@@ -56,7 +57,7 @@ export interface LockedBrew {
  *  (уведомления). Вернуть занятые ключи. */
 export async function claimDue(db: Db, brewId: string, sentAt: Date, kinds: readonly string[],
   decide: (locked: LockedBrew) => { key: string; silent: boolean }[], inside: (tx: Tx, keys: string[]) => Promise<void>) {
-  return db.transaction(async (tx) => {
+  return boundedTransaction(db, async (tx) => {
     const [brew] = await tx.select(BREW_COLUMNS).from(brews).where(eq(brews.id, brewId)).for('update')
     if (!brew) return []
     const [closing] = await tx.select({ one: sql`1` }).from(brewEntries)

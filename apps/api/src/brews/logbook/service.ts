@@ -33,6 +33,8 @@ const NOT_FOUND = 'варка не найдена'
 const RUNNING_DELETE = 'варка на пивоварне ещё идёт — удалить можно после её конца'
 const RUNNING_FINISH = 'программа пивоварни ещё идёт — закончить день можно после неё'
 const RUNNING_DUMP = 'программа пивоварни ещё идёт — отметить можно после её конца'
+/** Сколько запрос записи шага ждёт проход таймеров партии (запись уже в базе): проход за чужим замком доделается сам. */
+const STEP_TIMERS_WAIT_MS = 2000
 
 const unix = (date: Date) => date.getTime() / 1000
 const unixOrNull = (date: Date | null) => (date ? unix(date) : null)
@@ -238,7 +240,8 @@ export async function deleteBrew(deps: Store, viewer: Viewer, bid: string) {
 
 /** Запись в журнал: замер, веха, заметка или переход (у перехода без текста — название этапа или шага). Дрожжи
  *  заданы или вылито — варочный день позади. Не больше ENTRIES_MAX записей (409). После перехода к шагу — проход
- *  таймеров этой партии (deps.jobs; его ошибка — в журнал планировщика, запись уже сделана). */
+ *  таймеров этой партии (deps.jobs; ждём не дольше STEP_TIMERS_WAIT_MS, ошибка — в журнал планировщика, запись уже
+ *  сделана). */
 export async function addEntry(deps: Pick<Deps, 'db' | 'jobs'>, viewer: Viewer, bid: string, input: EntryIn): Promise<EntryOut> {
   const { value, text } = checked(() => checkEntry(input.kind, input.value, input.text))
   const when = checked(() => checkAt(input.at, nowUnix(), 'время записи'))
@@ -257,7 +260,7 @@ export async function addEntry(deps: Pick<Deps, 'db' | 'jobs'>, viewer: Viewer, 
   if (row === 'refused') throw new Conflict(RUNNING_DUMP)
   // переход к шагу — таймеры этой партии сразу (закладка «в начале» и прочее, чему пора сразу), не дожидаясь прохода;
   // планировщик пересчитает и ближайший срок (Python: brewday.tick(None, bid) в router.py)
-  if (input.kind === 'step') await deps.jobs.run('brewday', { scope: b.id })
+  if (input.kind === 'step') await deps.jobs.run('brewday', { scope: b.id, waitMs: STEP_TIMERS_WAIT_MS })
   return entryView(row)
 }
 
