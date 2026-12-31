@@ -52,7 +52,7 @@ const { exec, pending } = useCommand()
             Заложил
           </WlButton>
           <Icon v-else-if="a.phase === 'done'" name="i-lucide-circle-check" class="size-5 text-success" />
-          <span v-else-if="a.until != null" class="num font-semibold" :class="a.phase === 'next' ? 'text-(--wl-text-accent)' : 'text-muted'">
+          <span v-else-if="a.until != null" class="num font-semibold" :class="a.phase === 'next' ? 'text-primary' : 'text-muted'">
             {{ fmtDuration(a.until) }}
           </span>
         </div>

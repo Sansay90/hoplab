@@ -32,7 +32,8 @@
 
 /* Цвета утилит — токены темы Legato: text-muted, bg-elevated, border-default, text-primary… в разметке берут цвета
    текущей темы (значения --wl-* меняет data-wl-theme на <html>). inline — утилита ссылается прямо на --wl-*, без
-   промежуточной переменной. Акцент (primary) — янтарь основной кнопки, статусы — цвета сообщений Legato:
+   промежуточной переменной. Акцент (primary) — янтарь основной кнопки для заливок и обводок, тёмный янтарь — для
+   текста и значков (text-primary); статусы — цвета сообщений Legato:
    заливки и обводки (bg-error/10, ring-warning) — насыщенный тон, текст (text-error) — его читаемый вариант. */
 @theme inline {
   --color-primary: var(--wl-action-primary-bg);
@@ -47,6 +48,8 @@
   --text-color-default: var(--wl-text);
   --text-color-highlighted: var(--wl-text);
   --text-color-inverted: var(--wl-bg);
+  /* текст и значки акцентом — тёмный янтарь ссылок (6:1 на светлом фоне): янтарь кнопки на светлом — 1,9:1 */
+  --text-color-primary: var(--wl-text-accent);
   --text-color-success: var(--wl-ok-text);
   --text-color-warning: var(--wl-warn-text);
   --text-color-error: var(--wl-text-danger);

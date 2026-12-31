@@ -29,7 +29,7 @@ const toCatalog = () => clearError({ redirect: '/recipes' })
     <!-- код ошибки — на месте значка, заголовок страницы — крупно в описании (у WlEmpty заголовок — подзаголовочный) -->
     <WlEmpty class="[--wl-empty-description-max-width:40rem]">
       <template #icon>
-        <span class="num text-lg font-semibold text-(--wl-text-accent)">{{ status }}</span>
+        <span class="num text-lg font-semibold text-primary">{{ status }}</span>
       </template>
       <h1 class="text-4xl font-bold text-highlighted sm:text-5xl">{{ view.title }}</h1>
       <p class="mt-3 text-lg text-muted">{{ view.text }}</p>

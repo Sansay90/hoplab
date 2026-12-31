@@ -50,7 +50,7 @@ const ROW = 'relative grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 py-3'
 const NOW = '-mx-3 rounded-lg bg-primary/10 px-3'
 const NODE: Record<StepState, string> = {
   done: 'bg-success text-inverted ring-success',
-  now: 'bg-primary text-inverted ring-primary ring-offset-4 ring-offset-default',
+  now: 'bg-primary text-(--wl-action-primary-text) ring-primary ring-offset-4 ring-offset-default',
   next: 'bg-elevated text-muted ring-default',
 }
 const DUMPED = 'bg-error text-inverted ring-error'

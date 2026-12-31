@@ -16,7 +16,7 @@ const estimated = computed(() => props.items.some(s => (s.until ?? 'days') !== '
     <RecipeFermentProfile :steps="items" :dry-hops="dryHops" class="mb-4" />
     <ul class="divide-y divide-default">
       <li v-for="(s, i) in items" :key="i" class="flex items-center gap-3 py-2">
-        <span class="num grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-(--wl-text-accent)">{{ i + 1 }}</span>
+        <span class="num grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{{ i + 1 }}</span>
         <span class="min-w-0 flex-1 truncate text-highlighted">{{ s.name || `Этап ${i + 1}` }}</span>
         <span class="num text-sm text-muted">{{ fmtNumber(s.temp, 1) }} °C{{ SEP }}{{ stageCondition(s, prefs.gravityUnit) }}</span>
       </li>
