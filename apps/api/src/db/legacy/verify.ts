@@ -71,7 +71,8 @@ const SPECS: Record<string, Spec> = {
   sessions: { from: 'sessions' },
   auth_tokens: { from: 'auth_tokens' },
   agents: { from: 'agents' },
-  devices: { from: 'devices' },
+  // отметка последней записи агента (agent_session, agent_seq) — новая, у перенесённых: NULL и 0
+  devices: { from: 'devices', map: { agent_session: 'null::text', agent_seq: '0' } },
   equipment: { from: 'equipment' },
   // recipes.data → doc; doc_version у перенесённых — 1
   recipes: { from: 'recipes', map: { doc: 'l.data', doc_version: '1' } },
