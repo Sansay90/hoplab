@@ -1,10 +1,11 @@
 // Оборудование пивовара: каталог видов, варочные системы (основная — одна) и всё прочее со своими параметрами,
 // правка, удаление, чужое не видно, пивоварня агента — оборудованием (service/tests/test_equipment.py).
 import { eq } from 'drizzle-orm'
-import { expect, it } from 'vitest'
-import { attachDevice, controlledDevice, mainEquipment, ownEquipment } from '../src/equipment'
+import { describe, expect, it } from 'vitest'
+import { attachDevice, controlledDevice, lockEquipmentOwner, mainEquipment, ownEquipment } from '../src/equipment'
 import { brews, devices, equipment, users } from '../src/db/schema'
 import { NotFound } from '../src/errors'
+import { wattsOf } from '../src/equipment/service'
 import { describeDb, useTestDb } from './db'
 import { createClient, makeApp } from './helpers'
 import type { Client } from './helpers'
@@ -14,6 +15,11 @@ const MISSING = '0198a1b2-0000-7000-8000-000000000000'
 
 describeDb('оборудование', () => {
   const db = useTestDb()
+
+  /** Пользователь для ownEquipment: так его даёт сессия (строка users и hasAvatar). */
+  async function mine(id: string) {
+    return { ...(await db().select().from(users).where(eq(users.id, id)))[0]!, hasAvatar: false }
+  }
 
   async function setup() {
     const app = await makeApp({}, db())
@@ -232,6 +238,134 @@ describeDb('оборудование', () => {
     expect(byId[pot.id].watts).toBeNull()
   })
 
+  it('мощность: свежая партия без мощности (heat/boil null, пустая пауза) не вытесняет старую с ней', async () => {
+    const { brewer } = await setup()
+    const { c, id: userId } = await brewer()
+    const eb = await ok(c, 'POST', '/equipment', { name: 'Easy Brew', kind: 'easybrew', volume: 30 })
+    const run = (startedAt: Date, batchRecipe: Record<string, unknown>) =>
+      db().insert(brews).values({ userId, equipmentId: eb.id, name: 'Варка', startedAt, batchRecipe })
+    const watts = async () => (await ok(c, 'GET', '/equipment'))[0].watts
+    await run(new Date(Date.UTC(2026, 0, 1)), { mash: [{ temp: 66, minutes: 60, watts: 1500 }], boil: { minutes: 60, watts: 2000 } })
+    // recipeSchema сам подставляет такие null: ключи есть, мощности нет
+    await run(new Date(Date.UTC(2026, 0, 2)), { mash: [{ temp: 66, minutes: 60, watts: null }], boil: { minutes: 60, watts: null }, heat: null })
+    await run(new Date(Date.UTC(2026, 0, 3)), { mash: [], boil: { minutes: 60 }, heat: { watts: null } })
+    await run(new Date(Date.UTC(2026, 0, 4)), { mash: [{ temp: 66, minutes: 60, watts: 1.5 }], boil: { watts: 'много' } })   // не целое и не число
+    expect(await watts()).toEqual({ mash: [1500], boil: 2000, heat: null })
+  })
+
+  it('мощность: хватает ватт на любой паузе; посторонний невалидный ключ снимка их не теряет', async () => {
+    const { brewer } = await setup()
+    const { c, id: userId } = await brewer()
+    const eb = await ok(c, 'POST', '/equipment', { name: 'Easy Brew', kind: 'easybrew', volume: 30 })
+    const run = (startedAt: Date, batchRecipe: Record<string, unknown>) =>
+      db().insert(brews).values({ userId, equipmentId: eb.id, name: 'Варка', startedAt, batchRecipe })
+    const watts = async () => (await ok(c, 'GET', '/equipment'))[0].watts
+    await run(new Date(Date.UTC(2026, 0, 1)), { mash: [{ temp: 66, minutes: 60, watts: 1500 }] })
+    // ватты только на второй паузе — такая партия свежее и считается
+    await run(new Date(Date.UTC(2026, 0, 2)), { mash: [{ temp: 66, minutes: 60 }, { temp: 78, minutes: 10, watts: 1700 }] })
+    expect(await watts()).toEqual({ mash: [1700], boil: null, heat: null })
+    // температура — строкой, минуты — дробью, а boil — не объект: поля мощности это не портит
+    await run(new Date(Date.UTC(2026, 0, 3)), { mash: [{ temp: 'горячо', minutes: 1.5, watts: 1900 }, null], boil: 'кипит', heat: { watts: 2100, extra: 1 } })
+    expect(await watts()).toEqual({ mash: [1900], boil: null, heat: 2100 })
+  })
+
+  it('POST, PUT и PUT …/main отдают watts: null — ключ есть, как у Python', async () => {
+    const { brewer } = await setup()
+    const { c } = await brewer()
+    const made = await ok(c, 'POST', '/equipment', POT)
+    expect(made).toHaveProperty('watts', null)
+    expect(await ok(c, 'PUT', `/equipment/${made.id}`, POT)).toHaveProperty('watts', null)
+    expect(await ok(c, 'PUT', `/equipment/${made.id}/main`)).toHaveProperty('watts', null)
+  })
+
+  it('длины — в знаках, как len() у Python: 31 эмодзи в имени — можно, 61 — нет; "30" числом не становится', async () => {
+    const { brewer } = await setup()
+    const { c } = await brewer()
+    const beers = '🍺'.repeat(31)                                                         // 62 единицы UTF-16, 31 знак
+    expect((await ok(c, 'POST', '/equipment', { name: beers })).name).toBe(beers)
+    expect((await ok(c, 'POST', '/equipment', { name: '🍺'.repeat(60) })).name).toHaveLength(120)
+    expect((await c.post('/equipment', { name: '🍺'.repeat(61) })).status).toBe(422)
+    const notes = '🍻'.repeat(1001)                                                       // 2002 единицы UTF-16, 1001 знак
+    const made = await ok(c, 'POST', '/equipment', { name: 'Бак', notes })
+    expect(made.notes).toBe(notes)
+    expect((await ok(c, 'PUT', `/equipment/${made.id}`, { name: beers, notes })).name).toBe(beers)
+    expect((await c.post('/equipment', { name: 'Бак', notes: '🍻'.repeat(2001) })).status).toBe(422)
+    expect((await c.post('/equipment', { ...POT, volume: '30' })).status).toBe(422)
+  })
+
+  it('при 100 записях пустое имя — тоже 409 про лимит: сначала лимит, потом проверка названия (как у Python)', async () => {
+    const { brewer } = await setup()
+    const { c, id: userId } = await brewer()
+    await db().insert(equipment).values(Array.from({ length: 100 }, (_, i) => ({ userId, name: `Кег ${i}`, kind: 'keg' })))
+    for (const body of [{ name: '   ' }, POT]) {
+      const res = await c.post('/equipment', body)
+      expect([res.status, res.body]).toEqual([409, { detail: 'оборудования уже 100 — удалите ненужное' }])
+    }
+    await db().delete(equipment).where(eq(equipment.name, 'Кег 0'))
+    expect((await c.post('/equipment', { name: '  ' })).status).toBe(400)                  // место есть — тогда название
+  })
+
+  it('вид-свойство прототипа (constructor, toString, __proto__) — «Другое» в списке, а правка — 400, не 500', async () => {
+    const { brewer } = await setup()
+    const { c } = await brewer()
+    for (const kind of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      const tank = await ok(c, 'POST', '/equipment', { name: kind, kind: 'fermenter', props: { volume: 30 } })
+      await db().update(equipment).set({ kind }).where(eq(equipment.id, tank.id))
+      const found = (await ok(c, 'GET', '/equipment')).find((e: { id: string }) => e.id === tank.id)
+      expect(found, kind).toMatchObject({ kind, category: 'other', system: false })
+      const edit = await c.put(`/equipment/${tank.id}`, { name: 'Бак 2' })
+      expect([edit.status, edit.body], kind).toEqual([400, { detail: 'неизвестный вид оборудования' }])
+      expect((await c.put(`/equipment/${tank.id}/main`)).status, kind).toBe(400)
+    }
+  })
+
+  it('функции для других разделов работают в чужой транзакции: привязка откатывается и фиксируется вместе с ней', async () => {
+    const { brewer } = await setup()
+    const { id: userId } = await brewer()
+    const rollback = new Error('откат')
+    const viewer = await mine(userId)
+
+    // откат: устройство и привязка исчезают вместе
+    await expect(db().transaction(async (tx) => {
+      await lockEquipmentOwner(tx, userId)
+      const [device] = await tx.insert(devices).values({ userId, tuyaId: 'tuya-1', name: 'Варочная' }).returning()
+      const row = await attachDevice({ db: tx }, device!)
+      expect(row).toMatchObject({ deviceId: device!.id, main: true })
+      expect(await controlledDevice({ db: tx }, userId)).toBe(device!.id)               // внутри транзакции её видно
+      expect((await mainEquipment({ db: tx }, userId))?.id).toBe(row.id)
+      expect((await ownEquipment({ db: tx }, viewer, row.id)).id).toBe(row.id)
+      expect(await controlledDevice({ db: db() }, userId)).toBeNull()                    // снаружи — ещё нет
+      await expect(ownEquipment({ db: db() }, viewer, row.id)).rejects.toThrow(NotFound)
+      throw rollback
+    })).rejects.toBe(rollback)
+    expect(await db().select().from(equipment)).toEqual([])
+    expect(await db().select().from(devices)).toEqual([])
+    expect(await controlledDevice({ db: db() }, userId)).toBeNull()
+
+    // фиксация: после commit видно всем; повторная привязка того же устройства ничего не добавляет
+    const device = await db().transaction(async (tx) => {
+      await lockEquipmentOwner(tx, userId)
+      const [d] = await tx.insert(devices).values({ userId, tuyaId: 'tuya-2', name: 'Варочная' }).returning()
+      await attachDevice({ db: tx }, d!)
+      await attachDevice({ db: tx }, d!)
+      return d!
+    })
+    const rows = await db().select().from(equipment)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ deviceId: device.id, main: true })
+    expect(await controlledDevice({ db: db() }, userId)).toBe(device.id)
+  })
+
+  it('привязать чужое устройство нельзя: attachDevice отказывает, оборудования не появляется', async () => {
+    const { brewer } = await setup()
+    const { id: userId } = await brewer()
+    const { id: otherId } = await brewer('other@test.local')
+    const [theirs] = await db().insert(devices).values({ userId: otherId, tuyaId: 'tuya-9', name: 'Чужая' }).returning()
+    await expect(attachDevice({ db: db() }, { ...theirs!, userId })).rejects.toThrow('не заведена у владельца')
+    await expect(attachDevice({ db: db() }, { id: MISSING, userId, name: null })).rejects.toThrow('не заведена у владельца')
+    expect(await db().select().from(equipment)).toEqual([])
+  })
+
   it('удаление оборудования не трогает партии: у них equipmentId сбрасывается', async () => {
     const { brewer } = await setup()
     const { c, id: userId } = await brewer()
@@ -239,5 +373,15 @@ describeDb('оборудование', () => {
     const [brew] = await db().insert(brews).values({ userId, equipmentId: pot.id, name: 'Варка' }).returning()
     await ok(c, 'DELETE', `/equipment/${pot.id}`)
     expect((await db().select().from(brews).where(eq(brews.id, brew!.id)))[0]?.equipmentId).toBeNull()
+  })
+})
+
+describe('мощность последней партии', () => {
+  it('мощность: wattsOf берёт только поля мощности', () => {
+    expect(wattsOf(null)).toBeNull()
+    expect(wattsOf('рецепт')).toBeNull()
+    expect(wattsOf({})).toBeNull()
+    expect(wattsOf({ mash: [{ temp: 'x', watts: 0 }], boil: { minutes: 'x' } })).toEqual({ mash: [0], boil: null, heat: null })   // ноль — мощность
+    expect(wattsOf({ mash: 'нет', boil: { watts: 2000.5 }, heat: { watts: 2300 } })).toEqual({ mash: [], boil: null, heat: 2300 })
   })
 })

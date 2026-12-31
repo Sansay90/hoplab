@@ -8,11 +8,12 @@
 // делает attachDevice; пока она привязана, это оборудование не удалить. Сайт управляет одной пивоварней
 // пользователя — последней заведённой: связь и калибровка — у её оборудования.
 import {
-  catalogView, checkParams, HEATED, InvalidEquipmentError, isSystem, KINDS, programWatts, recipeSchema,
+  catalogView, checkParams, HEATED, InvalidEquipmentError, isSystem, kindOf, programWatts,
 } from '@hoplab/core'
+import { z } from 'zod'
 import { canManageEquipment } from '../access'
 import type { Viewer } from '../auth'
-import type { Deps } from '../deps'
+import type { DbOrTx, Tx } from '../db'
 import { Conflict, Invalid, NotFound } from '../errors'
 import { parseId } from '../ids'
 import * as q from './queries'
@@ -20,7 +21,8 @@ import type { EquipmentRow, EquipmentValues } from './queries'
 import type { EquipmentIn, EquipmentNew, EquipmentView } from './schemas'
 
 export type Equipment = EquipmentRow
-type Store = Pick<Deps, 'db'>
+/** Что нужно сервису от зависимостей; db — пул или транзакция вызывающего (хаб зовёт нас внутри своей). */
+type Store = { db: DbOrTx }
 
 const MAX = 100
 const NAME_MAX = 60
@@ -28,16 +30,19 @@ const NOTES_MAX = 2000
 
 const NOT_FOUND = 'оборудование не найдено'
 
+/** Длина в знаках (кодовых точках), как len() у Python, а не в единицах UTF-16. */
+const length = (value: string) => [...value].length
+
 function checkName(name: string) {
   const trimmed = name.trim()
   if (!trimmed) throw new Invalid('назовите оборудование')
-  if (trimmed.length > NAME_MAX) throw new Invalid(`название длиннее ${NAME_MAX} знаков — сократите`)
+  if (length(trimmed) > NAME_MAX) throw new Invalid(`название длиннее ${NAME_MAX} знаков — сократите`)
   return trimmed
 }
 
 function checkNotes(notes: string | null | undefined) {
   const trimmed = (notes ?? '').trim()
-  if (trimmed.length > NOTES_MAX) throw new Invalid(`заметки длиннее ${NOTES_MAX} знаков — сократите`)
+  if (length(trimmed) > NOTES_MAX) throw new Invalid(`заметки длиннее ${NOTES_MAX} знаков — сократите`)
   return trimmed || null
 }
 
@@ -64,24 +69,32 @@ function valuesOf(kind: string, input: EquipmentIn): EquipmentValues {
 /** Оборудование для API; controlled — id пивоварни, которой управляет сайт. Вида уже нет в каталоге — видно как
  *  «Другое» (вид остаётся прежним: его сохранённое не теряется). */
 function view(e: Equipment, controlled: string | null): EquipmentView {
-  const k = KINDS[e.kind] ?? KINDS.other!
+  const k = kindOf(e.kind) ?? kindOf('other')!
   return {
     id: e.id, name: e.name, kind: e.kind, category: k.category, system: k.system,
     connected: e.deviceId !== null, controlled: e.deviceId !== null && e.deviceId === controlled,
     main: e.main, volume: e.volume, efficiency: e.efficiency, evaporation: e.evaporation, kettle: e.kettle,
-    props: e.props as EquipmentView['props'], notes: e.notes,
+    props: e.props as EquipmentView['props'], notes: e.notes, watts: null,
   }
 }
 
-const wattsSource = recipeSchema.pick({ mash: true, boil: true, heat: true })
+// Мощность читается только из полей watts пауз, кипячения и нагрева: посторонний невалидный ключ в снимке
+// (mash[0].temp, boil.minutes…) её не теряет, а не целое или не число — это «не задана» (как условие в queries.ts).
+const power = z.object({ watts: z.int().nullish().catch(null) }).catch({ watts: null })
+const wattsSource = z.object({ mash: z.array(power).catch([]), boil: power, heat: power })
+
+/** Мощность из рецепта партии или null, если нигде не задана. */
+export function wattsOf(batchRecipe: unknown) {
+  const parsed = wattsSource.safeParse(batchRecipe)
+  return parsed.success ? programWatts(parsed.data) : null
+}
 
 /** Мощность ТЭНа последней партии на каждом оборудовании с ТЭНом — подставить в следующую «Сварить». */
 async function lastWatts(deps: Store, rows: Equipment[]) {
   const ids = rows.filter(e => (HEATED as string[]).includes(e.kind)).map(e => e.id)
   const out = new Map<string, NonNullable<ReturnType<typeof programWatts>>>()
   for (const { equipmentId, batchRecipe } of await q.lastBatchRecipes(deps.db, ids)) {
-    const parsed = wattsSource.safeParse(batchRecipe)
-    const watts = parsed.success ? programWatts(parsed.data) : null
+    const watts = wattsOf(batchRecipe)
     if (equipmentId && watts) out.set(equipmentId, watts)
   }
   return out
@@ -101,8 +114,7 @@ export async function listEquipment(deps: Store, viewer: Viewer): Promise<Equipm
 }
 
 export async function createEquipment(deps: Store, viewer: Viewer, input: EquipmentNew): Promise<EquipmentView> {
-  const values = valuesOf(input.kind, input)
-  const row = await q.create(deps.db, viewer.id, input.kind, values, isSystem(input.kind), MAX)
+  const row = await q.create(deps.db, viewer.id, input.kind, () => valuesOf(input.kind, input), isSystem(input.kind), MAX)
   if (row === 'full') throw new Conflict(`оборудования уже ${MAX} — удалите ненужное`)
   return view(row, await q.controlledDeviceId(deps.db, viewer.id))
 }
@@ -150,7 +162,18 @@ export function controlledDevice(deps: Store, userId: string) {
   return q.controlledDeviceId(deps.db, userId)
 }
 
-/** Пивоварню, которую агент завёл впервые, — в оборудование пивовара (хаб зовёт при первом появлении устройства). */
-export function attachDevice(deps: Store, device: { id: string; userId: string; name: string | null }) {
-  return q.attachDevice(deps.db, device)
+/** Замок на строку владельца до конца транзакции tx: хаб берёт его первым, потом вставляет devices и зовёт
+ *  attachDevice — те же замки в том же порядке, что у правок оборудования (иначе две первые подключения одного
+ *  владельца блокируют друг друга). */
+export function lockEquipmentOwner(tx: Tx, userId: string) {
+  return q.lockOwner(tx, userId)
+}
+
+/** Пивоварню, которую агент завёл впервые, — в оборудование пивовара (хаб зовёт при первом появлении устройства).
+ *  Устройство уже вставлено; deps.db — транзакция хаба: привязка фиксируется и откатывается вместе с устройством.
+ *  Устройства нет у этого владельца — ошибка программиста (Error), а не ответ человеку. */
+export async function attachDevice(deps: Store, device: { id: string; userId: string; name: string | null }): Promise<Equipment> {
+  const row = await q.attachDevice(deps.db, device)
+  if (row === 'foreign') throw new Error(`пивоварня ${device.id} не заведена у владельца ${device.userId}`)
+  return row
 }
