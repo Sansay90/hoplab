@@ -35,7 +35,8 @@ import type { AgentRow, ReadingRow } from './queries'
 
 const HELLO_TIMEOUT_MS = 10_000
 const READING_FLUSH_MS = 1000
-const CLOSE_TIMEOUT_MS = 5000
+// две ступени остановки (дописать очередь, дождаться закрытия соединений) укладываются в 10 с close-with-grace (main.ts)
+const CLOSE_TIMEOUT_MS = 3000
 
 /** Коды закрытия WebSocket. */
 const NORMAL = 1000
