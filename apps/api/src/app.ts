@@ -17,6 +17,7 @@ import type { Deps } from './deps'
 import { adminRoutes, authRoutes, brewerRoutes, installSession } from './auth'
 import { AppError } from './errors'
 import { healthRoutes } from './health'
+import { notificationRoutes } from './notifications'
 import { pushRoutes } from './push'
 import { recipeRoutes } from './recipes'
 import { streamRoutes } from './streams'
@@ -133,6 +134,7 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   await app.register(adminRoutes, { prefix: '/api' })
   await app.register(brewerRoutes, { prefix: '/api' })
   await app.register(recipeRoutes, { prefix: '/api' })
+  await app.register(notificationRoutes, { prefix: '/api' })
   await app.register(pushRoutes, { prefix: '/api' })
   await app.register(streamRoutes, { prefix: '/api', pingMs: options.ssePingMs })
 
