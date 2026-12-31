@@ -53,6 +53,18 @@ API на Fastify (`apps/api`) с переменными Python-сервиса: `
 - **Тесты интерфейса** (vitest) — чистые утилиты вида `app/utils`, без Nuxt: `apps/web/test/unit`. **Тесты api и core** (vitest) — `apps/api/test` (приложение собирается через `buildApp` и опрашивается `app.inject()`, без сети и базы), `packages/core/test` (порог покрытия 90 % строк).
 - **Автоисправления:** `ruff check --fix service agent`, `pnpm lint:fix`.
 
+## Проверка образов и compose на ПК
+
+Перед переключением на стек на Node и при правке `apps/api/Dockerfile`, `apps/web/Dockerfile` или `deploy/compose.yaml`:
+
+```sh
+deploy/scripts/verify-compose.sh              # собрать образы hoplab-api:step8 и hoplab-web:step8, проверить, убрать за собой
+SKIP_BUILD=1 deploy/scripts/verify-compose.sh # образы уже собраны
+KEEP=1 deploy/scripts/verify-compose.sh       # оставить стек для отладки (потом: docker compose -p hoplab-step8 --profile migrate down -v)
+```
+
+Скрипт поднимает во временном проекте compose `hoplab-step8` (свободные порты, пароль и `.env` во временной папке) настоящий `deploy/compose.yaml` с подменой образов и портов (`deploy/scripts/verify-compose.override.yaml`) и проходит путь переключения: «старая» база `legacy-db` из синтетического дампа `apps/api/test/fixtures/legacy.sql` → `import-legacy --dry-run` и `--verify` командами как на сервере → `api` и `web` healthy → по HTTP вход паролем фикстуры, каталог, перенесённое фото и аватар, оборудование → загрузка фото (JPEG 12 Мпкс, PNG 8 Мпкс, одновременные) и аватара через `sharp` на alpine → команды образа (`vapid`, `openapi`, `import-legacy`), пользователь `node`, остановка по SIGTERM с открытым потоком SSE (код 0, быстрее 12 с), отсутствие OOM → печатает память (`docker stats`, `memory.peak`). В конце удаляет контейнеры, сеть и тома проекта `hoplab-step8` (и только его). Вход — только пользователями фикстуры, к настоящим сервисам скрипт не обращается.
+
 ## Как вносить изменения
 
 - **API.** Схемы — `schemas.py` своего раздела в `service/app/…`. Поменял — `pnpm api:types` в `apps/web`: выгружает `apps/web/openapi.json`, по нему nuxt-open-fetch строит типизированные `$api` / `useApi`. Руками типы не пишутся; CI сверяет `openapi.json` с сервисом. Новое API (`apps/api`) выгружает свой OpenAPI командой `pnpm --filter @hoplab/api openapi`, совпадение с контрактом Python проверяют `apps/api/test/contract.test.ts` и `pnpm --filter @hoplab/api check:web-types` (типы интерфейса на гибриде Python и нового API; подробности — `CLAUDE.md`, «OpenAPI и сверка контракта»).
