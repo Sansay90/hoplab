@@ -1,11 +1,12 @@
 // Профиль: ник при регистрации и его правила, смена ника, аватар, страница пивовара; почта не видна никому, кроме самого
 // пользователя и администратора (service/tests/test_profile.py).
+import { sql } from 'drizzle-orm'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { AVATAR_MAX_BYTES, AVATAR_SIDE } from '../src/auth/avatar'
 import { checkNick, nickKey } from '../src/auth/nick'
 import { Invalid } from '../src/errors'
-import { recipes } from '../src/db/schema'
+import { recipes, sessions } from '../src/db/schema'
 import { describeDb, useTestDb } from './db'
 import { createClient, createOutbox, makeApp } from './helpers'
 import type { Client } from './helpers'
@@ -74,6 +75,15 @@ describeDb('профиль', () => {
     expect((await client().patch('/auth/me', { name: 'guest' })).status).toBe(401)
   })
 
+  it('одновременная смена на один ник: один выигрывает, остальные — 400 с русским текстом, не 500', async () => {
+    const { client } = await setup()
+    const people = [...Array<unknown>(8)].map(() => client())
+    for (const [i, person] of people.entries()) await person.signup(`p${i}@test.local`, 'password123', `Brewer${i}`)
+    const results = await Promise.all(people.map(person => person.patch('/auth/me', { name: 'Общий_ник' })))
+    expect(results.map(r => r.status).toSorted()).toEqual([200, ...Array<number>(7).fill(400)])
+    for (const res of results.filter(r => r.status === 400)) expect(res.body.detail).toBe('этот ник занят — придумайте другой')
+  })
+
   it('аватар: квадрат 256 px JPEG, виден гостю, у нового — новый адрес', async () => {
     const { client } = await setup()
     const a = client()
@@ -98,6 +108,22 @@ describeDb('профиль', () => {
     expect(removed.body.avatar).toBeNull()
     expect((await client().get(`/avatars/${me.id}`)).status).toBe(404)
     expect((await client().get('/avatars/not-an-id')).body.detail).toBe('аватара нет')
+  })
+
+  it('публичный аватар не читает сессию: ни продления, ни Set-Cookie, даже если сессии пора продлиться', async () => {
+    const { client } = await setup()
+    const a = client()
+    const me = (await a.signup('a@test.local')).body
+    await putAvatar(a, await png())
+    await db().execute(sql`update sessions set last_seen_at = now() - interval '2 hours', expires_at = now() + interval '1 day'`)
+    const [before] = await db().select().from(sessions)
+    const shown = await a.get(`/avatars/${me.id}`) // с cookie вошедшего
+    expect(shown.status).toBe(200)
+    expect(shown.headers['set-cookie']).toBeUndefined()
+    const [after] = await db().select().from(sessions)
+    expect(after?.lastSeenAt).toEqual(before?.lastSeenAt)
+    expect(after?.expiresAt).toEqual(before?.expiresAt)
+    expect(String((await a.get('/auth/me')).headers['set-cookie'])).toContain('hoplab_session=') // обычный маршрут продлевает
   })
 
   it('аватар: тип — по сигнатуре, а не по Content-Type; без входа — 401', async () => {

@@ -2,6 +2,7 @@
 import { and, asc, count, eq, getTableColumns, gt, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
 import { authTokens, recipes, sessions, userAvatars, users } from '../db/schema'
 import type { Db } from '../db/client'
+import type { User } from '../db'
 import type { LinkKind } from './tokens'
 
 /** Пользователь и есть ли у него аватар (байты — в user_avatars, версия — в users). */
@@ -11,12 +12,36 @@ const accountColumns = {
 }
 export type Account = typeof users.$inferSelect & { hasAvatar: boolean }
 
+/** Db или транзакция: запросы ниже работают и там, и там. */
+type Runner = Pick<Db, 'select' | 'insert' | 'update' | 'delete' | 'execute'>
+
+// Постоянные ключи advisory-блокировок: сериализуют операции, где проверка и запись должны идти строго по очереди
+// (в том числе на пустой таблице, где блокировать нечего). Блокировка снимается с концом транзакции.
+const LOCK_REGISTER = 7_301_001
+const LOCK_ROLES = 7_301_002
+const lock = (tx: Runner, key: number) => tx.execute(sql`select pg_advisory_xact_lock(${key}::bigint)`)
+
 const UNIQUE_VIOLATION = '23505'
-const isDuplicate = (e: unknown) => typeof e === 'object' && e !== null && 'code' in e && e.code === UNIQUE_VIOLATION
+const UNIQUE_EMAIL = 'users_email_key'
+const UNIQUE_NICK = 'users_name_key_key'
+
+/**
+ * Нарушена уникальность (SQLSTATE 23505). Drizzle оборачивает ошибку драйвера в DrizzleQueryError, SQLSTATE лежит
+ * в cause — ищем по всей цепочке. constraints — имена ограничений, которые считаются «занято»; другое — не наш случай.
+ */
+function isDuplicate(e: unknown, constraints: string[]): boolean {
+  for (let error = e, depth = 0; typeof error === 'object' && error !== null && depth < 5; depth++) {
+    if ('code' in error && error.code === UNIQUE_VIOLATION) {
+      return !('constraint' in error) || typeof error.constraint !== 'string' || constraints.includes(error.constraint)
+    }
+    error = 'cause' in error ? error.cause : undefined
+  }
+  return false
+}
 
 // ── пользователи ──────────────────────────────────────────────────────────────
 
-async function accountById(db: Db, id: string): Promise<Account | null> {
+async function accountById(db: Runner, id: string): Promise<Account | null> {
   const [row] = await db.select(accountColumns).from(users).where(eq(users.id, id))
   return row ?? null
 }
@@ -27,11 +52,11 @@ export async function accountByEmail(db: Db, email: string): Promise<Account | n
 }
 
 /** Первые два пользователя (хватает, чтобы понять «единственный ли»). */
-export async function firstUsers(db: Db) {
-  return db.select().from(users).orderBy(asc(users.createdAt)).limit(2)
+async function firstUsers(db: Runner) {
+  return db.select({ id: users.id, email: users.email }).from(users).orderBy(asc(users.createdAt)).limit(2)
 }
 
-export async function nickTaken(db: Db, nickKey: string, exceptId?: string) {
+export async function nickTaken(db: Runner, nickKey: string, exceptId?: string) {
   const where = exceptId ? and(eq(users.nameKey, nickKey), ne(users.id, exceptId)) : eq(users.nameKey, nickKey)
   const [row] = await db.select({ id: users.id }).from(users).where(where).limit(1)
   return row !== undefined
@@ -42,23 +67,53 @@ export interface NewAccount {
   passwordHash: string
   name: string | null
   nameKey: string | null
-  /** undefined — роль не менять (у нового — по умолчанию user). */
-  role?: 'user' | 'admin'
 }
 
-/** Новый пользователь или (claim) владелец данных до входа. Успели раньше (почта или ник заняты) — 'duplicate'. */
-export async function saveAccount(db: Db, data: NewAccount, claim?: string): Promise<Account | 'duplicate'> {
-  const values = {
-    email: data.email, passwordHash: data.passwordHash, name: data.name, nameKey: data.nameKey,
-    ...(data.role ? { role: data.role } : {}),
-  }
+/** Первые пользователи, как их видит регистрация: хватает, чтобы понять «пусто» и «единственный без почты». */
+export type Owner = Pick<User, 'id' | 'email'>
+/** Решение регистрации: чьи данные забрать (claim — пользователь без почты) и какую роль выдать (undefined — не менять). */
+export interface RegistrationPlan {
+  claim?: string
+  role?: 'user' | 'admin'
+}
+export interface SessionRow { tokenHash: string; userAgent: string | null; expiresAt: Date }
+export interface LinkRow { tokenHash: string; expiresAt: Date }
+
+/** Почта уже есть — как отказ регистрации; 'duplicate' — успели раньше (одновременный ник или почта). */
+export type Registered = { user: Account } | 'email_taken' | 'nick_taken' | 'duplicate'
+
+/**
+ * Регистрация одной транзакцией: пользователь (или владелец данных до входа), сессия и ссылка подтверждения почты.
+ * Транзакции регистраций идут по очереди (advisory-блокировка, она же — на пустой таблице), поэтому выбор «первый /
+ * администратор / забрать данные до входа» (plan) и запись не перебивают друг друга. Хэш пароля считают до вызова:
+ * scrypt не должен держать блокировку.
+ */
+export async function registerAccount(
+  db: Db, data: NewAccount, plan: (existing: Owner[]) => RegistrationPlan, session: SessionRow, verify: LinkRow,
+): Promise<Registered> {
   try {
-    const [row] = claim
-      ? await db.update(users).set(values).where(eq(users.id, claim)).returning({ id: users.id })
-      : await db.insert(users).values(values).returning({ id: users.id })
-    return (row && await accountById(db, row.id)) || 'duplicate'
+    return await db.transaction(async (tx): Promise<Registered> => {
+      await lock(tx, LOCK_REGISTER)
+      const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, data.email))
+      if (taken) return 'email_taken'
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const { claim, role } = plan(await firstUsers(tx))
+        if (data.nameKey && await nickTaken(tx, data.nameKey, claim)) return 'nick_taken'
+        const values = { ...data, ...(role ? { role } : {}) }
+        // забрать данные до входа можно, только пока почты у пользователя нет; опоздали — обычная регистрация
+        const [row] = claim
+          ? await tx.update(users).set(values).where(and(eq(users.id, claim), isNull(users.email))).returning({ id: users.id })
+          : await tx.insert(users).values(values).returning({ id: users.id })
+        if (!row) continue
+        await tx.insert(sessions).values({ ...session, userId: row.id })
+        await tx.insert(authTokens).values({ ...verify, userId: row.id, kind: 'verify' })
+        const user = await accountById(tx, row.id)
+        return user ? { user } : 'duplicate'
+      }
+      return 'duplicate'
+    })
   } catch (e) {
-    if (isDuplicate(e)) return 'duplicate'
+    if (isDuplicate(e, [UNIQUE_EMAIL, UNIQUE_NICK])) return 'duplicate'
     throw e
   }
 }
@@ -67,7 +122,7 @@ export async function renameUser(db: Db, id: string, name: string, nameKey: stri
   try {
     await db.update(users).set({ name, nameKey }).where(eq(users.id, id))
   } catch (e) {
-    if (isDuplicate(e)) return 'duplicate'
+    if (isDuplicate(e, [UNIQUE_NICK])) return 'duplicate'
     throw e
   }
   return (await accountById(db, id)) ?? 'duplicate'
@@ -110,12 +165,20 @@ export async function usersWithRecipeCounts(db: Db) {
   return rows.map(user => ({ user, recipes: counts.get(user.id) ?? 0 }))
 }
 
+/** Кто меняет роль: строка из базы на момент блокировки (null — удалён). Решает, можно ли, вызывающий (сервис). */
+export type Initiator = Pick<User, 'id' | 'role' | 'emailVerifiedAt'>
+
 /**
- * Сменить роль. Последнего администратора не разжаловать — проверка и запись в одной транзакции под блокировкой
- * строк администраторов (иначе двое разжалуют друг друга разом).
+ * Сменить роль. Все смены ролей идут по очереди (advisory-блокировка до блокировок строк — иначе двое, разжалующие
+ * друг друга, ловят дедлок). Внутри блокировки сервис перепроверяет инициатора по свежей строке (allow бросает ошибку
+ * — транзакция откатывается), и последнего администратора не разжаловать.
  */
-export async function changeRole(db: Db, id: string, role: 'user' | 'admin') {
+export async function changeRole(db: Db, initiatorId: string, allow: (initiator: Initiator | null) => void, id: string, role: 'user' | 'admin') {
   return db.transaction(async (tx) => {
+    await lock(tx, LOCK_ROLES)
+    const [initiator] = await tx.select({ id: users.id, role: users.role, emailVerifiedAt: users.emailVerifiedAt })
+      .from(users).where(eq(users.id, initiatorId))
+    allow(initiator ?? null)
     const [user] = await tx.select().from(users).where(eq(users.id, id)).for('update')
     if (!user || user.email === null) return 'not_found' as const
     if (user.role === 'admin' && role !== 'admin') {
@@ -130,8 +193,18 @@ export async function changeRole(db: Db, id: string, role: 'user' | 'admin') {
 
 // ── сессии ────────────────────────────────────────────────────────────────────
 
-export async function insertSession(db: Db, row: { userId: string; tokenHash: string; userAgent: string | null; expiresAt: Date }) {
-  await db.insert(sessions).values(row)
+/**
+ * Вход: создать сессию, только если пароль пользователя не менялся с проверки (хэш тот же). Под блокировкой строки
+ * пользователя — её же берёт сброс пароля, поэтому сессия по старому паролю не переживёт сброс. false — пароль уже
+ * другой (вход считается неудачным).
+ */
+export async function startSessionIfPasswordSame(db: Db, userId: string, passwordHash: string, session: SessionRow) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select({ hash: users.passwordHash }).from(users).where(eq(users.id, userId)).for('update')
+    if (!row || row.hash !== passwordHash) return false
+    await tx.insert(sessions).values({ ...session, userId })
+    return true
+  })
 }
 
 /** Сессия по хэшу токена вместе с пользователем. */
@@ -141,8 +214,14 @@ export async function sessionByHash(db: Db, tokenHash: string) {
   return row ?? null
 }
 
-export async function touchSession(db: Db, id: string, now: Date, expiresAt: Date) {
-  await db.update(sessions).set({ lastSeenAt: now, expiresAt }).where(eq(sessions.id, id))
+/**
+ * Продлить сессию, если её не продлевали с момента `staleBefore`. Условие — в самом UPDATE: из двух одновременных
+ * запросов продлит один (второй после ожидания видит новое lastSeenAt). true — продлили этим вызовом.
+ */
+export async function touchSession(db: Db, id: string, now: Date, staleBefore: Date, expiresAt: Date) {
+  const [row] = await db.update(sessions).set({ lastSeenAt: now, expiresAt })
+    .where(and(eq(sessions.id, id), lt(sessions.lastSeenAt, staleBefore))).returning({ id: sessions.id })
+  return row !== undefined
 }
 
 export async function deleteSession(db: Db, tokenHash: string) {
@@ -179,14 +258,33 @@ export async function confirmEmail(db: Db, tokenHash: string, now: Date) {
   return userId ? accountById(db, userId) : null
 }
 
-/** Новый пароль по ссылке: прежние входы закрываются, почта считается подтверждённой → пользователь или null. */
-export async function resetPassword(db: Db, tokenHash: string, passwordHash: string, now: Date) {
+/** Живая ли ссылка: есть, не использована, не просрочена. Дешёвая проверка до хэширования пароля; погашает ссылку resetPassword. */
+export async function linkIsAlive(db: Db, tokenHash: string, kind: LinkKind, now: Date) {
+  const [row] = await db.select({ id: authTokens.id }).from(authTokens)
+    .where(and(eq(authTokens.tokenHash, tokenHash), eq(authTokens.kind, kind), isNull(authTokens.usedAt), gt(authTokens.expiresAt, now)))
+  return row !== undefined
+}
+
+/**
+ * Новый пароль по ссылке одной транзакцией: пароль, погашение этой и остальных ссылок сброса, закрытие прежних входов,
+ * новая сессия. Порядок блокировок — строка пользователя, потом ссылки (как у входа): две ссылки одного человека не
+ * ждут друг друга по кругу. Почта считается подтверждённой → пользователь или null (ссылка не годится).
+ */
+export async function resetPassword(db: Db, tokenHash: string, passwordHash: string, session: SessionRow, now: Date) {
   const userId = await db.transaction(async (tx) => {
-    const id = await useLinkToken(tx, tokenHash, 'reset', now)
+    const [link] = await tx.select({ userId: authTokens.userId }).from(authTokens)
+      .where(and(eq(authTokens.tokenHash, tokenHash), eq(authTokens.kind, 'reset')))
+    if (!link) return null
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, link.userId)).for('update')
+    const id = await useLinkToken(tx, tokenHash, 'reset', now) // атомарно: параллельный сброс по той же ссылке опоздает
     if (!id) return null
     await tx.update(users).set({ passwordHash, emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, ${now.toISOString()}::timestamptz)` })
       .where(eq(users.id, id))
+    // остальные ещё живые ссылки сброса этого человека больше не нужны: иначе одна из них закрыла бы новый вход
+    await tx.update(authTokens).set({ usedAt: now })
+      .where(and(eq(authTokens.userId, id), eq(authTokens.kind, 'reset'), isNull(authTokens.usedAt)))
     await tx.delete(sessions).where(eq(sessions.userId, id))
+    await tx.insert(sessions).values({ ...session, userId: id })
     return id
   })
   return userId ? accountById(db, userId) : null

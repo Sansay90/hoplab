@@ -60,5 +60,7 @@ describeDb('роли', () => {
   it('права проверяются раньше тела: гость с кривым телом — 401, а не 422', async () => {
     const { guest } = await people()
     expect((await guest.put('/admin/users/x/role', { role: 'god' })).status).toBe(401)
+    // и битый JSON не разбирается раньше проверки прав
+    expect((await guest.put('/admin/users/x/role', '{"role": ', { 'content-type': 'application/json' })).status).toBe(401)
   })
 })

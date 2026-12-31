@@ -133,6 +133,16 @@ describeDb('вход по почте', () => {
     expect((await c.get('/auth/me')).headers['set-cookie']).toBeUndefined() // раз в час
   })
 
+  it('два одновременных запроса продлевают сессию один раз: Set-Cookie ровно у одного', async () => {
+    const { client } = await setup()
+    const c = client()
+    await c.signup('twice@test.local')
+    await db().execute(sql`update sessions set last_seen_at = now() - interval '2 hours', expires_at = now() + interval '1 day'`)
+    const results = await Promise.all([...Array<unknown>(4)].map(() => c.get('/auth/me')))
+    expect(results.every(r => r.status === 200)).toBe(true)
+    expect(results.filter(r => r.headers['set-cookie'] !== undefined)).toHaveLength(1)
+  })
+
   it('истёкшая сессия — гость', async () => {
     const { client } = await setup()
     const c = client()
@@ -225,6 +235,33 @@ describeDb('вход по почте', () => {
     expect(last?.detail).toMatch(/^слишком много попыток — попробуйте через \d+ мин$/)
   })
 
+  it('параллельные неверные входы не превышают порог: по почте — 10, по адресу — 50', async () => {
+    const { client } = await setup()
+    await client().signup('owner@test.local')
+    const byEmail = await Promise.all([...Array<unknown>(30)].map((_, i) =>
+      client().post('/auth/login', { email: 'owner@test.local', password: `wrong${i}xx` })))
+    expect(byEmail.filter(r => r.status === 401)).toHaveLength(10)
+    expect(byEmail.filter(r => r.status === 429)).toHaveLength(20)
+
+    // разные почты с одного адреса: лимит адреса — 50
+    const byIp = await Promise.all([...Array<unknown>(70)].map((_, i) =>
+      client().post('/auth/login', { email: `nobody${i}@test.local`, password: 'wrongwrong' })))
+    expect(byIp.filter(r => r.status === 401).length).toBe(40) // 10 уже записаны на этот адрес первой пачкой
+    expect(byIp.filter(r => r.status === 429).length).toBe(30)
+  })
+
+  it('параллельные удачные входы резерв возвращают: лимит не тратится', async () => {
+    const { client } = await setup()
+    await client().signup('owner@test.local')
+    for (let round = 0; round < 3; round++) {
+      const ok = await Promise.all([...Array<unknown>(8)].map(() =>
+        client().post('/auth/login', { email: 'owner@test.local', password: 'password123' })))
+      expect(ok.every(r => r.status === 200)).toBe(true) // 24 удачных входа — а лимит 10, он не тратится
+    }
+    for (let i = 0; i < 10; i++) expect((await client().post('/auth/login', { email: 'owner@test.local', password: 'wrongwrong' })).status).toBe(401)
+    expect((await client().post('/auth/login', { email: 'owner@test.local', password: 'wrongwrong' })).status).toBe(429)
+  })
+
   it('удачные входы лимит не тратят', async () => {
     const { client } = await setup()
     await client().signup('owner@test.local')
@@ -249,6 +286,18 @@ describeDb('вход по почте', () => {
     expect(user?.passwordHash).not.toContain('password123')
     const [session] = await db().select().from(sessions)
     expect(session?.tokenHash).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('длина — в знаках, как len() у Python: пароль из 65 эмодзи (130 единиц UTF-16) проходит везде', async () => {
+    const { app, client, outbox } = await setup()
+    const password = '🍺'.repeat(65)
+    expect((await client().signup('emoji@test.local', password)).status).toBe(200)
+    expect((await client().post('/auth/login', { email: 'emoji@test.local', password })).status).toBe(200)
+    await client().post('/auth/forgot', { email: 'emoji@test.local' })
+    expect((await client().post('/auth/reset', { token: outbox.link('reset'), password })).status).toBe(200)
+    expect((await client().post('/auth/login', { email: 'emoji@test.local', password: '🍺'.repeat(129) })).status).toBe(422)
+    const spec = app.swagger() as unknown as { paths: Record<string, { post: { requestBody: { content: { 'application/json': { schema: { properties: Record<string, { maxLength?: number }> } } } } } }> }
+    expect(spec.paths['/api/auth/login']?.post.requestBody.content['application/json'].schema.properties.password?.maxLength).toBe(128)
   })
 
   it('лимиты — в deps: у каждого приложения свои', async () => {
