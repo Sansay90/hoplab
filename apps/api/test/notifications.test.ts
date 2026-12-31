@@ -123,6 +123,22 @@ describeDb('уведомления', () => {
     expect((await owner.get('/notifications')).body).toHaveLength(1) // свой — виден
   })
 
+  it('невидимые уведомления не вытесняют видимые из ленты: видимость — условием запроса, до LIMIT', async () => {
+    const { owner, second } = await people(db())
+    const rid = (await owner.post('/recipes', shortRecipe)).body.id as string // личный рецепт: второму не виден
+    const to = await idOf(second)
+    const day = (n: number) => new Date(Date.UTC(2026, 0, n))
+    await db().insert(notifications).values([
+      { userId: to, kind: 'brew', data: { title: 'Давно', text: 'видно' }, createdAt: day(1) },
+      ...Array.from({ length: 60 }, (_, i) => ({
+        userId: to, kind: 'comment', recipeId: rid, data: { title: 'скрыто', text: 'скрыто' }, createdAt: day(2 + (i % 20)),
+      })),
+    ])
+    const feed = (await second.get('/notifications')).body as { title: string | null }[]
+    expect(feed.map(n => n.title)).toEqual(['Давно'])
+    expect(await unread(second)).toBe(1)
+  })
+
   // test_push_follows_setting
   it('push о комментарии уходит автору по настройке; на сайте — всегда', async () => {
     const { owner, second, pushes } = await people(db())

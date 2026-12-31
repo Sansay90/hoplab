@@ -117,7 +117,8 @@ describeDb('рецепты', () => {
     const read = (await owner.get(`/recipes/${row?.id}`)).body
     expect(read).toMatchObject({ name: 'Старый', hops: [], water: { ratio: null, source: { ca: 0 }, additions: [] }, heat: null })
     expect(read.mash[0].watts).toBeNull()
-    expect((await owner.get('/recipes')).body[0]).toMatchObject({ name: 'Старый', steps: 2, minutes: 120 })
+    // сводка в каталоге — по документу как он хранится: нагрев своей мощностью — ещё один шаг на минуту (как у прежнего сервиса)
+    expect((await owner.get('/recipes')).body[0]).toMatchObject({ name: 'Старый', steps: 3, minutes: 121 })
   })
 
   it('править и удалять — только автору; чужого личного нет ни для кого', async () => {

@@ -13,6 +13,9 @@ import {
 import * as service from './service'
 
 const TAG = 'рецепты'
+/** Тело рецепта: у Python-сервиса предела нет, а Fastify по умолчанию берёт 1 МиБ; ставим столько, сколько пропускает
+ *  nginx (client_max_body_size в deploy/nginx.conf — 12m). */
+const RECIPE_BODY_LIMIT = 12 * 1024 * 1024
 const TOO_BIG = `фото больше ${PHOTO_MAX_BYTES / 1024 / 1024} МБ`
 const BINARY = z.custom<Buffer>().meta({ type: 'string', format: 'binary' })
 
@@ -40,11 +43,13 @@ export const recipeRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/recipes', {
     onRequest: requireUser,
+    bodyLimit: RECIPE_BODY_LIMIT,
     schema: { tags: [TAG], summary: 'Создать рецепт', body: recipeSchema, response: { 200: savedRecipeSchema } },
   }, async request => ({ id: await service.saveRecipe(deps, viewerOf(request), null, request.body) }))
 
   app.put('/recipes/:rid', {
     onRequest: requireUser,
+    bodyLimit: RECIPE_BODY_LIMIT,
     schema: { tags: [TAG], summary: 'Сохранить рецепт', params: ridParams, body: recipeSchema, response: { 200: savedRecipeSchema } },
   }, async request => ({ id: await service.saveRecipe(deps, viewerOf(request), request.params.rid, request.body) }))
 
