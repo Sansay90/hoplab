@@ -46,47 +46,37 @@ describeDb('вход по почте', () => {
     expect(outbox.letters[0]?.subject).toBe('Подтвердите почту — Hoplab')
   })
 
-  it('первый зарегистрировавшийся получает данные, заведённые до входа, только подтвердив почту', async () => {
-    const { client, outbox } = await setup()
+  it('первый зарегистрировавшийся забирает данные, заведённые до входа', async () => {
+    const { client } = await setup()
     const legacyId = randomUUID()
     await db().insert(users).values({ id: legacyId, name: 'Владелец' })
-    const [old] = await db().insert(recipes).values({ userId: legacyId, name: 'Старый рецепт', doc: { name: 'Старый рецепт' } }).returning()
+    await db().insert(recipes).values({ userId: legacyId, name: 'Старый рецепт', doc: { name: 'Старый рецепт' } })
+    const me = (await client().signup('owner@test.local')).body
+    expect(me.id).toBe(legacyId)
+    const second = (await client().signup('second@test.local')).body
+    expect(second.id).not.toBe(legacyId)
+    const roles = await db().select({ id: users.id, role: users.role }).from(users)
+    expect(roles.toSorted((a, b) => (a.id === legacyId ? -1 : b.id === legacyId ? 1 : 0)).map(r => r.role)).toEqual(['admin', 'user'])
+    expect(await db().select().from(recipes).where(eq(recipes.userId, me.id))).toHaveLength(1)
+    // и через API рецептов: забравший видит свой старый рецепт, второй — нет
     const owner = client()
-    const me = (await owner.signup('owner@test.local')).body
-    const token = outbox.link('verify')
-    expect(me.id).not.toBe(legacyId)
-    // до подтверждения почты данные до входа не его: ни в списке, ни по адресу
-    expect((await owner.get('/recipes')).body).toEqual([])
-    expect((await owner.get(`/recipes/${old!.id}`)).status).toBe(404)
-    const second = client()
-    expect((await second.signup('second@test.local')).body.role).toBe('user')
-    const verified = await owner.post('/auth/verify', { token })
-    expect(verified.body).toMatchObject({ id: legacyId, email: 'owner@test.local', role: 'admin', emailVerified: true, passwordReset: false })
-    expect((await owner.get('/auth/me')).body).toMatchObject({ id: legacyId, role: 'admin', name: 'Владелец' }) // сессия переехала
-    const rows = await db().select({ id: users.id, email: users.email, role: users.role }).from(users)
-    expect(rows.toSorted((a, b) => (a.id === legacyId ? -1 : b.id === legacyId ? 1 : 0)).map(r => [r.email, r.role]))
-      .toEqual([['owner@test.local', 'admin'], ['second@test.local', 'user']])
-    // и через API рецептов: получивший видит свой старый рецепт, второй — нет
+    await owner.post('/auth/login', { email: 'owner@test.local', password: 'password123' })
     expect((await owner.get('/recipes')).body.map((r: { name: string; mine: boolean }) => [r.name, r.mine])).toEqual([['Старый рецепт', true]])
     expect((await owner.get('/recipes?mine=true')).body).toHaveLength(1)
-    const again = client()
-    expect((await again.post('/auth/login', { email: 'owner@test.local', password: 'password123' })).body.id).toBe(legacyId)
-    expect((await second.get('/recipes')).body).toEqual([])
+    const other = client()
+    await other.post('/auth/login', { email: 'second@test.local', password: 'password123' })
+    expect((await other.get('/recipes')).body).toEqual([])
   })
 
-  it('ADMIN_EMAILS: администратор получает данные до входа с подтверждением почты', async () => {
-    const { client, outbox } = await setup({ ADMIN_EMAILS: 'boss@test.local' })
+  it('ADMIN_EMAILS: администратор забирает данные до входа', async () => {
+    const { client } = await setup({ ADMIN_EMAILS: 'boss@test.local' })
     const legacyId = randomUUID()
     await db().insert(users).values({ id: legacyId, name: 'Владелец' })
-    const c = client()
-    const boss = (await c.signup('Boss@test.local')).body
-    const token = outbox.link('verify')
-    expect(boss.id).not.toBe(legacyId)
+    const boss = (await client().signup('Boss@test.local')).body
+    expect(boss.id).toBe(legacyId)
     expect((await client().signup('next@test.local')).body.role).toBe('user')
-    expect((await c.post('/auth/verify', { token })).body.id).toBe(legacyId)
     const [row] = await db().select().from(users).where(eq(users.id, legacyId))
-    expect(row).toMatchObject({ role: 'admin', email: 'boss@test.local' })
-    expect(await db().select().from(users).where(eq(users.id, boss.id))).toEqual([])
+    expect(row?.role).toBe('admin')
   })
 
   it('ADMIN_EMAILS: права администратора — только после подтверждения почты', async () => {
@@ -151,15 +141,13 @@ describeDb('вход по почте', () => {
     expect((await client().post('/auth/login', { email: 'plain@test.local', password: 'password123' })).status).toBe(200)
   })
 
-  it('ADMIN_EMAILS: остальные данные до входа не получают и с подтверждённой почтой', async () => {
-    const { client, outbox } = await setup({ ADMIN_EMAILS: 'boss@test.local' })
+  it('ADMIN_EMAILS: остальные данные до входа не забирают', async () => {
+    const { client } = await setup({ ADMIN_EMAILS: 'boss@test.local' })
     const legacyId = randomUUID()
     await db().insert(users).values({ id: legacyId, name: 'Владелец' })
-    const c = client()
-    const first = (await c.signup('first@test.local')).body
+    const first = (await client().signup('first@test.local')).body
     expect(first.role).toBe('user')
-    expect((await c.post('/auth/verify', { token: outbox.link('verify') })).body.id).toBe(first.id)
-    expect(await db().select().from(users).where(eq(users.id, legacyId))).toMatchObject([{ email: null }])
+    expect(first.id).not.toBe(legacyId)
   })
 
   it('в интернете (APP_URL задан) без ADMIN_EMAILS первый — не администратор', async () => {

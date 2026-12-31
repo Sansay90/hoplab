@@ -61,15 +61,6 @@ export function verifyActivatesAdmin(user: Exclude<Actor, null>) {
   return user.role === ADMIN && user.emailVerifiedAt === null
 }
 
-/** Данные, заведённые до входа (учётка без почты, владелец установки «у себя на ПК»), переходят учётке, когда почта
- *  подтверждена (ссылкой из письма или новым паролем по ссылке) и это включает ей права администратора — роль даётся
- *  при регистрации адресу из ADMIN_EMAILS, без списка у себя на ПК — первому. Только если администратора с
- *  подтверждённой почтой ещё нет (takeOverPreLogin в auth/queries.ts повторяет это в SQL — менять вместе): данные
- *  достаются первому администратору установки, а не любому, кого назначат позже. До подтверждения они не видны. */
-export function inheritsPreLoginData(user: Exclude<Actor, null>) {
-  return verifyActivatesAdmin(user)
-}
-
 /** Роль, которую видит сам человек (`/auth/me`): admin — только с правами администратора. */
 export const effectiveRole = (user: Actor): Role => (isAdmin(user) ? ADMIN : USER)
 

@@ -60,8 +60,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function verify(token: string) {
     const me = await $api('/api/auth/verify', { method: 'POST', body: { token } })
-    // своя учётка — та же почта: id сменится, если ей перешли данные до входа (тогда и поток переподключится)
-    if (user.value && (user.value.id === me.id || user.value.email === me.email)) user.value = me
+    if (user.value?.id === me.id) user.value = me
     return me
   }
 

@@ -50,46 +50,30 @@ describeDb('гонки входа', () => {
     expect(await db().select().from(users).where(eq(users.role, 'admin'))).toHaveLength(1)
   })
 
-  /** Токен подтверждения из письма на этот адрес. */
-  const verifyTokenOf = (outbox: ReturnType<typeof createOutbox>, to: string) =>
-    outbox.letters.flatMap(letter => (letter.to === to ? /\/verify\?token=(\S+)/.exec(letter.text)?.[1] ?? [] : []))[0]
-
-  it('одновременные регистрации и подтверждения у себя на ПК: данные до входа достаются ровно одному', async () => {
-    const { client, outbox } = await setup()
+  it('владельца данных до входа забирает ровно одна из одновременных регистраций', async () => {
+    const { client } = await setup()
     const legacyId = randomUUID()
     await db().insert(users).values({ id: legacyId, name: 'Владелец' })
     const results = await many(5, i => client().signup(`u${i}@test.local`))
     expect(results.every(r => r.status === 200)).toBe(true)
-    expect(results.map(r => r.body.id)).not.toContain(legacyId) // регистрация данные до входа не трогает
-    expect(await db().select().from(users).where(eq(users.role, 'admin'))).toHaveLength(1)
-    const verified = await many(5, i => client().post('/auth/verify', { token: verifyTokenOf(outbox, `u${i}@test.local`) }))
-    expect(verified.map(r => r.status)).toEqual(Array<number>(5).fill(200))
-    expect(verified.filter(r => r.body.id === legacyId)).toHaveLength(1)
+    const ids = results.map(r => r.body.id as string)
+    expect(new Set(ids).size).toBe(5) // никто не делит одну строку users
+    expect(ids.filter(id => id === legacyId)).toHaveLength(1)
     const rows = await db().select().from(users)
-    expect(rows).toHaveLength(5)
     expect(rows.filter(r => r.role === 'admin').map(r => r.id)).toEqual([legacyId])
+    expect(rows).toHaveLength(5)
     expect(new Set(rows.map(r => r.email)).size).toBe(5)
   })
 
-  it('два администратора из ADMIN_EMAILS подтверждают одновременно: данные до входа получает один', async () => {
-    const { client, outbox } = await setup({ ADMIN_EMAILS: 'a@test.local,b@test.local' })
+  it('два администратора из ADMIN_EMAILS одновременно: владельца забирает один, второй — новый пользователь', async () => {
+    const { client } = await setup({ ADMIN_EMAILS: 'a@test.local,b@test.local' })
     const legacyId = randomUUID()
     await db().insert(users).values({ id: legacyId, name: 'Владелец' })
-    for (let round = 0; round < 3; round++) {
-      if (round) {
-        await db().delete(users)
-        await db().insert(users).values({ id: legacyId, name: 'Владелец' })
-        outbox.letters.length = 0
-      }
-      const signed = await many(2, i => client().signup(i ? 'b@test.local' : 'a@test.local'))
-      expect(signed.map(r => r.body.id)).not.toContain(legacyId)
-      const verified = await many(2, i => client().post('/auth/verify', { token: verifyTokenOf(outbox, i ? 'b@test.local' : 'a@test.local') }))
-      expect(verified.map(r => r.status)).toEqual([200, 200])
-      expect(verified.filter(r => r.body.id === legacyId)).toHaveLength(1)
-      const rows = await db().select().from(users)
-      expect(rows.map(r => r.role)).toEqual(['admin', 'admin'])
-      expect(rows.map(r => r.email).toSorted()).toEqual(['a@test.local', 'b@test.local'])
-    }
+    const results = await many(2, i => client().signup(i ? 'b@test.local' : 'a@test.local'))
+    expect(results.map(r => r.body.id).toSorted()).not.toContain(undefined)
+    expect(results.filter(r => r.body.id === legacyId)).toHaveLength(1)
+    const rows = await db().select().from(users)
+    expect(rows.map(r => r.role)).toEqual(['admin', 'admin'])
   })
 
   it('одна почта одновременно: одна регистрация, остальные — 400 с русским текстом, не 500', async () => {
@@ -114,13 +98,12 @@ describeDb('гонки входа', () => {
     await failInserts('auth_tokens', async () => {
       expect((await client().signup('owner@test.local')).status).toBe(500)
     })
-    expect(await db().select().from(users)).toMatchObject([{ id: legacyId, email: null, passwordHash: null }])
+    expect(await db().select().from(users).where(eq(users.id, legacyId))).toMatchObject([{ email: null, passwordHash: null }])
     expect(await db().select().from(sessions)).toHaveLength(0)
     expect(outbox.letters).toHaveLength(0)
     const again = await client().signup('owner@test.local') // не «почта уже зарегистрирована»
     expect(again.status).toBe(200)
-    expect(again.body.role).toBe('user') // администратор — с подтверждением почты
-    expect(await db().select().from(users).where(eq(users.role, 'admin'))).toMatchObject([{ email: 'owner@test.local' }])
+    expect(again.body.id).toBe(legacyId)
     expect(outbox.letters).toHaveLength(1)
   })
 

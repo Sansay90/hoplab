@@ -3,10 +3,9 @@
 // Кто администратор. Сервис в интернете (задан APP_URL): ADMIN_EMAILS — почты администраторов, остальные регистрируются
 // пользователями. Установка у себя (APP_URL пуст): без ADMIN_EMAILS администратор — первый зарегистрировавшийся.
 // Регистрация даёт роль, права администратора — только с подтверждённой почтой (isAdmin в access.ts).
-// Данные, заведённые до входа, принадлежат пользователю без почты. Регистрация их не трогает: они переходят учётке,
-// когда подтверждение почты включает ей права администратора (inheritsPreLoginData в access.ts) — так владелец не
-// теряет рецепты и пивоварню, а зарегистрировавшийся раньше него на чужой адрес ничего не получает.
-import { ADMIN, USER, effectiveRole, inheritsPreLoginData, isAdmin, verifyActivatesAdmin } from '../access'
+// Данные, заведённые до входа, принадлежат пользователю без почты: его забирает регистрация администратора (без
+// ADMIN_EMAILS — первая), если других пользователей нет, — так владелец не теряет рецепты и пивоварню.
+import { ADMIN, USER, effectiveRole, isAdmin, verifyActivatesAdmin } from '../access'
 import type { Actor, Role } from '../access'
 import type { Deps } from '../deps'
 import { AppError, Conflict, Forbidden, Invalid, NotFound, TooMany, Unauthorized } from '../errors'
@@ -144,7 +143,7 @@ const STALE_LINK = 'ссылка устарела или уже использо
 
 export interface RegisterInput { email: string; password: string; name?: string | null }
 
-/** Новый пользователь → пользователь и токен сессии. */
+/** Новый пользователь (или владелец данных до входа, если он единственный) → пользователь и токен сессии. */
 export async function register(deps: Auth, input: RegisterInput, source: Source) {
   throttle([deps.limits.signupsByIp, `ip:${source.ip}`])
   const base = siteUrl(deps.config, source) // до записи: без адреса для ссылки регистрировать нельзя
@@ -158,13 +157,15 @@ export async function register(deps: Auth, input: RegisterInput, source: Source)
     throw new Invalid(EMAIL_TAKEN) // дёшево отказываем до scrypt; под блокировкой регистрации проверка повторится
   }
 
-  /** Станет ли регистрирующийся администратором; решается под блокировкой, по свежим данным. */
-  const role = (existing: q.Owner[]): Role | undefined => {
-    if (admins.size > 0) return admins.has(email) ? ADMIN : USER
-    // установка у себя: администратор — первый; до него может быть только владелец данных до входа (учётка без почты)
+  /** Кто станет администратором и чьи данные до входа заберёт эта регистрация; решается под блокировкой, по свежим данным. */
+  const plan = (existing: q.Owner[]): q.RegistrationPlan => {
     const [first] = existing
-    if (local && (existing.length === 0 || (existing.length === 1 && first?.email === null))) return ADMIN
-    return undefined
+    let legacy = existing.length === 1 && first?.email === null ? first : undefined
+    if (!admins.has(email) && (admins.size > 0 || !local)) legacy = undefined // данные до входа забирает только администратор
+    let role: Role | undefined
+    if (admins.size > 0) role = admins.has(email) ? ADMIN : USER
+    else if (local && (legacy !== undefined || existing.length === 0)) role = ADMIN // установка у себя: владелец — администратор
+    return { claim: legacy?.id, role }
   }
 
   const session = newSession(source.userAgent)
@@ -172,7 +173,7 @@ export async function register(deps: Auth, input: RegisterInput, source: Source)
   const saved = await q.registerAccount(
     deps.db,
     { email, passwordHash: await hashPassword(input.password), name: nick, nameKey: nick ? nickKey(nick) : null },
-    role,
+    plan,
     session.row,
     { tokenHash: hashToken(verifyToken), expiresAt: new Date(Date.now() + TOKEN_TTL_MS.verify) },
   )
@@ -219,8 +220,7 @@ export async function login(deps: Auth, input: { email: string; password: string
  * Подтвердить почту по ссылке. current — сессия, с которой пришёл запрос (или null). Если подтверждение включает права
  * администратора (verifyActivatesAdmin), то пришёл запрос с сессии этой же учётки — человек знает пароль и владеет
  * ящиком: отзываются только её остальные сессии; иначе — все сессии и пароль (passwordReset: задать заново через
- * «Забыли пароль»). Обычной учётке — ничего не отзывается. Тогда же учётке переходят данные до входа
- * (inheritsPreLoginData) — ответ уже с id их владельца, сессии учётки переезжают вместе с ней.
+ * «Забыли пароль»). Обычной учётке — ничего не отзывается.
  */
 export async function verifyEmail(deps: Pick<Deps, 'db'>, token: string, current: { userId: string; sessionToken: string } | null) {
   const done = await q.confirmEmail(deps.db, hashToken(token), new Date(), (user) => {
@@ -228,7 +228,7 @@ export async function verifyEmail(deps: Pick<Deps, 'db'>, token: string, current
     return current?.userId === user.id
       ? { keepSession: hashToken(current.sessionToken), dropPassword: false }
       : { keepSession: null, dropPassword: true }
-  }, inheritsPreLoginData)
+  })
   if (!done) throw new Invalid(STALE_LINK)
   return { ...toMe(done.user), passwordReset: done.revoked?.dropPassword ?? false }
 }
@@ -256,8 +256,7 @@ export async function forgot(deps: Auth, emailInput: string, source: Source) {
   }
 }
 
-/** Новый пароль по ссылке из письма: прежние входы закрываются, почта подтверждена (и, как при подтверждении по ссылке,
- *  переходят данные до входа) → пользователь и токен новой сессии. */
+/** Новый пароль по ссылке из письма: прежние входы закрываются → пользователь и токен новой сессии. */
 export async function resetPassword(deps: Auth, input: { token: string; password: string }, source: Source) {
   checkPassword(input.password)
   const now = new Date()
@@ -265,7 +264,7 @@ export async function resetPassword(deps: Auth, input: { token: string; password
   // негодная ссылка отсекается дёшево, до scrypt: поток таких запросов не должен занимать пул потоков
   if (!await q.linkIsAlive(deps.db, tokenHash, 'reset', now)) throw new Invalid(STALE_LINK)
   const session = newSession(source.userAgent)
-  const user = await q.resetPassword(deps.db, tokenHash, await hashPassword(input.password), session.row, now, inheritsPreLoginData)
+  const user = await q.resetPassword(deps.db, tokenHash, await hashPassword(input.password), session.row, now)
   if (!user) throw new Invalid(STALE_LINK) // ссылку успели использовать, пока считался хэш
   return { user, token: session.token }
 }
