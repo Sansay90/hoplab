@@ -251,6 +251,18 @@ describeDb('вход по почте', () => {
     expect(session?.tokenHash).toMatch(/^[0-9a-f]{64}$/)
   })
 
+  it('длина — в знаках, как len() у Python: пароль из 65 эмодзи (130 единиц UTF-16) проходит везде', async () => {
+    const { app, client, outbox } = await setup()
+    const password = '🍺'.repeat(65)
+    expect((await client().signup('emoji@test.local', password)).status).toBe(200)
+    expect((await client().post('/auth/login', { email: 'emoji@test.local', password })).status).toBe(200)
+    await client().post('/auth/forgot', { email: 'emoji@test.local' })
+    expect((await client().post('/auth/reset', { token: outbox.link('reset'), password })).status).toBe(200)
+    expect((await client().post('/auth/login', { email: 'emoji@test.local', password: '🍺'.repeat(129) })).status).toBe(422)
+    const spec = app.swagger() as { paths: Record<string, { post: { requestBody: { content: { 'application/json': { schema: { properties: Record<string, { maxLength?: number }> } } } } } }> }
+    expect(spec.paths['/api/auth/login']?.post.requestBody.content['application/json'].schema.properties.password?.maxLength).toBe(128)
+  })
+
   it('лимиты — в deps: у каждого приложения свои', async () => {
     const outbox = createOutbox()
     const a = await makeApp({}, db(), { mailer: outbox.mailer, limits: createAuthLimits() })

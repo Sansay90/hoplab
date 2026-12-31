@@ -3,19 +3,29 @@ import { z } from 'zod'
 
 const roleSchema = z.enum(['user', 'admin'])
 
+/**
+ * Строка не длиннее max знаков — по кодовым точкам, как len() у Python (а не по единицам UTF-16, как у z.max):
+ * пароль из эмодзи, принятый старым сервисом, не должен отказать на входе. maxLength в OpenAPI — те же знаки.
+ */
+const text = (max: number) => z.string().superRefine((value, ctx) => {
+  if (value.length > max && [...value].length > max) {
+    ctx.addIssue({ code: 'too_big', origin: 'string', maximum: max, inclusive: true, message: `String should have at most ${max} characters` })
+  }
+}).meta({ maxLength: max })
+
 export const credentialsSchema = z.object({
-  email: z.string().max(254),
-  password: z.string().max(128),
+  email: text(254),
+  password: text(128),
 })
 
 export const registerSchema = credentialsSchema.extend({
-  name: z.string().max(40).nullish().describe('ник, необязателен: 3–24 знака, буквы (русские или латинские), цифры, _ и -'),
+  name: text(40).nullish().describe('ник, необязателен: 3–24 знака, буквы (русские или латинские), цифры, _ и -'),
 })
 
-export const nameSchema = z.object({ name: z.string().max(40).describe('новый ник') })
-export const emailSchema = z.object({ email: z.string().max(254) })
-export const tokenSchema = z.object({ token: z.string().max(200).describe('токен из ссылки в письме') })
-export const resetSchema = z.object({ token: z.string().max(200), password: z.string().max(128) })
+export const nameSchema = z.object({ name: text(40).describe('новый ник') })
+export const emailSchema = z.object({ email: text(254) })
+export const tokenSchema = z.object({ token: text(200).describe('токен из ссылки в письме') })
+export const resetSchema = z.object({ token: text(200), password: text(128) })
 export const roleBodySchema = z.object({ role: roleSchema })
 
 export const meSchema = z.object({

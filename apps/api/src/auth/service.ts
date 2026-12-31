@@ -39,7 +39,7 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 /** Почта строчными буквами; Invalid — на адрес не похоже. */
 function normalizeEmail(email: string | null | undefined) {
   const clean = (email ?? '').trim().toLowerCase()
-  if (clean.length > 254 || !EMAIL.test(clean)) throw new Invalid('похоже, в адресе почты ошибка')
+  if ([...clean].length > 254 || !EMAIL.test(clean)) throw new Invalid('похоже, в адресе почты ошибка')
   return clean
 }
 
