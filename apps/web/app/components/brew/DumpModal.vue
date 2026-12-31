@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // «Партия вылита» — веха журнала, причина — по желанию. Партия остаётся в «Моих варках» с меткой, напоминания
 // прекращаются, в «сварили N раз» не идёт (logbook.py). Передумали — удалить запись в журнале.
+import { WlButton, WlDialog, WlField, WlTextarea } from 'legato-ui'
+
 const props = defineProps<{ brewId: string }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ done: [] }>()
@@ -19,17 +21,27 @@ async function save() {
 </script>
 
 <template>
-  <UModal v-model:open="open" title="Партия вылита?" description="Варка останется в журнале с пометкой, напоминания прекратятся.">
-    <template #body>
-      <UFormField label="Причина" hint="необязательно">
-        <UTextarea v-model="reason" autoresize :rows="2" :maxrows="6" maxlength="2000" placeholder="Заражение, посторонний запах…" size="lg" class="w-full" />
-      </UFormField>
-    </template>
+  <WlDialog v-model:visible="open" header="Партия вылита?" width="32rem" fullscreen="mobile">
+    <p class="mb-5 text-base text-muted">Варка останется в журнале с пометкой, напоминания прекратятся.</p>
+    <WlField v-slot="field" label="Причина" optional>
+      <WlTextarea
+        :id="field.inputId"
+        v-model="reason"
+        auto-resize
+        :rows="2"
+        :max-rows="6"
+        maxlength="2000"
+        placeholder="Заражение, посторонний запах…"
+        class="w-full"
+        :aria-describedby="field.ariaDescribedby"
+      />
+    </WlField>
     <template #footer>
-      <div class="flex w-full justify-end gap-2">
-        <UButton label="Отмена" color="neutral" variant="ghost" size="lg" @click="open = false" />
-        <UButton label="Вылито" icon="i-lucide-circle-x" color="error" size="lg" :loading="pending" @click="save" />
-      </div>
+      <WlButton variant="ghost" size="lg" @click="open = false">Отмена</WlButton>
+      <WlButton variant="primary" tone="danger" size="lg" :loading="pending" @click="save">
+        <template #icon><Icon name="i-lucide-circle-x" class="size-5" /></template>
+        Вылито
+      </WlButton>
     </template>
-  </UModal>
+  </WlDialog>
 </template>
