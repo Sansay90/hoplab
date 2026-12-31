@@ -1,5 +1,19 @@
+/* Порядок слоёв: Legato (wl.*) — между базой Tailwind и его утилитами. Preflight (base) не перебивает компоненты
+   Legato, а утилиты раскладки (w-full, flex, gap…) на Wl-компонентах — перебивают их собственные правила.
+   Сброс Legato (styles/reset.css) не подключён: его роль играет preflight Tailwind, а reset ставит body 14px. */
+@layer theme, base, wl, components, utilities;
+
 @import "tailwindcss";
 @import "@nuxt/ui";
+
+/* Legato UI: компоненты и токены (base.css), базовые темы и бренд Hoplab поверх них (legato/*.css из *.theme.json —
+   `pnpm theme`). Тема выбирается атрибутами <html data-wl-theme="legato|legato-dark" data-wl-brand="hoplab">
+   (plugins/legato.ts). Шрифт Legato Sans не подключён: интерфейс остаётся на Fira Sans (@theme ниже). */
+@import "legato-ui/styles/base.css";
+@import "legato-ui/themes/legato.css";
+@import "legato-ui/themes/legato-dark.css";
+@import "./legato/hoplab.css";
+@import "./legato/hoplab-dark.css";
 
 @theme {
   /* интерфейс — Fira Sans; заголовки и цифры — её узкое начертание (длинные названия не слипаются, цифры табличные);
@@ -7,6 +21,8 @@
   --font-sans: "Fira Sans", system-ui, sans-serif;
   --font-display: "Fira Sans Extra Condensed", "Fira Sans", system-ui, sans-serif;
   --font-serif: "Literata", Georgia, serif;
+  /* с этой ширины меню — сбоку, уже — выезжает поверх страницы (как у WlSidebar: 900 px): nav: и max-nav: */
+  --breakpoint-nav: 56.3125rem;
 }
 
 /* нейтральная шкала — тёплая, «солод»: тёмная тема — дуб и бочка, текст — пена (app.config: neutral: 'malt').
@@ -25,17 +41,80 @@
   --color-malt-950: #17110d;
 }
 
-/* светлая тема — тёплый светлый фон вместо чисто белого: белый слепит */
-:root {
-  --ui-bg: var(--ui-color-neutral-50);
-  --ui-bg-muted: var(--ui-color-neutral-100);
+/* Размеры Legato под аудиторию 40+: текст 16 px, кнопки и поля выше и крупнее, поля — во всю ширину колонки
+   (у Legato они ограничены 340 px). Общие для светлой и тёмной темы, поэтому не в *.theme.json. */
+@layer wl.tokens {
+  [data-wl-theme][data-wl-brand="hoplab"] {
+    --wl-font: "Fira Sans", system-ui, sans-serif;
+    --wl-font-heading: "Fira Sans Extra Condensed", "Fira Sans", system-ui, sans-serif;
+    --wl-font-body-size: 16px;
+    --wl-font-body-line-height: 24px;
+    --wl-font-small-size: 14px;
+    --wl-font-small-line-height: 20px;
+    --wl-font-label-size: 15px;
+    --wl-font-label-line-height: 22px;
+    --wl-font-heading-size: 22px;
+    --wl-font-heading-line-height: 28px;
+    --wl-font-subheading-size: 18px;
+    --wl-font-subheading-line-height: 26px;
+    --wl-dimension-btn-font-size: 16px;
+    --wl-dimension-btn-height: 44px;
+    --wl-dimension-btn-height-sm: 36px;
+    --wl-dimension-btn-height-lg: 52px;
+    --wl-dimension-btn-height-xs: 30px;
+    --wl-dimension-btn-pad-x: 16px;
+    --wl-dimension-iconbtn-size-sm: 36px;
+    --wl-dimension-check-size: 20px;
+    --wl-dimension-switch-width: 42px;
+    --wl-dimension-switch-height: 26px;
+    --wl-dimension-badge-height: 22px;
+    --wl-dimension-tag-height: 26px;
+    --wl-dimension-control-max-width: none;
+    --wl-dimension-sidebar-width: 72px;
+    --wl-dimension-sidebar-expanded-width: 256px;
+    --wl-dimension-menu-width: 250px;
+    --wl-card-padding-inline: 20px;
+    --wl-card-padding-block-start: 18px;
+    --wl-card-padding-block-end: 20px;
+  }
 }
 
-/* на тёмном фоне главный текст — цвета пены, а не чисто белый */
-.dark {
-  --ui-bg: var(--ui-color-neutral-900);
-  --ui-bg-muted: var(--ui-color-neutral-800);
-  --ui-text-highlighted: var(--ui-color-neutral-50);
+/* Цвета Nuxt UI берутся из темы Legato: утилиты text-muted, bg-elevated, border-default… на переведённых страницах
+   совпадают с Legato, а непереведённые страницы — в той же палитре. Тёмная тема — та же привязка: значения --wl-*
+   меняет data-wl-theme. Акцент (primary) Nuxt UI остаётся своим — amber из app.config.ts.
+   Когда Nuxt UI уйдёт, утилиты (--text-color-muted и т. п.) переедут в @theme здесь же, с теми же --wl-*. */
+:root, .dark {
+  --ui-bg: var(--wl-bg);
+  --ui-bg-muted: var(--wl-bg-soft);
+  --ui-bg-elevated: var(--wl-bg-soft);
+  --ui-bg-accented: var(--wl-bg-hover);
+  --ui-text-dimmed: var(--wl-text-3);
+  --ui-text-muted: var(--wl-text-2);
+  --ui-text-toned: color-mix(in oklab, var(--wl-text) 55%, var(--wl-text-2));
+  --ui-text: var(--wl-text);
+  --ui-text-highlighted: var(--wl-text);
+  --ui-border: var(--wl-border);
+  --ui-border-muted: var(--wl-border);
+  --ui-border-accented: var(--wl-border-2);
+}
+
+/* Поправки к компонентам Legato — своим подслоем после wl.components: перебивают Legato, но не утилиты Tailwind
+   (class="bg-elevated" на WlCard по-прежнему работает) */
+@layer wl.app {
+  /* карточки — на «приподнятой» поверхности темы, чуть светлее страницы; текст в них — основной, а не приглушённый */
+  .wl-card { background: var(--wl-bg-raised); }
+  .wl-card__content { color: var(--wl-text); }
+
+  /* окна: заголовок крупнее, текст — основной цвет */
+  .wl-dialog__title, .wl-drawer__title { font-size: 1.25rem; }
+  .wl-dialog__content, .wl-drawer__content { color: var(--wl-text); }
+
+  /* тосты — под шапкой страницы, как были тосты Nuxt UI */
+  .wl-toast[data-position="top-right"] { top: 4.5rem; }
+
+  /* боковое меню (AppSidebar) крупнее, чем у Legato по умолчанию: аудитория 40+ */
+  .app-sidebar .wl-nav-item { font-size: 1rem; }
+  .app-sidebar .wl-nav-item__badge { height: 22px; min-width: 22px; font-size: 0.8125rem; }
 }
 
 h1, h2, h3 {

@@ -1,5 +1,6 @@
 // иконки, имена которых собираются динамически (сканер их не видит), + служебные иконки Nuxt UI —
-// всё в клиентском бандле, чтобы интерфейс работал без интернета
+// всё в клиентском бандле, чтобы интерфейс работал без интернета. Иконки — Lucide через @nuxt/icon (<Icon>);
+// компоненты Legato получают их по имени i-lucide-* через WlConfig.icons (plugins/legato.ts)
 const ICONS = [
   'hop', 'wheat', 'flame', 'book-open', 'settings', 'beer', 'wifi', 'wifi-off', 'bell', 'bell-ring', 'bell-off',
   'thermometer', 'timer', 'play', 'pause', 'power', 'droplets', 'waves', 'sliders-horizontal', 'circle-check',
@@ -20,19 +21,25 @@ const ICONS = [
 ].map(n => `lucide:${n}`)
 
 export default defineNuxtConfig({
-  modules: ['@nuxt/eslint', '@nuxt/ui', '@pinia/nuxt', '@vueuse/nuxt', 'nuxt-open-fetch'],
+  // @nuxt/icon, @nuxt/fonts и @nuxtjs/color-mode ставил Nuxt UI — теперь явно: интерфейс переезжает на Legato UI
+  // (docs/design/legato-migration.md), а иконки, шрифты и тема нужны и без Nuxt UI
+  modules: ['@nuxt/eslint', '@nuxt/icon', '@nuxt/fonts', '@nuxtjs/color-mode', '@nuxt/ui', '@pinia/nuxt', '@vueuse/nuxt', 'nuxt-open-fetch'],
   // публичное — каталог и рецепт — рендерится на сервере (превью ссылок, поиск); личное — SPA (routeRules)
   ssr: true,
   devtools: { enabled: false },
   app: {
     head: {
       title: 'Hoplab',
-      htmlAttrs: { lang: 'ru' },
+      // тема Legato: светлая по умолчанию, до первой отрисовки её поправляет скрипт (server/plugins/legato-theme.ts),
+      // дальше — plugins/legato.ts по переключателю темы
+      htmlAttrs: { 'lang': 'ru', 'data-wl-theme': 'legato', 'data-wl-brand': 'hoplab' },
       meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' }],
       link: [{ rel: 'icon', type: 'image/png', href: '/icon-192.png' }],
     },
   },
   css: ['~/assets/css/main.css', 'uplot/dist/uPlot.min.css'],
+  // тема: выбор хранится в localStorage (nuxt-color-mode), класс .dark — для Nuxt UI и Tailwind, data-wl-theme — для Legato
+  colorMode: { classSuffix: '', disableTransition: true },
   runtimeConfig: {
     // куда сервер Nuxt проксирует /api (server/routes/api/[...].ts) — NUXT_API_SERVER
     apiServer: 'http://127.0.0.1:8000',
@@ -74,6 +81,7 @@ export default defineNuxtConfig({
     families: [{ name: 'Fira Sans' }, { name: 'Fira Sans Extra Condensed' }, { name: 'Literata' }],
   },
   icon: {
+    cssLayer: 'base',
     clientBundle: { scan: true, icons: ICONS, sizeLimitKb: 512 },
   },
   // типизированный клиент сервиса: $api и useApi по OpenAPI-схеме (openapi.json, pnpm api:types);

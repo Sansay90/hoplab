@@ -13,15 +13,20 @@
     "test": "vitest run",
     "typecheck": "nuxt typecheck",
     "api:schema": "pnpm --filter @hoplab/api openapi ../web/openapi.json",
-    "api:types": "pnpm api:schema && nuxt prepare"
+    "api:types": "pnpm api:schema && nuxt prepare",
+    "theme": "legato-theme --config app/assets/css/legato/hoplab.theme.json --output app/assets/css/legato/hoplab.css && legato-theme --config app/assets/css/legato/hoplab-dark.theme.json --output app/assets/css/legato/hoplab-dark.css"
   },
   "dependencies": {
     "@hoplab/core": "workspace:*",
     "@iconify-json/lucide": "^1.2.147",
+    "@nuxt/fonts": "^0.14.0",
+    "@nuxt/icon": "^2.6.1",
     "@nuxt/ui": "^4.12.0",
+    "@nuxtjs/color-mode": "^4.0.1",
     "@pinia/nuxt": "^1.0.3",
     "@vueuse/core": "^14.4.0",
     "@vueuse/nuxt": "^14.4.0",
+    "legato-ui": "^1.7.0",
     "nuxt": "^4.1.0",
     "nuxt-open-fetch": "^0.13.9",
     "pinia": "^4.1.0",
