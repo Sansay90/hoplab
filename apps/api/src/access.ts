@@ -47,8 +47,14 @@ export function isAdmin(user: Actor) {
   return user !== null && user.role === ADMIN
 }
 
+/** Виден ли рецепт человеку по id (получатель уведомления, не обязательно вошедший сейчас): опубликованный или свой.
+ *  Лента уведомлений (notifications/queries.ts) повторяет это правило в SQL — менять только вместе. */
+export function canViewAs(userId: string | null, recipe: RecipeAccess) {
+  return recipe.visibility === PUBLIC || (userId !== null && recipe.userId === userId)
+}
+
 export function canView(user: Actor, recipe: RecipeAccess) {
-  return recipe.visibility === PUBLIC || (user !== null && recipe.userId === user.id)
+  return canViewAs(user?.id ?? null, recipe)
 }
 
 export function canEdit(user: Actor, recipe: RecipeAccess) {

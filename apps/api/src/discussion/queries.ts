@@ -2,7 +2,7 @@
 // комментарием (уведомления — раздел notifications), приходит функцией и работает в той же транзакции.
 import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm'
 import { commentVotes, comments, recipes, userAvatars, users } from '../db/schema'
-import type { Db, DbOrTx } from '../db/client'
+import type { Db, DbOrTx, Tx } from '../db/client'
 
 export type CommentRow = typeof comments.$inferSelect
 
@@ -44,11 +44,6 @@ export async function commentWithRecipe(db: Db, id: string) {
   return row ?? null
 }
 
-export async function commentById(db: Db, id: string) {
-  const [row] = await db.select().from(comments).where(eq(comments.id, id))
-  return row ?? null
-}
-
 /** {id комментария: голоса} — сразу по всем. */
 export async function tallyOf(db: Pick<Db, 'select'>, ids: string[]) {
   const out = new Map<string, Tally>()
@@ -72,53 +67,119 @@ export async function votesOf(db: Db, userId: string, ids: string[]) {
   return out
 }
 
+// ── запись под блокировкой строки рецепта ─────────────────────────────────────
+// Порядок блокировок общий с разделом рецептов (recipes/queries.ts, underLock): сначала строка рецепта, потом
+// комментарии. Добавление ответа, удаление и голоса берут её `for update`, правка — `for share`: удаление корня не
+// стирает каскадом только что сохранённый ответ, два удаления последних ответов идут по очереди, голос и правка не
+// попадают в исчезнувший комментарий. Права решает сервис: allow бросает ошибку — транзакция откатывается.
+
+/** Что права знают о рецепте, прочитанном под блокировкой. */
+export interface LockedRecipe {
+  id: string
+  userId: string
+  visibility: string
+}
+
+async function lockRecipe(tx: Tx, id: string, mode: 'share' | 'update'): Promise<LockedRecipe | null> {
+  const [recipe] = await tx.select({ id: recipes.id, userId: recipes.userId, visibility: recipes.visibility }).from(recipes)
+    .where(eq(recipes.id, id)).for(mode)
+  return recipe ?? null
+}
+
+/** Комментарий под блокировкой его рецепта (свежая строка); null — комментария или рецепта уже нет. */
+async function underComment<T>(
+  db: DbOrTx, commentId: string, mode: 'share' | 'update', allow: (comment: CommentRow, recipe: LockedRecipe) => void,
+  write: (tx: Tx, comment: CommentRow, recipe: LockedRecipe) => Promise<T>,
+): Promise<T | null> {
+  const [known] = await db.select({ recipeId: comments.recipeId }).from(comments).where(eq(comments.id, commentId))
+  if (!known) return null
+  return db.transaction(async (tx) => {
+    const recipe = await lockRecipe(tx, known.recipeId, mode)
+    if (!recipe) return null
+    const [comment] = await tx.select().from(comments).where(eq(comments.id, commentId))
+    if (!comment) return null
+    allow(comment, recipe)
+    return write(tx, comment, recipe)
+  })
+}
+
 export interface NewComment {
   recipeId: string
   userId: string
-  parentId: string | null
+  /** Комментарий, на который отвечают (ответ на ответ встанет в ту же ветку). */
+  repliedToId: string | null
   text: string
 }
 
+/** Что известно под блокировкой, пока пишется комментарий: свежий рецепт и тот, кому отвечают. */
+export interface InsertContext {
+  recipe: LockedRecipe
+  repliedTo: CommentRow | null
+}
+
 /** Новый комментарий и всё, что пишется вместе с ним (extra — в той же транзакции, после комментария: ссылки
- *  уведомлений на него требуют, чтобы он уже был). */
+ *  уведомлений на него требуют, чтобы он уже был). 'no_recipe' — рецепта уже нет; 'no_reply_target' — комментария,
+ *  на который отвечали, уже нет; 'other_recipe' — он из другого рецепта. */
 export async function insertComment<T>(
-  db: Db, data: NewComment, extra: (tx: DbOrTx, comment: CommentRow) => Promise<T>,
-): Promise<{ comment: CommentRow; extra: T }> {
+  db: Db, data: NewComment, allow: (recipe: LockedRecipe) => void, extra: (tx: Tx, comment: CommentRow, context: InsertContext) => Promise<T>,
+) {
   return db.transaction(async (tx) => {
-    const [comment] = await tx.insert(comments).values(data).returning()
+    const recipe = await lockRecipe(tx, data.recipeId, 'update')
+    if (!recipe) return 'no_recipe' as const
+    allow(recipe)
+    let repliedTo: CommentRow | null = null
+    if (data.repliedToId) {
+      const [found] = await tx.select().from(comments).where(eq(comments.id, data.repliedToId))
+      if (!found) return 'no_reply_target' as const
+      if (found.recipeId !== data.recipeId) return 'other_recipe' as const
+      repliedTo = found
+    }
+    const [comment] = await tx.insert(comments).values({
+      recipeId: data.recipeId, userId: data.userId, text: data.text, parentId: repliedTo ? repliedTo.parentId ?? repliedTo.id : null,
+    }).returning()
     if (!comment) throw new Error('комментарий не записан')
-    return { comment, extra: await extra(tx, comment) }
+    return { comment: comment, extra: await extra(tx, comment, { recipe, repliedTo }) }
   })
 }
 
-export async function updateText(db: Db, id: string, text: string) {
-  const [row] = await db.update(comments).set({ text, editedAt: new Date() }).where(eq(comments.id, id)).returning()
-  return row ?? null
+/** Новый текст; null — комментария уже нет. */
+export async function updateText(db: DbOrTx, id: string, text: string, allow: (comment: CommentRow, recipe: LockedRecipe) => void) {
+  return underComment(db, id, 'share', allow, async (tx) => {
+    const [row] = await tx.update(comments).set({ text, editedAt: new Date() }).where(eq(comments.id, id)).returning()
+    return row ?? null
+  })
 }
 
 /** Удалить: с ответами — остаётся пустым («комментарий удалён», forget убирает его уведомления), без ответов —
- *  совсем; пустой удалённый родитель без других ответов уходит вместе с последним ответом. */
-export async function removeComment(db: Db, comment: CommentRow, forget: (tx: DbOrTx) => Promise<void>) {
-  await db.transaction(async (tx) => {
+ *  совсем; пустой удалённый родитель без других ответов уходит вместе с последним ответом. Ветка перечитывается под
+ *  блокировкой. null — комментария уже нет. */
+export async function removeComment(
+  db: DbOrTx, id: string, allow: (comment: CommentRow, recipe: LockedRecipe) => void, forget: (tx: Tx, comment: CommentRow) => Promise<void>,
+) {
+  return underComment(db, id, 'update', allow, async (tx, comment) => {
     const [replies] = await tx.select({ n: count() }).from(comments).where(eq(comments.parentId, comment.id))
     if (replies?.n) {
       await tx.update(comments).set({ text: '', deletedAt: new Date() }).where(eq(comments.id, comment.id))
-      await forget(tx)
-      return
+      await forget(tx, comment)
+      return true
     }
     await tx.delete(comments).where(eq(comments.id, comment.id))
-    if (!comment.parentId) return
+    if (!comment.parentId) return true
     const [parent] = await tx.select().from(comments).where(eq(comments.id, comment.parentId))
-    if (!parent?.deletedAt) return
+    if (!parent?.deletedAt) return true
     const [others] = await tx.select({ n: count() }).from(comments)
       .where(and(eq(comments.parentId, parent.id), ne(comments.id, comment.id)))
     if (!others?.n) await tx.delete(comments).where(eq(comments.id, parent.id))
+    return true
   })
 }
 
-/** Голос за комментарий: 0 — снять. Возвращает новые счётчики. */
-export async function saveVote(db: Db, userId: string, commentId: string, value: number): Promise<Tally> {
-  return db.transaction(async (tx) => {
+/** Голос за комментарий: 0 — снять. Возвращает новые счётчики; null — комментария уже нет. Запись и подсчёт — под
+ *  блокировкой рецепта: голоса идут по очереди. */
+export async function saveVote(
+  db: DbOrTx, userId: string, commentId: string, value: number, allow: (comment: CommentRow, recipe: LockedRecipe) => void,
+): Promise<Tally | null> {
+  return underComment(db, commentId, 'update', allow, async (tx) => {
     if (value === 0) {
       await tx.delete(commentVotes).where(and(eq(commentVotes.userId, userId), eq(commentVotes.commentId, commentId)))
     } else {

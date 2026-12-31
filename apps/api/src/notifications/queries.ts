@@ -42,7 +42,8 @@ export async function usersWantingPush(db: DbOrTx, userIds: string[], kind: 'com
   return new Set(rows.map(row => row.id))
 }
 
-/** Свои уведомления: о варках — все, об обсуждении — о рецептах, которые пользователю видны. */
+/** Свои уведомления: о варках — все, об обсуждении — о рецептах, которые пользователю видны. Правило видимости —
+ *  то же, что canViewAs в access.ts (опубликованный или свой); получателей уведомления выбирает по нему discussion. */
 const mine = (userId: string) => and(
   eq(notifications.userId, userId),
   or(eq(notifications.kind, 'brew'), eq(recipes.visibility, 'public'), eq(recipes.userId, userId)),

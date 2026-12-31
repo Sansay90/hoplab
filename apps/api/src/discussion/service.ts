@@ -3,7 +3,7 @@
 // править комментарий — его автору, удалять — ему и администратору. Голос — 1 (нравится) или −1 (не нравится), 0 —
 // снять; за свой комментарий не голосуют. О новом комментарии сообщают автору рецепта и тому, кому ответили.
 // NotFound — рецепта или комментария не видно.
-import { canDeleteComment, canEditComment, canView, canVoteComment } from '../access'
+import { canDeleteComment, canEditComment, canView, canViewAs, canVoteComment } from '../access'
 import { avatarUrl } from '../auth'
 import type { Viewer } from '../auth'
 import type { Deps } from '../deps'
@@ -74,66 +74,97 @@ export interface CommentInput {
 
 const tooOften = (waitS: number) => new TooMany(`слишком часто — попробуйте через ${Math.max(1, Math.round(waitS / 60))} мин`)
 
-/** Написать комментарий или ответ. Не чаще 5 в минуту и 60 в час (лимит считается только по удавшимся). Ответ на ответ
- *  встаёт в ту же ветку: уровень один. Уведомления — в той же транзакции; вкладки и push — после неё. */
+/** Занять место под комментарий сразу в обоих окнах (проверка и учёт — без await между ними, поэтому параллельные
+ *  запросы не проходят на одно и то же свободное место); release возвращает место, если комментарий не записался. */
+function reserve(deps: Pick<Deps, 'limits'>, userId: string) {
+  const key = `user:${userId}`
+  const { commentsBurst, commentsByUser } = deps.limits
+  const wait = Math.max(commentsBurst.wait(key), commentsByUser.wait(key))
+  if (wait) throw tooOften(wait)
+  const marks = [commentsBurst.add(key), commentsByUser.add(key)] as const
+  return () => {
+    commentsBurst.release(key, marks[0])
+    commentsByUser.release(key, marks[1])
+  }
+}
+
+const GONE = 'комментарий не найден'
+
+/** Написать комментарий или ответ. Не чаще 5 в минуту и 60 в час (место резервируется до записи и возвращается, если
+ *  комментарий не записан). Ответ на ответ встаёт в ту же ветку: уровень один. Запись идёт под блокировкой рецепта:
+ *  видимость и получатели уведомлений проверяются по свежей строке — тому, кому рецепт больше не виден (снят с
+ *  публикации), уведомление не создаётся и push не уходит. Уведомления — в той же транзакции; вкладки и push — после. */
 export async function addComment(
   deps: Pick<Deps, 'db' | 'limits' | 'events' | 'pusher'>, viewer: Viewer, rid: string, input: CommentInput,
 ): Promise<Comment> {
-  const key = `user:${viewer.id}`
-  const wait = Math.max(deps.limits.commentsBurst.wait(key), deps.limits.commentsByUser.wait(key))
-  if (wait) throw tooOften(wait)
-  const text = checkText(input.text)
-  const recipe = await getVisibleRecipe(deps, viewer, rid)
-  let parent: q.CommentRow | null = null
-  let repliedTo: q.CommentRow | null = null
-  if (input.parentId) {
-    repliedTo = parent = await visibleComment(deps, viewer, input.parentId)
-    if (parent.recipeId !== recipe.id) throw new Invalid('ответ — только на комментарий этого рецепта')
-    if (parent.parentId !== null) parent = await q.commentById(deps.db, parent.parentId) ?? parent // ответ на ответ — в ветку
+  const release = reserve(deps, viewer.id)
+  try {
+    const text = checkText(input.text)
+    const recipe = await getVisibleRecipe(deps, viewer, rid)
+    let repliedToId: string | null = null
+    if (input.parentId) {
+      const target = await visibleComment(deps, viewer, input.parentId)
+      if (target.recipeId !== recipe.id) throw new Invalid('ответ — только на комментарий этого рецепта')
+      repliedToId = target.id
+    }
+    const saved = await q.insertComment(
+      deps.db, { recipeId: recipe.id, userId: viewer.id, repliedToId, text },
+      (locked) => {
+        if (!canView(viewer, locked)) throw new NotFound('рецепт не найден')
+      },
+      (tx, c, { recipe: locked, repliedTo }) => {
+        const who = viewer.name || 'Неизвестный пивовар'
+        const name = recipe.name || 'Без названия'
+        const body = `${who}: ${excerpt(text, PUSH_TEXT)}`
+        const to = new Map<string, 'comment' | 'reply'>()
+        if (locked.userId !== viewer.id) to.set(locked.userId, 'comment')
+        if (repliedTo && repliedTo.userId !== viewer.id && repliedTo.deletedAt === null) to.set(repliedTo.userId, 'reply')
+        // получает только тот, кому рецепт виден сейчас (той же политикой, что и лента): бывший участник обсуждения
+        // рецепта, снятого с публикации, не узнаёт ни названия, ни текста
+        const items = [...to].filter(([userId]) => canViewAs(userId, locked)).map(([userId, kind]): NewNotice => {
+          const title = kind === 'reply' ? `Вам ответили в рецепте «${name}»` : `Новый комментарий к рецепту «${name}»`
+          return {
+            userId, kind, actorId: viewer.id, recipeId: recipe.id, commentId: c.id, data: { title, text: body },
+            push: { title, body, tag: `comment-${c.id}`, url: commentPath(recipe.id, c.id) },
+          }
+        })
+        return createNotices(tx, items)
+      },
+    )
+    if (saved === 'no_recipe') throw new NotFound('рецепт не найден')
+    if (saved === 'no_reply_target') throw new NotFound(GONE)
+    if (saved === 'other_recipe') throw new Invalid('ответ — только на комментарий этого рецепта')
+    announceNotices(deps, saved.extra)
+    return view(viewer, saved.comment, { id: viewer.id, name: viewer.name, avatarVersion: viewer.avatarVersion, hasAvatar: viewer.hasAvatar }, undefined, undefined)
+  } catch (e) {
+    release()
+    throw e
   }
-
-  const { comment, extra: created } = await q.insertComment(
-    deps.db, { recipeId: recipe.id, userId: viewer.id, parentId: parent?.id ?? null, text },
-    (tx, c) => {
-      const who = viewer.name || 'Неизвестный пивовар'
-      const name = recipe.name || 'Без названия'
-      const body = `${who}: ${excerpt(text, PUSH_TEXT)}`
-      const to = new Map<string, 'comment' | 'reply'>()
-      if (recipe.userId !== viewer.id) to.set(recipe.userId, 'comment')
-      if (repliedTo && repliedTo.userId !== viewer.id && repliedTo.deletedAt === null) to.set(repliedTo.userId, 'reply')
-      const items = [...to].map(([userId, kind]): NewNotice => {
-        const title = kind === 'reply' ? `Вам ответили в рецепте «${name}»` : `Новый комментарий к рецепту «${name}»`
-        return {
-          userId, kind, actorId: viewer.id, recipeId: recipe.id, commentId: c.id, data: { title, text: body },
-          push: { title, body, tag: `comment-${c.id}`, url: commentPath(recipe.id, c.id) },
-        }
-      })
-      return createNotices(tx, items)
-    },
-  )
-  announceNotices(deps, created)
-  deps.limits.commentsBurst.add(key)
-  deps.limits.commentsByUser.add(key)
-  return view(viewer, comment, { id: viewer.id, name: viewer.name, avatarVersion: viewer.avatarVersion, hasAvatar: viewer.hasAvatar }, undefined, undefined)
 }
 
-/** Изменить свой неудалённый комментарий. */
+/** Изменить свой неудалённый комментарий. Права — по свежим строкам, под блокировкой рецепта. */
 export async function editComment(deps: Context, viewer: Viewer, cid: string, text: string): Promise<Comment> {
   const plain = checkText(text)
-  const found = await visibleComment(deps, viewer, cid)
-  if (!canEditComment(viewer, found)) throw new Forbidden('изменить можно только свой комментарий')
-  const saved = await q.updateText(deps.db, found.id, plain)
-  if (!saved) throw new NotFound('комментарий не найден')
+  const id = parseId(cid)
+  if (!id) throw new NotFound(GONE)
+  const saved = await q.updateText(deps.db, id, plain, (comment, recipe) => {
+    if (!canView(viewer, recipe)) throw new NotFound(GONE)
+    if (!canEditComment(viewer, comment)) throw new Forbidden('изменить можно только свой комментарий')
+  })
+  if (!saved) throw new NotFound(GONE)
   const [who, tally, mine] = await Promise.all([q.authorOf(deps.db, saved.userId), q.tallyOf(deps.db, [saved.id]), q.votesOf(deps.db, viewer.id, [saved.id])])
-  if (!who) throw new NotFound('комментарий не найден')
+  if (!who) throw new NotFound(GONE)
   return view(viewer, saved, who, tally.get(saved.id), mine.get(saved.id))
 }
 
 /** Удалить: свой — автору, любой — администратору. С ответами остаётся пустым, без ответов — совсем. */
 export async function deleteComment(deps: Context, viewer: Viewer, cid: string) {
-  const found = await visibleComment(deps, viewer, cid)
-  if (!canDeleteComment(viewer, found)) throw new Forbidden('удалить можно только свой комментарий')
-  await q.removeComment(deps.db, found, tx => forgetNotices(tx, found.id))
+  const id = parseId(cid)
+  const deleted = id && await q.removeComment(deps.db, id, (comment, recipe) => {
+    if (!canView(viewer, recipe)) throw new NotFound(GONE)
+    if (!canDeleteComment(viewer, comment)) throw new Forbidden('удалить можно только свой комментарий')
+  }, (tx, comment) => forgetNotices(tx, comment.id))
+  if (!deleted) throw new NotFound(GONE)
 }
 
 // ── голоса ────────────────────────────────────────────────────────────────────
@@ -141,8 +172,12 @@ export async function deleteComment(deps: Context, viewer: Viewer, cid: string) 
 /** Голос за комментарий: 1 — нравится, −1 — не нравится, 0 — снять. Не за свой и не за удалённый. */
 export async function voteComment(deps: Context, viewer: Viewer, cid: string, value: number): Promise<Votes> {
   checkVote(value)
-  const found = await visibleComment(deps, viewer, cid)
-  if (!canVoteComment(viewer, found)) throw new Forbidden('за свой комментарий голосовать нельзя')
-  if (found.deletedAt !== null) throw new Invalid('комментарий удалён')
-  return { ...await q.saveVote(deps.db, viewer.id, found.id, value), vote: value }
+  const id = parseId(cid)
+  const tally = id && await q.saveVote(deps.db, viewer.id, id, value, (comment, recipe) => {
+    if (!canView(viewer, recipe)) throw new NotFound(GONE)
+    if (!canVoteComment(viewer, comment)) throw new Forbidden('за свой комментарий голосовать нельзя')
+    if (comment.deletedAt !== null) throw new Invalid('комментарий удалён')
+  })
+  if (!tally) throw new NotFound(GONE)
+  return { ...tally, vote: value }
 }

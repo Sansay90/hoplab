@@ -79,7 +79,8 @@ export function announceNotices(deps: Pick<Deps, 'events' | 'pusher'>, created: 
 
 /** Записать и сразу сообщить — когда уведомление не связано с транзакцией (иначе createNotices + announceNotices). */
 export async function notify(deps: Pick<Deps, 'db' | 'events' | 'pusher'>, items: NewNotice[]) {
-  const created = await createNotices(deps.db, items)
+  // запись пачки и чтение настроек — в одной транзакции: сбой посередине не оставит половину пачки
+  const created = await deps.db.transaction(tx => createNotices(tx, items))
   announceNotices(deps, created)
   return created
 }
