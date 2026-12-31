@@ -2,6 +2,8 @@
 import type { ButtonProps } from '@nuxt/ui'
 import type { NextActionId, Tone } from '~/utils/brew'
 
+// brewId — карточка на странице партии: «Запустить рецепт» запускает программу именно этой партии
+const props = defineProps<{ brewId?: string }>()
 const brewery = useBreweryStore()
 const { exec, pending } = useCommand()
 const confirm = useConfirm()
@@ -39,7 +41,7 @@ async function startRecipe() {
     confirmLabel: 'Запустить',
     confirmIcon: 'i-lucide-play',
   })
-  if (ok) await exec(brewery.startRecipe, 'Рецепт запущен')
+  if (ok) await exec(() => brewery.startRecipe(props.brewId), 'Рецепт запущен')
 }
 
 /** Как выглядит и что делает каждое действие, которое может предложить «Дальше». */

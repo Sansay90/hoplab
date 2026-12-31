@@ -1,14 +1,10 @@
-import type { BrewEvent } from '~/types'
+import { RING_MS, RING_TIMES, SOUND_KINDS, type SoundKind } from '~/utils/bell'
 
 // Файлы — public/sounds/*.mp3, генерирует scripts/sounds.py (маримба с реверберацией).
 // Сигнал звучит один раз; повтор — ring: общее правило для всех напоминаний — не больше RING_TIMES раз, дальше тишина,
-// даже если не подтвердили (подсказка пивоварни, закладка, конец шага).
-const KINDS = ['alert', 'addition', 'end', 'problem'] as const
-export type SoundKind = typeof KINDS[number]
-
+// даже если не подтвердили (конец шага). Звук событий варки и повтор подсказки пивоварни — плагин уведомлений
+// по правилам utils/bell.ts.
 const VOLUME = 0.8
-export const RING_TIMES = 4
-const RING_MS = 4_000
 
 /** Звуковые сигналы. Браузер разрешает звук только после жеста пользователя — первый клик «будит» его. */
 export const useSound = createSharedComposable(() => {
@@ -26,7 +22,7 @@ export const useSound = createSharedComposable(() => {
 
   /** Скачать и декодировать звуки один раз — дальше они играют без задержки. */
   function load(c: AudioContext) {
-    loading ??= Promise.all(KINDS.map(async (kind) => {
+    loading ??= Promise.all(SOUND_KINDS.map(async (kind) => {
       const data = await fetch(`${base}sounds/${kind}.mp3`).then(r => r.arrayBuffer())
       buffers.set(kind, await c.decodeAudioData(data))
     })).then(() => {}, () => { loading = null })   // не вышло — попробуем при следующем сигнале
@@ -51,7 +47,7 @@ export const useSound = createSharedComposable(() => {
   }
 
   /** Сигнал с повтором раз в RING_MS, всего не больше RING_TIMES раз; played — сколько уже прозвучало (первый
-   *  сигнал сыграл forEvent). Возвращает «хватит» — подтвердили или ушли со страницы. */
+   *  сигнал уже сыграл). Возвращает «хватит» — подтвердили или ушли со страницы. */
   function ring(kind: SoundKind, played = 0) {
     let left = RING_TIMES - played
     let timer: ReturnType<typeof setInterval> | undefined
@@ -64,17 +60,10 @@ export const useSound = createSharedComposable(() => {
     return () => clearInterval(timer)
   }
 
-  function forEvent(e: BrewEvent) {
-    if (e.kind === 'alert') play('alert')
-    else if (e.kind === 'addition') play('addition')
-    else if (e.kind === 'end') play('end')
-    else if (e.kind === 'error' || e.kind === 'offline') play('problem')
-  }
-
   function toggle() {
     prefs.sound = !prefs.sound
     if (prefs.sound) play('addition')
   }
 
-  return { enabled: computed(() => prefs.sound), play, ring, forEvent, toggle }
+  return { enabled: computed(() => prefs.sound), play, ring, toggle }
 })

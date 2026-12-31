@@ -15,6 +15,7 @@ import { agentByToken } from './agents'
 import type { AgentRow } from './agents'
 import {
   ackQuery, additionParams, confirmQuery, flowSchema, historyQuery, limitsSchema, manualSchema, onOffSchema, settingsUpdateSchema, snapshotSchema,
+  startRecipeQuery,
 } from './schemas'
 import * as service from './service'
 import { watchHub } from './watch'
@@ -27,7 +28,10 @@ const ok = { 200: okSchema }
 
 const bearer = (header: string | undefined) => (header ?? '').replace(/^Bearer /, '').trim()
 
-export const breweryRoutes: FastifyPluginAsyncZod = async (app) => {
+/** batchForStart — проверка партии для «Запустить» со страницы партии (раздел партий, передаёт buildApp). */
+export interface BreweryRoutesOptions { batchForStart: service.BatchForStart }
+
+export const breweryRoutes: FastifyPluginAsyncZod<BreweryRoutesOptions> = async (app, options) => {
   const { deps } = app
   const { hub, limits } = deps
   await app.register(websocket, {
@@ -151,6 +155,7 @@ export const breweryRoutes: FastifyPluginAsyncZod = async (app) => {
   })
 
   app.post('/recipe/start', {
-    onRequest: requireUser, schema: { tags: ['рецепты'], summary: 'Запустить рецепт пивоварни', response: ok },
-  }, request => service.breweryCommand(deps, viewerOf(request), 'startRecipe', {}))
+    onRequest: requireUser,
+    schema: { tags: ['рецепты'], summary: 'Запустить рецепт пивоварни', querystring: startRecipeQuery, response: ok },
+  }, request => service.startRecipe(deps, viewerOf(request), request.query.brew, options.batchForStart))
 }

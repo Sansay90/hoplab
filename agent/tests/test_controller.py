@@ -1,7 +1,7 @@
 """Контроллер на имитации пивоварни: команды, варка, таймер и закладки, перезапуск агента."""
 import pytest
 
-from agent.controller import Controller
+from agent.controller import Conflict, Controller
 from agent.state import Memory
 
 from .conftest import eventually
@@ -71,6 +71,40 @@ def test_start_recipe_sequence(idle, brewery):
     upload(idle)
     assert idle.cmd_start_recipe().result(timeout=2)["ok"]
     assert brewery.writes[-3:] == [{"1": True}, {"101": 1}, {"2": True}]
+
+
+def test_start_recipe_checks_brew(idle, brewery):
+    """Старт со страницы партии: в пивоварне программа другой партии — Conflict, в пивоварню ничего не записано."""
+    upload(idle, {**PROGRAM, "brewId": "batch-b"})
+    before = len(brewery.writes)
+    with pytest.raises(Conflict, match="программа другой партии"):
+        idle.cmd_start_recipe("batch-a")
+    assert len(brewery.writes) == before
+    assert idle.cmd_start_recipe("batch-b").result(timeout=2)["ok"]
+    assert brewery.writes[-3:] == [{"1": True}, {"101": 1}, {"2": True}]
+
+
+def test_start_recipe_without_brew_starts_what_is_loaded(idle, brewery):
+    upload(idle, {**PROGRAM, "brewId": "batch-b"})
+    assert idle.cmd_start_recipe().result(timeout=2)["ok"]                # без партии — как раньше
+    assert brewery.writes[-1] == {"2": True}
+
+
+def test_start_recipe_program_replaced_during_power_on(idle, brewery, monkeypatch):
+    """Программу заменили, пока пивоварня включалась: старт не пишется, итог — 409."""
+    upload(idle, {**PROGRAM, "brewId": "batch-a"})
+    real = idle._check_brew
+    calls = []
+
+    def check(brew_id):
+        calls.append(brew_id)
+        if len(calls) == 2:                                            # перед самим стартом
+            idle.active = {**idle.active, "program": {**idle.active["program"], "brewId": "batch-b"}}
+        real(brew_id)
+    monkeypatch.setattr(idle, "_check_brew", check)
+    res = idle.cmd_start_recipe("batch-a").result(timeout=2)
+    assert res["ok"] is False and res["status"] == 409 and "другой партии" in res["error"]
+    assert {"2": True} not in brewery.writes
 
 
 def test_program_names_the_brew(idle, brewery, recorder):

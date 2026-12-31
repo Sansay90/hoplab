@@ -47,7 +47,7 @@ const date = (t: number) => new Date(t * 1000).toLocaleDateString('ru-RU', { day
                   {{ u.email }}<span v-if="u.id === auth.user?.id" class="font-normal text-muted">{{ SEP }}вы</span>
                 </div>
                 <div class="num text-sm text-muted">
-                  с {{ date(u.createdAt) }}{{ SEP }}{{ u.recipes }} {{ plural(u.recipes, 'рецепт', 'рецепта', 'рецептов') }}{{ SEP }}{{ u.emailVerified ? 'почта подтверждена' : 'почта не подтверждена' }}
+                  с {{ date(u.createdAt) }}{{ SEP }}{{ u.recipes }} {{ plural(u.recipes, 'рецепт', 'рецепта', 'рецептов') }}{{ SEP }}{{ u.emailVerified ? 'почта подтверждена' : u.role === 'admin' ? 'почта не подтверждена — права появятся после подтверждения' : 'почта не подтверждена' }}
                 </div>
               </div>
               <USelect :model-value="u.role" :items="ROLES" class="w-44" aria-label="Роль" @update:model-value="v => setRole(u, v as Role)" />

@@ -45,7 +45,8 @@ describeDb('гонки входа', () => {
     const { client } = await setup()
     const results = await many(6, i => client().signup(`u${i}@test.local`))
     expect(results.every(r => r.status === 200)).toBe(true)
-    expect(results.filter(r => r.body.role === 'admin')).toHaveLength(1)
+    // роль выдана одному; права у него появятся с подтверждением почты — пока все видят себя пользователями
+    expect(results.filter(r => r.body.role === 'admin')).toHaveLength(0)
     expect(await db().select().from(users).where(eq(users.role, 'admin'))).toHaveLength(1)
   })
 
@@ -58,8 +59,8 @@ describeDb('гонки входа', () => {
     const ids = results.map(r => r.body.id as string)
     expect(new Set(ids).size).toBe(5) // никто не делит одну строку users
     expect(ids.filter(id => id === legacyId)).toHaveLength(1)
-    expect(results.filter(r => r.body.role === 'admin')).toHaveLength(1)
     const rows = await db().select().from(users)
+    expect(rows.filter(r => r.role === 'admin').map(r => r.id)).toEqual([legacyId])
     expect(rows).toHaveLength(5)
     expect(new Set(rows.map(r => r.email)).size).toBe(5)
   })
@@ -71,8 +72,8 @@ describeDb('гонки входа', () => {
     const results = await many(2, i => client().signup(i ? 'b@test.local' : 'a@test.local'))
     expect(results.map(r => r.body.id).toSorted()).not.toContain(undefined)
     expect(results.filter(r => r.body.id === legacyId)).toHaveLength(1)
-    expect(results.every(r => r.body.role === 'admin')).toBe(true)
-    expect(await db().select().from(users)).toHaveLength(2)
+    const rows = await db().select().from(users)
+    expect(rows.map(r => r.role)).toEqual(['admin', 'admin'])
   })
 
   it('одна почта одновременно: одна регистрация, остальные — 400 с русским текстом, не 500', async () => {
@@ -211,8 +212,9 @@ describeDb('гонки входа', () => {
     const [a, b] = [client(), client()]
     const meA = (await a.signup('a@test.local')).body
     const meB = (await b.signup('b@test.local')).body
-    const promote = () => db().update(users).set({ role: 'admin' }).where(eq(users.id, meB.id))
-    await promote()
+    // права администратора — с подтверждённой почтой
+    await db().update(users).set({ emailVerifiedAt: new Date() })
+    await db().update(users).set({ role: 'admin' }).where(eq(users.id, meB.id))
     return { a, b, meA, meB, reset: async () => {
       await db().update(users).set({ role: 'admin' })
     } }

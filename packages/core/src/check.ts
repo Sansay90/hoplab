@@ -107,8 +107,10 @@ export function deviceProgram(recipeId: string, r: ProgramSource & Pick<RecipeIn
   return { program: { recipeId, brewId, name: r.name || '', steps: filled, timers, slots: additionSlots(r) } }
 }
 
-/** Что не так с рецептом при сохранении: закладки, затем программа (рецепт без программы сохранить можно — черновик,
- *  импорт; загрузить в пивоварню нельзя). null — можно сохранять. */
-export function checkRecipe(r: Pick<RecipeInput, 'boil' | 'hops' | 'miscs' | 'fermentables' | 'mash' | 'heat'>, l: Limits): string | null {
+/** Что не так с рецептом при сохранении: название (не пустое и не из одних пробелов), закладки, затем программа
+ *  (рецепт без программы сохранить можно — черновик, импорт; загрузить в пивоварню нельзя). null — можно сохранять.
+ *  Схема рецепта пустое название пропускает: по ней же читаются сохранённые раньше документы. */
+export function checkRecipe(r: Pick<RecipeInput, 'name' | 'boil' | 'hops' | 'miscs' | 'fermentables' | 'mash' | 'heat'>, l: Limits): string | null {
+  if (!r.name.trim()) return 'нужно название рецепта'
   return checkBoilItems(r) ?? (programOf(r).length ? checkProgram(r, l) : null)
 }

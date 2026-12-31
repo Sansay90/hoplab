@@ -92,6 +92,14 @@ describe('checkRecipe', () => {
     expect(checkRecipe(recipe({ hops: [{ name: 'A' }] }), LIMITS)).toContain('«A»')
     expect(checkRecipe(recipe({ mash: [{ temp: 120, minutes: 10 }] }), LIMITS)).toContain('температура 120')
   })
+
+  it('название обязательно: пустое и из одних пробелов — отказ, первым', () => {
+    expect(checkRecipe(recipe({ name: '' }), LIMITS)).toBe('нужно название рецепта')
+    expect(checkRecipe(recipe({ name: ' \t ', hops: [{ name: 'A' }] }), LIMITS)).toBe('нужно название рецепта')
+    expect(checkRecipe(recipe({ name: ' Ж ' }), LIMITS)).toBeNull()
+    // читать сохранённый раньше документ с пустым названием схема по-прежнему может
+    expect(recipeSchema.parse({ name: '' }).name).toBe('')
+  })
 })
 
 describe('программа для агента (deviceProgram, build_program у Python)', () => {

@@ -29,7 +29,7 @@ export const snapshotSchema = z.object({
   online: z.boolean(),
   brewId: z.string().nullish().describe('идущая варка пивоварни — её партия'),
   power: z.boolean(),
-  running: z.boolean(),
+  running: z.boolean().describe('DP 2 «старт» как есть: пивоварня не снимает его ни в конце программы, ни при выключении — идёт ли программа, смотреть по status'),
   status: z.union([z.enum(['idle', 'paused', 'running']), z.int()]).nullish(),
   mode: z.union([z.enum(['manual', 'recipe']), z.int()]).nullish(),
   temp: z.number().nullish(),
@@ -46,7 +46,8 @@ export const snapshotSchema = z.object({
   settings: settingsSchema,
   deviceRecipe: deviceRecipeSchema.nullish(),
   additions: z.array(additionSlotSchema),
-  additionsPending: z.array(additionSlotSchema).describe('закладки, о которых напомнили, — ждут «Заложил»'),
+  additionsPending: z.array(additionSlotSchema)
+    .describe('закладки, о которых напомнили, — ждут «Заложил»; после конца программы остаются (и «в конце кипячения» — по её концу), пока не заложили или не загрузили и не запустили новую'),
   energy: energySchema,
 }).meta({ id: 'Snapshot' })
 
@@ -79,6 +80,10 @@ export const historyQuery = z.object({
 export const confirmQuery = z.object({
   device: z.string().max(64).optional().describe('пивоварня, от которой подсказка (кнопка в push)'),
   alert: z.string().max(64).optional().describe('какую подсказку подтверждаем (кнопка в push)'),
+})
+/** Старт со страницы партии (необязательно: без параметра — как раньше): какую партию пивовар запускает. */
+export const startRecipeQuery = z.object({
+  brew: z.string().max(64).optional().describe('партия, программу которой запускаем (страница партии)'),
 })
 export const ackQuery = z.object({
   device: z.string().max(64).optional().describe('пивоварня, от которой закладка (кнопка в push)'),

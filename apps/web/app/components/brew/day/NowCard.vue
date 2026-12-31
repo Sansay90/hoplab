@@ -117,7 +117,7 @@ async function upload() {
   <div v-if="view.byBrewery" class="grid gap-4 sm:gap-6 lg:grid-cols-2">
     <BrewNowCard />
     <!-- замеры шага пивоварни — в «Дальше», под таймером: места там хватает -->
-    <BrewNextCard>
+    <BrewNextCard :brew-id="brew.id">
       <template v-if="step.measures.length" #default>
         <div class="text-xs font-medium tracking-wider text-dimmed uppercase">Замеры{{ SEP }}{{ step.name }}</div>
         <ul v-if="step.details.length" class="mt-2 space-y-1 text-base text-toned">
@@ -209,6 +209,6 @@ async function upload() {
         </div>
       </UCard>
     </div>
-    <BrewNextCard v-else-if="breweryIdle && loaded" class="h-full" />
+    <BrewNextCard v-else-if="breweryIdle && loaded" :brew-id="brew.id" class="h-full" />
   </div>
 </template>

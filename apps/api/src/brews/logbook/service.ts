@@ -33,6 +33,8 @@ const NOT_FOUND = 'варка не найдена'
 const RUNNING_DELETE = 'варка на пивоварне ещё идёт — удалить можно после её конца'
 const RUNNING_FINISH = 'программа пивоварни ещё идёт — закончить день можно после неё'
 const RUNNING_DUMP = 'программа пивоварни ещё идёт — отметить можно после её конца'
+const UPLOADED_FINISHED = 'варочный день этой партии уже закончен — программа осталась в пивоварне, запускать её не нужно'
+const UPLOADED_GONE = 'партию удалили — программа осталась в пивоварне, запускать её не нужно'
 /** Сколько запрос записи шага ждёт проход таймеров партии (запись уже в базе): проход за чужим замком доделается сам. */
 const STEP_TIMERS_WAIT_MS = 2000
 
@@ -302,11 +304,19 @@ export async function batchForUpload(deps: Store, viewer: Viewer, bid: string) {
   return { brewId: b.id, recipeId: b.recipeId, equipmentId: b.equipmentId, recipe }
 }
 
+/** Партия, которую запускают со страницы партии (POST /recipe/start?brew=): своя — иначе 404, как несуществующая;
+ *  варочный день позади — 409 (программа такой партии могла остаться в пивоварне после отказа загрузки) → id. */
+export async function batchForStart(deps: Store, viewer: Viewer, bid: string) {
+  const b = await ownBrew(deps, viewer, bid)
+  if (b.dayEndedAt !== null) throw new Conflict('варочный день этой партии позади — запускать её программу не нужно')
+  return b.id
+}
+
 /** Загрузить программу рецепта партии в свою пивоварню (POST /brews/{bid}/upload, upload_brew и Brewery.program у
  *  Python): программа несёт id партии — запущенная, она идёт варкой в эту партию. Шагу без мощности — потолок модели;
  *  пивоварня программу не примет — 400; варочный день позади — 409; агента нет на связи — 503. Партия посчитана под
  *  оборудование, которое привязано к другой пивоварне, чем та, которой сейчас управляет сайт, — 409: программа под одну
- *  пивоварню не уходит на другую. */
+ *  пивоварню не уходит на другую. Пока команда шла, партию закончили или удалили — 409 (программа в пивоварне остаётся). */
 export async function uploadBatch(deps: Pick<Deps, 'db' | 'hub'>, viewer: Viewer, bid: string) {
   const { brewId, recipeId, equipmentId, recipe } = await batchForUpload(deps, viewer, bid)
   const device = await controlledDevice(deps, viewer.id)
@@ -314,5 +324,11 @@ export async function uploadBatch(deps: Pick<Deps, 'db' | 'hub'>, viewer: Viewer
   if (planned && planned !== device) throw new Conflict('партия рассчитана на другую пивоварню — загрузить можно только в неё')
   const built = deviceProgram(recipeId ?? '', recipe, brewId, await limitsOf(deps, device))
   if ('error' in built) throw new Invalid(built.error)
-  return runCommand(deps.hub, device, 'upload', { program: { ...built.program } })
+  const done = await runCommand(deps.hub, device, 'upload', { program: { ...built.program } })
+  // пока команда шла к агенту, партию могли закончить или удалить: перечитываем под замком строки партии (его же
+  // берут «закончить день» и удаление). Программу из пивоварни не убираем — говорим, что запускать её не нужно
+  const after = await q.changeBrew(deps.db, brewId, brew => (brew.dayEndedAt !== null ? 'refused' : null))
+  if (after === 'gone') throw new Conflict(UPLOADED_GONE)
+  if (after === 'refused') throw new Conflict(UPLOADED_FINISHED)
+  return done
 }

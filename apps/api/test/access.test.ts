@@ -1,6 +1,6 @@
 // Права на рецепты (service/app/access.py): гость, автор, чужой пользователь, администратор.
 import { describe, expect, it } from 'vitest'
-import { PRIVATE, PUBLIC, canEdit, canManageEquipment, canModerate, canPublish, canView, isAdmin } from '../src/access'
+import { PRIVATE, PUBLIC, canEdit, canManageEquipment, canModerate, canPublish, canView, effectiveRole, isAdmin } from '../src/access'
 import type { Actor, RecipeAccess } from '../src/access'
 import { parseId } from '../src/ids'
 
@@ -12,9 +12,13 @@ const pub: RecipeAccess = { userId: 'a', visibility: PUBLIC }
 const priv: RecipeAccess = { userId: 'a', visibility: PRIVATE }
 
 describe('права', () => {
-  it('администратор — только по роли', () => {
+  it('администратор — роль admin и подтверждённая почта', () => {
     expect(isAdmin(admin)).toBe(true)
     expect([isAdmin(author), isAdmin(null)]).toEqual([false, false])
+    const unverified = user('x', 'admin', false)
+    expect(isAdmin(unverified)).toBe(false)
+    expect(canModerate(unverified, pub)).toBe(false)
+    expect([effectiveRole(admin), effectiveRole(unverified), effectiveRole(author)]).toEqual(['admin', 'user', 'user'])
   })
 
   it('смотреть: опубликованное — все, личное — только автор, даже администратор не видит чужое личное', () => {

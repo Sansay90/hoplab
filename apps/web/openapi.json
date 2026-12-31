@@ -3043,7 +3043,8 @@
             "type": "boolean"
           },
           "running": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "DP 2 «старт» как есть: пивоварня не снимает его ни в конце программы, ни при выключении — идёт ли программа, смотреть по status"
           },
           "status": {
             "anyOf": [
@@ -3193,7 +3194,7 @@
             "items": {
               "$ref": "#/components/schemas/AdditionSlot"
             },
-            "description": "закладки, о которых напомнили, — ждут «Заложил»"
+            "description": "закладки, о которых напомнили, — ждут «Заложил»; после конца программы остаются (и «в конце кипячения» — по её концу), пока не заложили или не загрузили и не запустили новую"
           },
           "energy": {
             "$ref": "#/components/schemas/Energy"
@@ -3355,6 +3356,52 @@
           "loc",
           "msg",
           "type"
+        ]
+      },
+      "Verified": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "description": "ник — его видят все; нет — «Неизвестный пивовар»",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatar": {
+            "description": "адрес аватара; нет — интерфейс рисует бокал",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          },
+          "passwordReset": {
+            "type": "boolean",
+            "description": "пароль и входы отозваны — задать пароль заново через «Забыли пароль»"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "emailVerified",
+          "role",
+          "passwordReset"
         ]
       },
       "VisibilityIn": {
@@ -3831,7 +3878,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Me"
+                  "$ref": "#/components/schemas/Verified"
                 }
               }
             }
@@ -6454,6 +6501,18 @@
         "tags": [
           "рецепты"
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "in": "query",
+            "name": "brew",
+            "required": false,
+            "description": "партия, программу которой запускаем (страница партии)"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -6461,6 +6520,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }

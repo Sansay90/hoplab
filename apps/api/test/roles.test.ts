@@ -45,13 +45,19 @@ describeDb('роли', () => {
   })
 
   it('смена роли; последнего администратора не разжаловать', async () => {
-    const { owner, second } = await people()
+    const { owner, second, outbox } = await people()
     const users = (await owner.get('/admin/users')).body as { id: string; email: string }[]
     const me = (await owner.get('/auth/me')).body
     expect((await owner.put(`/admin/users/${me.id}/role`, { role: 'user' })).status).toBe(409) // последний администратор
     const sid = users.find(u => u.email === 'second@test.local')?.id
     const promoted = await owner.put(`/admin/users/${sid}/role`, { role: 'admin' })
     expect(promoted.body.role).toBe('admin')
+    // роль есть, а почта не подтверждена — прав нет, и последним администратором владелец остаётся
+    expect((await second.get('/admin/users')).status).toBe(403)
+    expect((await second.get('/auth/me')).body.role).toBe('user')
+    expect((await owner.put(`/admin/users/${me.id}/role`, { role: 'user' })).status).toBe(409)
+    await second.post('/auth/verify/resend')
+    await second.post('/auth/verify', { token: outbox.link('verify') })
     expect((await second.get('/admin/users')).status).toBe(200)
     expect((await owner.put(`/admin/users/${sid}/role`, { role: 'god' })).status).toBe(422)
     expect((await owner.put('/admin/users/not-an-id/role', { role: 'user' })).status).toBe(404)

@@ -17,6 +17,8 @@ from collections import deque
 import websockets
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
+from .controller import Conflict
+
 log = logging.getLogger("hoplab.link")
 
 BACKOFF_S = (1, 2, 5, 10, 30)
@@ -28,7 +30,7 @@ COMMANDS = {
     "power": lambda c, a: c.cmd_power(a["on"]),
     "manual": lambda c, a: c.cmd_manual(a["setpoint"], a["minutes"], a["watts"]),
     "run": lambda c, a: c.cmd_run(a["run"]),
-    "startRecipe": lambda c, a: c.cmd_start_recipe(),
+    "startRecipe": lambda c, a: c.cmd_start_recipe(a.get("brewId")),
     "pump": lambda c, a: c.cmd_pump(a["on"]),
     "flow": lambda c, a: c.cmd_flow(a["level"]),
     "settings": lambda c, a: c.cmd_settings(a.get("calibration"), a.get("boilCompensation")),
@@ -175,7 +177,7 @@ class Link:
 
     async def _execute(self, name, args):
         """{ok: true} или {ok: false, status, error}; status — как у HTTP: 400 неверные данные, 404 нет такого,
-        502 пивоварня не подтвердила, 504 не ответила."""
+        409 не к месту (в пивоварне программа другой партии), 502 пивоварня не подтвердила, 504 не ответила."""
         fn = COMMANDS.get(name)
         if fn is None:
             return {"ok": False, "status": 400, "error": f"неизвестная команда {name}"}
@@ -185,6 +187,8 @@ class Link:
             return {"ok": False, "status": 400, "error": str(e)}
         except KeyError as e:
             return {"ok": False, "status": 404, "error": f"не найдено: {e}"}
+        except Conflict as e:
+            return {"ok": False, "status": 409, "error": str(e)}
         except Exception:
             log.exception("команда %s сломалась", name)
             return {"ok": False, "status": 500, "error": "ошибка агента"}
@@ -195,6 +199,7 @@ class Link:
         except TimeoutError:
             return {"ok": False, "status": 504, "error": "пивоварня не ответила"}
         if not res.get("ok"):
-            return {"ok": False, "status": 502, "error": res.get("error") or "пивоварня не подтвердила команду (DP "
-                    + ", ".join(res.get("missing", [])) + ")"}
+            missing = ", ".join(res.get("missing", []))
+            error = res.get("error") or f"пивоварня не подтвердила команду (DP {missing})"
+            return {"ok": False, "status": res.get("status") or 502, "error": error}
         return {"ok": True}

@@ -48,6 +48,14 @@ STEP_TIMEOUT_S = 10                  # ожидание эха одной пач
 REACHED_MARGIN = 0.2                 # °C: шаг считается достигнутым чуть раньше уставки
 
 
+# старт со страницы партии, а в пивоварне программа другой партии (загрузили позже, из другой вкладки)
+OTHER_BREW = "в пивоварню загружена программа другой партии — загрузите эту заново"
+
+
+class Conflict(Exception):
+    """Команда не к месту — как HTTP 409 (link.py отвечает сервису этим статусом)."""
+
+
 def watts_from_byte(b):
     return (b - 2) * 100
 
@@ -466,8 +474,8 @@ class Controller:
     # ── команды ───────────────────────────────────────────────────────────────
     def _sequence(self, *batches, ready=None):
         """Пачки команд строго по очереди: следующая — только после эха предыдущей, после включения — пауза.
-        Две последовательности не перемешиваются. ready() перед последней пачкой — None или почему нельзя.
-        Future → итог как у Brewery.write; не подтвердилась пачка — дальше не идём."""
+        Две последовательности не перемешиваются. ready() перед последней пачкой — None или почему нельзя (Conflict —
+        итог со status 409). Future → итог как у Brewery.write; не подтвердилась пачка — дальше не идём."""
         fut = Future()
 
         def run():
@@ -476,8 +484,13 @@ class Controller:
 
         def steps():
             for i, batch in enumerate(batches):
-                if i == len(batches) - 1 and ready is not None and (why := ready()):
-                    return {"ok": False, "missing": list(map(str, batch)), "error": why}
+                if i == len(batches) - 1 and ready is not None:
+                    try:
+                        why = ready()
+                    except Conflict as e:
+                        return {"ok": False, "missing": list(map(str, batch)), "error": str(e), "status": 409}
+                    if why:
+                        return {"ok": False, "missing": list(map(str, batch)), "error": why}
                 try:
                     res = self.dev.write(batch).result(timeout=STEP_TIMEOUT_S)
                 except Exception as e:
@@ -518,14 +531,30 @@ class Controller:
     def cmd_run(self, run):
         return self.dev.write({DP_START: bool(run)})
 
-    def cmd_start_recipe(self):
+    def _loaded_brew(self):
+        """Партия программы, которую агент записал в пивоварню (None — программа не наша или без партии)."""
+        active = self.active
+        return active["program"].get("brewId") if active else None
+
+    def _check_brew(self, brew_id):
+        if brew_id is not None and self._loaded_brew() != brew_id:
+            raise Conflict(OTHER_BREW)
+
+    def cmd_start_recipe(self, brew_id=None):
+        """Старт загруженной программы. brew_id — партия, которую пивовар запускает (страница партии): в пивоварне
+        программа другой партии — Conflict до любой записи, и ещё раз перед самим стартом."""
         if not self.device_steps():
             raise ValueError("в пивоварне нет известного рецепта — сначала загрузите рецепт")
-        # старт — только после подтверждённого режима «рецепт», иначе пивоварня запустит ручной режим; режим
-        # перепроверяем перед самым стартом: после включения пивоварня сама сбрасывает его в ручной
-        return self._sequence(*self._power_on_first(), {DP_MODE: 1}, {DP_START: True},
-                              ready=lambda: None if self.dev.dps.get(DP_MODE) == 1 else
-                              "пивоварня вернулась в ручной режим — запустите рецепт ещё раз")
+        self._check_brew(brew_id)
+
+        def ready():
+            self._check_brew(brew_id)       # программу могли заменить, пока пивоварня включалась
+            # режим перепроверяем перед самым стартом: после включения пивоварня сама сбрасывает его в ручной
+            if self.dev.dps.get(DP_MODE) == 1:
+                return None
+            return "пивоварня вернулась в ручной режим — запустите рецепт ещё раз"
+        # старт — только после подтверждённого режима «рецепт», иначе пивоварня запустит ручной режим
+        return self._sequence(*self._power_on_first(), {DP_MODE: 1}, {DP_START: True}, ready=ready)
 
     def cmd_pump(self, on):
         return self.dev.write({DP_PUMP: bool(on)})
