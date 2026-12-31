@@ -45,7 +45,7 @@ const fmtRatio = (v: number | null) => (v == null ? '—' : v.toLocaleString('ru
     <template #actions>
       <WlMenu popup :items="addItems" placement="bottom" align="end" aria-label="Соль или кислота">
         <template #trigger="{ toggle, attrs }">
-          <WlButton v-bind="attrs" class="font-sans" @click="toggle">
+          <WlButton v-bind="attrs" @click="toggle">
             <template #icon><Icon name="i-lucide-plus" class="size-5" /></template>
             Соль или кислота
             <Icon name="i-lucide-chevron-down" class="size-4" />

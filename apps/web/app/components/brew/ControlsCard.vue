@@ -36,7 +36,7 @@ const rows = computed(() => [
 </script>
 
 <template>
-  <WlCard class="min-w-0" :pt="{ content: { class: 'sm:p-6' } }">
+  <WlCard :pt="{ content: { class: 'sm:p-6' } }">
     <div class="text-sm font-medium uppercase tracking-wider text-muted">Управление</div>
 
     <div class="mt-2 divide-y divide-default">

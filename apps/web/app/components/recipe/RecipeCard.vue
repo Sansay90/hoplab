@@ -69,7 +69,7 @@ async function openPhoto(i: number) {
   <!-- карточка Legato (рамка, фон, скругление, отсвет при наведении — из темы); содержимое — во всю высоту ряда сетки -->
   <WlCard
     hoverable
-    class="group relative min-w-0 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-primary"
+    class="group relative has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-primary"
     :style="glow"
     :pt="{ body: { class: 'h-full' }, content: { class: 'flex h-full min-w-0 gap-4 p-4' } }"
   >

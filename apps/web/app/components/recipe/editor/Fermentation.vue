@@ -38,7 +38,7 @@ function setUntil(s: FermentationRow, v: string | null) {
 <template>
   <RecipeSection title="Брожение" icon="i-lucide-thermometer-snowflake" :summary="summary">
     <template #actions>
-      <WlButton class="font-sans" @click="add">
+      <WlButton @click="add">
         <template #icon><Icon name="i-lucide-plus" class="size-5" /></template>
         Этап
       </WlButton>

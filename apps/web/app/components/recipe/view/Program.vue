@@ -18,8 +18,8 @@ const groups = computed(() => boilGroups(props.recipe))
       <ul class="divide-y divide-default">
         <li v-for="(s, i) in steps" :key="i" class="flex items-center gap-3 py-2">
           <span
-            class="num grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold"
-            :class="s.boil ? 'bg-error/10 text-error' : 'bg-primary/10 text-primary'"
+            class="num grid size-6 shrink-0 place-items-center rounded-full text-sm font-semibold"
+            :class="s.boil ? 'bg-error/10 text-error' : 'bg-primary/10 text-(--wl-text-accent)'"
           >
             <Icon v-if="s.boil" name="i-lucide-flame" class="size-3.5" />
             <template v-else>{{ i + 1 }}</template>

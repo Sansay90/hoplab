@@ -49,9 +49,9 @@ const stats = computed(() => {
 </script>
 
 <template>
-  <WlCard class="min-w-0" :pt="{ content: { class: 'sm:p-6' } }">
+  <WlCard :pt="{ content: { class: 'sm:p-6' } }">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <WlTag :tone="toneOf(brewery.status.tone)" size="lg" class="text-sm">
+      <WlTag :tone="toneOf(brewery.status.tone)" size="lg">
         <template #icon><Icon :name="brewery.status.icon" class="size-5" :class="brewery.status.live && 'soft-pulse'" /></template>
         {{ brewery.status.label }}
       </WlTag>
@@ -77,7 +77,7 @@ const stats = computed(() => {
       :value="Math.round(brewery.progress * 100)"
       :tone="brewery.phase.heating ? 'accent' : 'success'"
       aria-label="Ход шага"
-      class="mt-6 max-w-none"
+      class="mt-6"
     />
 
     <div class="mt-6 grid grid-cols-2 gap-4 border-t border-default pt-5 sm:grid-cols-4">

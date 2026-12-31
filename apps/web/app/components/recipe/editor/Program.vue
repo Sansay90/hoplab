@@ -35,7 +35,7 @@ function setBoil(on: boolean) {
 <template>
   <RecipeSection title="Затирание и кипячение" icon="i-lucide-thermometer" :summary="programSummary(draft)">
     <template #actions>
-      <WlButton class="font-sans" :disabled="full" @click="addPause">
+      <WlButton :disabled="full" @click="addPause">
         <template #icon><Icon name="i-lucide-plus" class="size-5" /></template>
         Пауза
       </WlButton>
@@ -49,7 +49,7 @@ function setBoil(on: boolean) {
       </div>
 
       <div v-for="(s, i) in draft.mash" :key="i" class="flex flex-wrap items-center gap-1.5" :class="GRID">
-        <span class="num grid size-7 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{{ i + 1 }}</span>
+        <span class="num grid size-7 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-(--wl-text-accent)">{{ i + 1 }}</span>
         <WlInput v-model="s.name" :placeholder="`Пауза ${i + 1}`" size="sm" class="min-w-32 flex-1 @min-[28rem]:min-w-0" aria-label="Название шага" />
         <AppNumberInput v-model="s.temp" :controls="false" size="sm" required :min="limits.minTemp" :max="limits.maxTemp" :step="0.5" :digits="1" unit="°C" class="w-22 @min-[28rem]:w-auto" aria-label="Температура" />
         <AppNumberInput v-model="s.minutes" :controls="false" size="sm" required :min="1" :step="1" unit="мин" class="w-22 @min-[28rem]:w-auto" aria-label="Длительность" />

@@ -159,7 +159,7 @@ const showHop = (h: { x: number; y: number; items: string[]; day: number | null 
         </template>
         <template v-if="model.nowX != null">
           <line :x1="model.nowX" :x2="model.nowX" :y1="PAD.top" :y2="model.baseG" stroke="var(--wl-action-primary-bg)" stroke-width="1.5" />
-          <text :x="model.nowX" :y="model.baseG + 28" text-anchor="middle" font-weight="600" fill="var(--wl-action-primary-bg)">сейчас</text>
+          <text :x="model.nowX" :y="model.baseG + 28" text-anchor="middle" font-weight="600" fill="var(--wl-text-accent)">сейчас</text>
         </template>
         <template v-for="e in model.ends" :key="e.label">
           <line :x1="e.x" :x2="e.x" :y1="PAD.top" :y2="model.baseG" :stroke="e.color" stroke-width="1.5" />

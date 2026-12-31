@@ -43,7 +43,7 @@ const date = (t: number) => new Date(t * 1000).toLocaleDateString('ru-RU', { day
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-baseline gap-x-2">
                     <span class="truncate text-base font-semibold text-highlighted">{{ b.name }}</span>
-                    <WlTag v-if="stage(b)" :tone="toneOf(stage(b)!.color)" size="sm" class="text-sm">{{ stage(b)!.label }}</WlTag>
+                    <WlTag v-if="stage(b)" :tone="toneOf(stage(b)!.color)" size="sm">{{ stage(b)!.label }}</WlTag>
                   </div>
                   <div class="num text-sm text-muted">
                     {{ date(b.startedAt) }}{{ SEP }}{{ equipmentLabel(b) }}<template v-if="b.entries">{{ SEP }}{{ b.entries }} {{ plural(b.entries, 'запись', 'записи', 'записей') }}</template>

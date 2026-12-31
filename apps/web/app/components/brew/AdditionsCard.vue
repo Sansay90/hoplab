@@ -7,7 +7,7 @@ const { exec, pending } = useCommand()
 </script>
 
 <template>
-  <WlCard class="min-w-0" :pt="{ content: { class: 'sm:p-6' } }">
+  <WlCard :pt="{ content: { class: 'sm:p-6' } }">
     <div class="text-sm font-medium uppercase tracking-wider text-muted">Закладки</div>
 
     <WlEmpty
@@ -52,7 +52,7 @@ const { exec, pending } = useCommand()
             Заложил
           </WlButton>
           <Icon v-else-if="a.phase === 'done'" name="i-lucide-circle-check" class="size-5 text-success" />
-          <span v-else-if="a.until != null" class="num font-semibold" :class="a.phase === 'next' ? 'text-primary' : 'text-muted'">
+          <span v-else-if="a.until != null" class="num font-semibold" :class="a.phase === 'next' ? 'text-(--wl-text-accent)' : 'text-muted'">
             {{ fmtDuration(a.until) }}
           </span>
         </div>

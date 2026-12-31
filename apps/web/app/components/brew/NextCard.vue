@@ -88,7 +88,7 @@ const buttons = computed(() => a.value.actions.map((id) => {
 
 <template>
   <WlCard
-    class="flex h-full min-w-0 flex-col"
+    class="flex h-full flex-col"
     :class="a.attention ? 'ring-2 ring-warning' : ''"
     :pt="{ body: { class: 'flex flex-1 flex-col' }, content: { class: 'flex flex-1 flex-col sm:p-6' } }"
   >

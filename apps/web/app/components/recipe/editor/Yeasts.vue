@@ -12,7 +12,7 @@ const GRID = '@min-[30rem]:grid @min-[30rem]:grid-cols-[minmax(0,1fr)_6.5rem_9re
 <template>
   <RecipeSection title="Дрожжи" icon="i-lucide-microscope">
     <template #actions>
-      <WlButton class="font-sans" @click="rows.push(newYeast())">
+      <WlButton @click="rows.push(newYeast())">
         <template #icon><Icon name="i-lucide-plus" class="size-5" /></template>
         Добавить
       </WlButton>

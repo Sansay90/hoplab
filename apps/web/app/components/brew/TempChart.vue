@@ -84,7 +84,7 @@ watch(() => colorMode.value, () => nextTick(build))
 </script>
 
 <template>
-  <WlCard class="min-w-0" :pt="{ content: { class: 'sm:p-6' } }">
+  <WlCard :pt="{ content: { class: 'sm:p-6' } }">
     <div class="flex flex-wrap items-center gap-2">
       <div class="text-sm font-medium uppercase tracking-wider text-muted">Температура</div>
       <span class="flex items-center gap-1.5 text-sm text-muted">

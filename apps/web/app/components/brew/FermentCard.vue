@@ -89,7 +89,7 @@ const stuckText = computed(() => {
       </div>
     </template>
 
-    <WlProgress v-if="progress != null && plan.stages.length" :value="progress" thin aria-label="Брожение по плану" class="mb-5 max-w-none" />
+    <WlProgress v-if="progress != null && plan.stages.length" :value="progress" thin aria-label="Брожение по плану" class="mb-5" />
 
     <div v-if="!plan.closed" class="mb-5 flex flex-wrap items-end gap-x-6 gap-y-3">
       <span class="pb-2.5 text-sm font-medium text-highlighted">Сегодня</span>

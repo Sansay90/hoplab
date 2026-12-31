@@ -96,6 +96,7 @@
     --wl-component-small-font-size: var(--wl-font-small-size);
     --wl-component-control-font-size: var(--wl-dimension-btn-font-size);
     --wl-scale-control-sm: var(--wl-font-small-size);
+    --wl-select-sm-font-size: var(--wl-font-small-size);
     --wl-scale-control-lg: 17px;
     --wl-dimension-btn-height: 44px;
     --wl-dimension-btn-height-sm: 36px;
@@ -109,6 +110,8 @@
     --wl-dimension-badge-height: 22px;
     --wl-dimension-tag-height: 26px;
     --wl-dimension-control-max-width: none;
+    /* полоса хода — во всю ширину карточки (у Legato ограничена) */
+    --wl-progress-max-width: none;
     --wl-dimension-sidebar-width: 72px;
     --wl-dimension-sidebar-expanded-width: 256px;
     --wl-dimension-menu-width: 250px;
@@ -124,6 +127,16 @@
   /* карточки — на «приподнятой» поверхности темы, чуть светлее страницы; текст в них — основной, а не приглушённый */
   .wl-card { background: var(--wl-bg-raised); }
   .wl-card__content { color: var(--wl-text); }
+  /* в сетке и flex карточка сжимается до колонки, а не раздвигает её длинным содержимым */
+  .wl-card { min-width: 0; }
+  /* кнопки в заголовке карточки (#title: «Добавить» в разделах редактора и т. п.) — шрифтом интерфейса, а не узким
+     заголовочным, который они иначе унаследуют */
+  .wl-card__title :where(.wl-btn) { font-family: var(--wl-font); }
+
+  /* заблокированные поля — тёплая подложка темы вместо серой Legato (в обеих темах) */
+  .wl-input:disabled, .wl-input.is-disabled,
+  .wl-textarea:disabled, .wl-textarea.is-disabled,
+  .wl-select.is-disabled { background: var(--wl-bg-soft); }
 
   /* окна: заголовок крупнее, текст — основной цвет */
   .wl-dialog__title, .wl-drawer__title { font-size: 1.25rem; }
@@ -139,7 +152,7 @@
 
   /* боковое меню (AppSidebar) крупнее, чем у Legato по умолчанию: аудитория 40+ */
   .app-sidebar .wl-nav-item { font-size: 1rem; }
-  .app-sidebar .wl-nav-item__badge { height: 22px; min-width: 22px; font-size: 0.8125rem; }
+  .app-sidebar .wl-nav-item__badge { height: 22px; min-width: 22px; font-size: 0.875rem; }
 }
 
 h1, h2, h3 {
