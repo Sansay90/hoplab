@@ -66,7 +66,7 @@
 | `UFormField` | `WlField` | `label`, `required`; `help` и `description` → `hint`; `error` → `error`; `hint` Nuxt UI (единица справа от подписи) → `unit` у `AppNumberInput` или текст в подписи. Связь с полем — слот: `<WlField v-slot="field">` → у поля `:id="field.inputId" :aria-describedby="field.ariaDescribedby" :invalid="field.invalid"`. |
 | `UFieldGroup` | `WlFieldGroup` | Кнопки и поля — прямо в default (рамки склеиваются); `prefix` / `suffix` — подписи-«приставки» с рамкой. |
 | `UInput` | `WlInput` | `icon` / `leading-icon` → слот `prefix` с `<Icon>`; `trailing` → `suffix`; `size`: `sm` `md` `lg`; `clearable`, `loading`, `show-count`. Атрибуты (`maxlength`, `max`, `autofocus`, `id`, `aria-*`, `@blur`) уходят на сам `<input>`, `class` — на обёртку. Модель — всегда строка. |
-| `UInputNumber` | `AppNumberInput` | `v-model` — `number | null` (пусто — `null`), `min`, `max`, `step`, `digits` (вместо `format-options.maximumFractionDigits`), `unit` (единица внутри поля), `placeholder`, `size`. `step-snapping` не нужен: шаг не прилипает к сетке. `WlNumberInput` не брать — см. «Чего нет в Legato». |
+| `UInputNumber` | `AppNumberInput` | `v-model` — `number | null` (пусто — `null`), `min`, `max`, `step`, `digits` (вместо `format-options.maximumFractionDigits`), `unit` (единица внутри поля), `placeholder`, `size`; `:controls="false"` — без кнопок «−»/«+» (`:increment="false" :decrement="false"`, строки таблиц, замеры), `fixed` — знаков после запятой не меньше (`format-options.minimumFractionDigits`: «1,050», «0,0»), `required` — пустым не бывает (стёрли — прежнее число), событие `commit` — ввод закончен (ушли из поля или Enter, значение уже в пределах). `step-snapping` не нужен: шаг не прилипает к сетке. `WlNumberInput` не брать — см. «Чего нет в Legato». |
 | `UTextarea` | `WlTextarea` | `autoresize` → `auto-resize`, `maxrows` → `max-rows`, `rows`; `size`: `sm` · `md`. |
 | `USelect` | `WlSelect` | `items` → `options` + `option-label="label" option-value="value"` (без них моделью станет весь объект); пустое значение — `null`, а не `undefined`; `placeholder`, `size`, `clearable`; свой вид пункта — слот `option`, выбранного — `value`. |
 | `USelectMenu` | `WlSelect filter` (поиск по списку) или `WlAutocomplete` | Описание под пунктом — слот `option`. |
@@ -198,7 +198,7 @@ curl -s http://127.0.0.1:3100/recipes | grep -o '<html[^>]*>'      # data-wl-the
 | Модуля и инструкции для Nuxt (SSR, порядок слоёв с Tailwind, тема на сервере) | `plugins/legato.ts`, `server/plugins/legato-theme.ts`, порядок слоёв в `main.css` |
 | Каркаса приложения (группа «меню + страницы», шапка страницы со слотами) | `AppShell`, `PagePanel`, `PageNavbar`, `PageToolbar`, `PageSidebarToggle` поверх `WlSidebar` |
 | Формы с проверкой | `useFormCheck` + `WlField` |
-| Числового поля с пустым значением | `AppNumberInput` (`WlFieldGroup` + `WlInput` + `WlButton`) |
+| Числового поля с пустым значением | `AppNumberInput` (`WlFieldGroup` + `WlInput` + `WlButton`; `controls=false` — одно `WlInput`) |
 | Описания и своего содержимого в подтверждении | `AppConfirm` (слоты `WlConfirmDialog`) + `useConfirm` |
 | Описания (`description`) у `WlDialog` | абзац в начале содержимого |
 | Иконок предметной области | `@nuxt/icon` + `WlConfig.icons` |

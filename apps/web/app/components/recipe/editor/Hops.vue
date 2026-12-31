@@ -7,7 +7,7 @@ const rows = defineModel<HopRow[]>({ required: true })
 const props = defineProps<{ boilMinutes: number | null; volume: number | null }>()
 
 const USES = options(HOP_USES)
-const GRID = '@min-[44.75rem]:grid @min-[44.75rem]:grid-cols-[minmax(0,1fr)_5rem_5rem_22rem_2.75rem]'
+const GRID = '@min-[36rem]:grid @min-[36rem]:grid-cols-[minmax(0,1fr)_3.75rem_3.75rem_19rem_2.25rem]'
 
 const total = computed(() => rows.value.reduce((a, h) => a + (h.amount ?? 0), 0))
 const summary = computed(() => {
@@ -33,20 +33,22 @@ function add() {
 
     <RecipeEditorEmpty v-if="!rows.length" text="Сорт, альфа-кислоты с пачки, граммы и когда закладывать." />
     <div v-else class="space-y-2 @container">
-      <div class="hidden items-center gap-2 px-0.5 text-sm text-dimmed" :class="GRID">
+      <div class="hidden items-center gap-1.5 px-0.5 text-sm text-dimmed" :class="GRID">
         <span>Сорт</span><span class="text-center">α, %</span><span class="text-center">г</span>
         <span>Когда</span><span />
       </div>
-      <div v-for="(h, i) in rows" :key="i" class="flex flex-wrap items-center gap-2" :class="GRID">
-        <WlInput v-model="h.name" placeholder="Magnum, Saaz, Citra…" class="min-w-40 flex-1 @min-[44.75rem]:min-w-0" aria-label="Сорт">
+      <div v-for="(h, i) in rows" :key="i" class="flex flex-wrap items-center gap-1.5" :class="GRID">
+        <WlInput v-model="h.name" placeholder="Magnum, Saaz, Citra…" size="sm" class="min-w-32 flex-1 @min-[36rem]:min-w-0" aria-label="Сорт">
           <template #prefix>
             <Icon name="i-lucide-hop" class="size-4 text-success" />
           </template>
         </WlInput>
-        <RecipeEditorNumberCell v-model="h.alpha" :min="0" :max="100" :step="0.1" :digits="1" placeholder="—" class="w-18 @min-[44.75rem]:w-auto" aria-label="Альфа-кислоты, %" />
-        <RecipeEditorNumberCell v-model="h.amount" :min="0" :step="1" :digits="1" placeholder="—" class="w-18 @min-[44.75rem]:w-auto" aria-label="Масса, г" />
-        <RecipeEditorWhen v-model:use="h.use" v-model:minutes="h.minutes" v-model:day="h.day" v-model:gravity="h.gravity" :items="USES" class="w-84 @min-[44.75rem]:w-auto" />
-        <WlIconButton icon="i-lucide-x" aria-label="Убрать" @click="rows.splice(i, 1)" />
+        <AppNumberInput v-model="h.alpha" :controls="false" size="sm" :min="0" :max="100" :step="0.1" :digits="1" placeholder="—" class="w-16 @min-[36rem]:w-auto" aria-label="Альфа-кислоты, %" />
+        <AppNumberInput v-model="h.amount" :controls="false" size="sm" :min="0" :step="1" :digits="1" placeholder="—" class="w-16 @min-[36rem]:w-auto" aria-label="Масса, г" />
+        <div class="flex w-full min-w-0 items-center gap-1.5 @min-[36rem]:contents">
+          <RecipeEditorWhen v-model:use="h.use" v-model:minutes="h.minutes" v-model:day="h.day" v-model:gravity="h.gravity" :items="USES" class="min-w-0 flex-1" />
+          <WlIconButton icon="i-lucide-x" size="sm" aria-label="Убрать" @click="rows.splice(i, 1)" />
+        </div>
       </div>
     </div>
   </RecipeSection>

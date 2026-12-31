@@ -89,10 +89,12 @@ async function save() {
       <WlField v-if="input" v-slot="field" :label="input.suffix === 'л' ? 'Литров' : 'Значение'">
         <div class="flex items-center gap-2">
           <BrewGravityField v-if="ENTRY_KINDS[kind].unit === 'sg'" v-model="value" :kind="kind" />
-          <BrewDayNumberField
+          <AppNumberInput
             v-else
             :id="field.inputId"
             v-model="value"
+            :controls="false"
+            size="lg"
             :min="input.min"
             :max="input.max"
             :step="input.step"

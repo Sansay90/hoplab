@@ -23,25 +23,29 @@ function setUse(v: string | null) {
 </script>
 
 <template>
-  <div class="flex min-w-0 gap-2">
-    <WlSelect :model-value="use as string" :options="options" option-label="label" option-value="value" class="min-w-0 flex-1" aria-label="Когда" @update:model-value="setUse" />
-    <RecipeEditorNumberCell
+  <div class="flex min-w-0 gap-1.5">
+    <WlSelect :model-value="use as string" :options="options" option-label="label" option-value="value" size="sm" class="min-w-0 flex-1" aria-label="Когда" @update:model-value="setUse" />
+    <AppNumberInput
       v-if="use === 'boil' || use === 'whirlpool'"
       v-model="minutes"
+      :controls="false"
+      size="sm"
       :min="0"
       :step="1"
       unit="мин"
-      class="w-24 shrink-0"
+      class="w-20 shrink-0"
       :aria-label="use === 'boil' ? 'Минут до конца кипячения' : 'Сколько минут стоит'"
     />
     <template v-else-if="use === 'dry_hop'">
-      <RecipeEditorGravityInput v-model="gravity" placeholder="при" label="При какой плотности" class="w-24 shrink-0" />
-      <RecipeEditorNumberCell
+      <RecipeEditorGravityInput v-model="gravity" placeholder="при" label="При какой плотности" class="w-18 shrink-0" />
+      <AppNumberInput
         v-model="day"
+        :controls="false"
+        size="sm"
         :min="0"
         :step="1"
         unit="дн."
-        class="w-22 shrink-0"
+        class="w-18 shrink-0"
         :aria-label="gravity != null ? 'Примерно в какой день' : 'День брожения'"
       />
     </template>

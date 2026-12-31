@@ -22,6 +22,15 @@ describe('числовое поле', () => {
     expect(formatNumberInput(Number.NaN)).toBe('')
   })
 
+  it('вид с fixed: знаков не меньше fixed, но не больше digits (fixed больше digits — fixed)', () => {
+    expect(formatNumberInput(1.05, 3, 3)).toBe('1,050')
+    expect(formatNumberInput(0, 1, 1)).toBe('0,0')
+    expect(formatNumberInput(-2, 1, 1)).toBe('-2,0')
+    expect(formatNumberInput(12.25, 1, 1)).toBe('12,3')
+    expect(formatNumberInput(5, 0, 2)).toBe('5,00')
+    expect(formatNumberInput(null, 1, 1)).toBe('')
+  })
+
   it('пределы и округление', () => {
     expect(clampNumberInput(150, { min: 0, max: 100 })).toBe(100)
     expect(clampNumberInput(-1, { min: 0 })).toBe(0)
