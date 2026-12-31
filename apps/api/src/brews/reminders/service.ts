@@ -8,7 +8,8 @@
 // уведомление: одновременные проходы и перезапуск не дают дублей, а уведомление без отметки (и наоборот) не остаётся.
 // Опоздавшее больше срока (брожение — 12 ч, варочный день — 2 ч: варку записали задним числом или сервис стоял) и
 // «молча» (этап начат по факту, сухое уже записано) — отмечается без уведомления (silent). Вкладкам — notice, на
-// устройства — push по настройке pushBrews: после commit (announceNotices).
+// устройства — push по настройке pushBrews: после commit (announceNotices). Сбой у одной партии не мешает остальным —
+// проход доделывается и бросает в конце (журнал планировщика).
 import { FERMENT_FACTS, FERMENT_SCAN_DAYS, fermentDue, fermentPlanSchema, watchesFerment } from '@hoplab/core'
 import type { Reminder, ReminderFact } from '@hoplab/core'
 import type { Deps } from '../../deps'
@@ -45,6 +46,12 @@ function dueOf(brew: FermentBrew, rows: FactRow[], done: Iterable<string>, close
   return fermentDue(plan.data, span.dayEndedAt, facts(rows), new Set(done), unix(now))
 }
 
+/** Сбой у одной партии не мешает остальным: проход идёт дальше, а в конце бросает собранное (в журнал планировщика). */
+function rethrow(failures: unknown[]) {
+  if (failures.length === 1) throw failures[0]
+  if (failures.length) throw new AggregateError(failures, `сбой у ${failures.length} партий`)
+}
+
 function group<T extends { brewId: string }>(rows: T[]) {
   const out = new Map<string, T[]>()
   for (const row of rows) out.set(row.brewId, [...(out.get(row.brewId) ?? []), row])
@@ -60,8 +67,9 @@ export async function remindFerment(deps: Store, now: Date) {
   const byBrew = group(rows)
   const done = group(reminded)
   const created: CreatedNotice[] = []
-  try {
-    for (const brew of brews) {
+  const failures: unknown[] = []
+  for (const brew of brews) {
+    try {
       const known = (done.get(brew.id) ?? []).map(r => r.key)
       if (!dueOf(brew, byBrew.get(brew.id) ?? [], known, false, now).remember.length) continue
       let notify: Reminder[] = []
@@ -79,10 +87,12 @@ export async function remindFerment(deps: Store, now: Date) {
         mine = await createNotices(tx, fresh.map(r => brewNotice(current, r, 'brew')))
       })
       if (keys.length) created.push(...mine)
+    } catch (e) {
+      failures.push(e)
     }
-  } finally {
-    announceNotices(deps, created)
   }
+  announceNotices(deps, created)
+  rethrow(failures)
   return created.length
 }
 
@@ -93,9 +103,10 @@ export async function remindFerment(deps: Store, now: Date) {
 export async function remindBrewDay(deps: Store, now: Date, brewId?: string) {
   if (!brewId) for (const c of await closeStaleDays(deps, now)) publishBrew(deps.events, c.userId, c.brewId)
   const created: CreatedNotice[] = []
-  try {
-    for (const due of await brewDayTimers(deps, now, brewId)) {
-      const brew = { id: due.brewId, userId: due.userId, name: due.name }
+  const failures: unknown[] = []
+  for (const due of await brewDayTimers(deps, now, brewId)) {
+    const brew = { id: due.brewId, userId: due.userId, name: due.name }
+    try {
       for (const key of due.remember) {
         let mine: CreatedNotice[] = []
         const claimed = await claimBrewDayReminder(deps, due.brewId, key, now, async (tx, reminder, notify) => {
@@ -103,9 +114,11 @@ export async function remindBrewDay(deps: Store, now: Date, brewId?: string) {
         })
         if (claimed) created.push(...mine)
       }
+    } catch (e) {
+      failures.push(e)
     }
-  } finally {
-    announceNotices(deps, created)
   }
+  announceNotices(deps, created)
+  rethrow(failures)
   return created.length
 }
