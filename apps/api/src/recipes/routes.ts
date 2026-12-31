@@ -5,10 +5,10 @@ import { z } from 'zod'
 import { requireUser, viewerOf } from '../auth'
 import { IMAGE_TYPES, PHOTO_MAX_BYTES } from '../photos'
 import { acceptRawBody } from '../raw-body'
-import { okSchema } from '../schemas'
+import { okSchema, voteBodySchema, votesSchema } from '../schemas'
 import {
   listQuery, photoFileQuery, photoSchema, photoUploadQuery, pidParams, recipeDetailSchema, recipeSummarySchema,
-  ridParams, savedRecipeSchema, visibilityBodySchema, voteBodySchema, votesSchema,
+  ridParams, savedRecipeSchema, visibilityBodySchema,
 } from './schemas'
 import * as service from './service'
 
@@ -30,7 +30,7 @@ export const recipeRoutes: FastifyPluginAsyncZod = async (app) => {
       querystring: listQuery,
       response: { 200: z.array(recipeSummarySchema) },
     },
-  }, request => service.listRecipes(deps, request.viewer, request.query))
+  }, request => service.listRecipes(deps, request.viewer, { ...request.query, author: request.query.author ?? undefined }))
 
   app.get('/recipes/:rid', {
     schema: {
@@ -134,7 +134,7 @@ export const recipeRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     }, async (request) => {
       const image: unknown = request.body
-      return service.addPhoto(deps, viewerOf(request), request.params.rid, Buffer.isBuffer(image) ? image : Buffer.alloc(0), request.query.credit)
+      return service.addPhoto(deps, viewerOf(request), request.params.rid, Buffer.isBuffer(image) ? image : Buffer.alloc(0), request.query.credit ?? undefined)
     })
   })
 

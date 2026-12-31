@@ -12,6 +12,7 @@ import {
 } from 'fastify-type-provider-zod'
 import type { ZodTypeProvider } from 'fastify-type-provider-zod'
 import type { Config } from './config'
+import { mergeInputOutput } from './components'
 import type { Deps } from './deps'
 import { adminRoutes, authRoutes, brewerRoutes, installSession } from './auth'
 import { discussionRoutes } from './discussion'
@@ -114,8 +115,9 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
 
   // OpenAPI и страница документации — по тем же адресам, что у FastAPI: /docs и /openapi.json
   await app.register(swagger, {
-    openapi: { info: { title: 'Hoplab', version: '0.4' } },
+    openapi: { openapi: '3.1.0', info: { title: 'Hoplab', version: '0.4' } },
     transform: jsonSchemaTransform,
+    transformObject: mergeInputOutput,
   })
   await app.register(swaggerUi, { routePrefix: '/docs' })
   app.get('/openapi.json', { schema: { hide: true } }, () => app.swagger())

@@ -23,25 +23,25 @@ export const additionSchema = z.object({
   amount: maybe(z.number().min(0).max(100_000)),         // у оборудования не бывает
   unit: z.enum(Units).default('g'),
   whirlpool: z.int().nullable().default(null),           // вирпул: закладывают в конце кипячения и выдерживают столько минут
-})
+}).meta({ id: 'Addition' })
 
 /** Таймер пивоварни и всё, что закладывают по нему: на одну минуту — один писк. */
 export const additionSlotSchema = z.object({
   minutes: z.int(),                                      // минут до конца кипячения
   items: z.array(additionSchema),                        // пусто — рецепт загружен не из приложения
   label: z.string(),
-})
+}).meta({ id: 'AdditionSlot' })
 
 export const styleRefSchema = z.object({
   code: z.string().nullable().default(null),             // стиль BJCP 2021, напр. 5B; null — свой стиль
   name: z.string(),
-})
+}).meta({ id: 'StyleRef' })
 
 export const batchSchema = z.object({
   volume: maybe(z.number().min(0).max(10_000)),          // л сусла после кипячения — к нему считаются OG, IBU и цвет
   efficiency: maybe(z.number()),                         // %: экстракт в сусле после кипячения / экстракт засыпи
   evaporation: maybe(z.number()),                        // л/ч — у рецепта партии: по нему вода на варку
-})
+}).meta({ id: 'Batch' })
 
 /** Показатели по ингредиентам: сервис считает их сам при сохранении (calc.ts) — присланные не сохраняются. */
 export const targetsSchema = z.object({
@@ -50,7 +50,7 @@ export const targetsSchema = z.object({
   ibu: maybe(z.number()),
   ebc: maybe(z.number()),
   abv: maybe(z.number()),                                // % об. — с сахаром, добавленным на брожении
-})
+}).meta({ id: 'Targets' })
 
 export const fermentableSchema = z.object({
   name: z.string().default(''),
@@ -59,7 +59,7 @@ export const fermentableSchema = z.object({
   ebc: maybe(z.number().min(0).max(10_000)),
   use: z.enum(['mash', 'boil', 'fermentation']).default('mash'),
   minutes: z.int().nullable().default(null),             // кипячение — за сколько минут до конца
-})
+}).meta({ id: 'Fermentable' })
 
 export const hopSchema = z.object({
   name: z.string().default(''),
@@ -69,7 +69,7 @@ export const hopSchema = z.object({
   minutes: z.int().nullable().default(null),             // кипячение — за сколько минут до конца; вирпул — сколько стоит
   day: z.int().nullable().default(null),                 // сухое охмеление — день брожения; при gravity — примерный
   gravity: maybe(z.number().min(0.98).max(1.2)),         // сухое охмеление — при какой плотности, SG; в партии — от фактической OG
-})
+}).meta({ id: 'Hop' })
 
 export const miscSchema = z.object({
   name: z.string().default(''),
@@ -78,7 +78,7 @@ export const miscSchema = z.object({
   unit: z.enum(Units).default('g'),
   use: z.enum(['mash', 'boil', 'whirlpool', 'fermentation', 'packaging']).default('boil'),
   minutes: z.int().nullable().default(null),             // кипячение — за сколько минут до конца
-})
+}).meta({ id: 'Misc' })
 
 /** Ионы, мг/л. */
 export const waterProfileSchema = z.object({
@@ -88,7 +88,7 @@ export const waterProfileSchema = z.object({
   cl: z.number().default(0),
   so4: z.number().default(0),
   hco3: z.number().default(0),
-})
+}).meta({ id: 'WaterProfile' })
 
 /** Соль (г) или кислота (мл) в заторную или промывочную воду. */
 export const waterAdditionSchema = z.object({
@@ -96,7 +96,7 @@ export const waterAdditionSchema = z.object({
   name: z.string().default(''),                          // для agent = other
   amount: maybe(z.number().min(0).max(100_000)),
   target: z.enum(['mash', 'sparge']).default('mash'),
-})
+}).meta({ id: 'WaterAddition' })
 
 /** Заторная вода = гидромодуль × засыпь; промывочная — остальное до объёма перед кипячением с поправкой на дробину
  *  (считает water.ts: испарение — у оборудования, а не в рецепте). */
@@ -105,7 +105,7 @@ export const waterSchema = z.object({
   ph: maybe(z.number().min(4).max(7)),                   // цель pH затора — проба при комнатной температуре
   source: waterProfileSchema.prefault({}),               // исходная вода; нули — осмос
   additions: z.array(waterAdditionSchema).default([]),
-})
+}).meta({ id: 'Water' })
 
 export const yeastSchema = z.object({
   name: z.string().default(''),
@@ -113,23 +113,23 @@ export const yeastSchema = z.object({
   amount: maybe(z.number().min(0).max(100_000)),
   unit: z.enum(Units).default('pkg'),
   attenuation: maybe(z.number().min(0).max(100)),        // степень сбраживания, %
-})
+}).meta({ id: 'Yeast' })
 
 export const mashStepSchema = z.object({
   name: z.string().nullable().default(null),
   temp: z.number(),
   minutes: z.int(),
   watts,
-})
+}).meta({ id: 'MashStep' })
 
 export const boilSchema = z.object({
   minutes: z.int(),
   watts,
-})
+}).meta({ id: 'Boil' })
 
 export const heatSchema = z.object({
   watts: z.int(),                                        // мощность ТЭНа на нагреве до первой паузы, W
-})
+}).meta({ id: 'Heat' })
 
 /** Этап брожения: температура и когда переходить к следующему (until). gravity — плотность дошла до цели
  *  (в партии цель — от фактической OG, та же доля сбраживания); fg — плотность перестала падать (конечная);
@@ -143,7 +143,7 @@ export const fermentationStepSchema = z.object({
   gravity: maybe(z.number().min(0.98).max(1.2)),         // until = gravity: до какой плотности, SG
 }).refine(s => !(s.until === 'gravity' && s.gravity == null), {
   error: 'этап «до плотности» — укажите плотность',
-})
+}).meta({ id: 'FermentationStep' })
 
 export const recipeSchema = z.object({
   name: z.string(),
@@ -162,7 +162,7 @@ export const recipeSchema = z.object({
   boil: boilSchema.nullable().default(null),
   fermentation: z.array(fermentationStepSchema).default([]),
   notes: z.string().default(''),
-})
+}).meta({ id: 'Recipe' })
 
 export type Recipe = z.infer<typeof recipeSchema>
 export type RecipeInput = z.input<typeof recipeSchema>

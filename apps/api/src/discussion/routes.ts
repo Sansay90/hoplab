@@ -3,8 +3,8 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { requireUser, viewerOf } from '../auth'
-import { okSchema } from '../schemas'
-import { cidParams, commentBody, commentEditBody, commentSchema, ridParams, voteBody, votesSchema } from './schemas'
+import { okSchema, voteBodySchema, votesSchema } from '../schemas'
+import { cidParams, commentBody, commentEditBody, commentSchema, ridParams } from './schemas'
 import * as service from './service'
 
 const TAG = 'рецепты'
@@ -55,6 +55,6 @@ export const discussionRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.put('/comments/:cid/vote', {
     onRequest: requireUser,
-    schema: { tags: [TAG], summary: 'Голос за комментарий', params: cidParams, body: voteBody, response: { 200: votesSchema } },
+    schema: { tags: [TAG], summary: 'Голос за комментарий', params: cidParams, body: voteBodySchema, response: { 200: votesSchema } },
   }, request => service.voteComment(deps, viewerOf(request), request.params.cid, request.body.value))
 }
