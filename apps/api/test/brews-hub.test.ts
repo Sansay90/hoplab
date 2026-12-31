@@ -122,7 +122,7 @@ describe.skipIf(testDatabaseUrl() === undefined)('партии сквозь ха
     const { brewer, agent } = await tsOnline()
     const rid = (await ok(brewer, 'POST', '/recipes', shortRecipe)).id
     // агент «долго пишет» программу: ответ на загрузку — когда скажет тест
-    const uploads: string[] = []
+    const uploads: number[] = []
     agent.onCommand = (msg) => {
       if (msg.name !== 'upload') return { ok: true }
       uploads.push(msg.id)
