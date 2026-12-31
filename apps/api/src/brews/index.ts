@@ -6,5 +6,5 @@
 // brewDayTimers, nextBrewDayAt, closeStaleDays.
 export { brewDayTimers, closeStaleDays, nextBrewDayAt } from './brewday'
 export { brewOwner, closeDeviceBrews, finishDeviceBrew, runningDeviceBrew, startDeviceBrew, updateDeviceBrew } from './device'
-export type { BrewChange, Conn, DeviceBrewStart } from './device'
+export type { BrewChange, DeviceBrewStart } from './device'
 export { batchForUpload, logbookRoutes as brewRoutes } from './logbook'

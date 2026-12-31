@@ -170,6 +170,7 @@ export const brewerRoutes: FastifyPluginAsyncZod = async (app) => {
   }, request => service.brewer(deps, request.params.nick))
 
   app.get('/avatars/:uid', {
+    config: { session: false }, // публичная картинка с вечным кешем: ни сессии, ни Set-Cookie
     schema: {
       tags: ['пивовары'],
       summary: 'Аватар — сама картинка',

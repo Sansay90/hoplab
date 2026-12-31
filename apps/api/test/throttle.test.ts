@@ -26,6 +26,20 @@ describe('лимит попыток', () => {
   })
 })
 
+describe('резерв попытки', () => {
+  it('add возвращает метку, release убирает именно эту попытку', () => {
+    const throttle = createThrottle(2, 60, () => 100)
+    const first = throttle.add('k')
+    throttle.add('k')
+    expect(throttle.wait('k')).toBe(60)
+    throttle.release('k', first)
+    expect(throttle.wait('k')).toBe(0)
+    throttle.release('k', 12345) // такой попытки нет — ничего не меняется
+    throttle.add('k')
+    expect(throttle.wait('k')).toBe(60)
+  })
+})
+
 describe('пароли', () => {
   it('хэш: формат scrypt$N$r$p$соль$ключ, пароль внутри не виден, проверка', async () => {
     const stored = await hashPassword('password123')

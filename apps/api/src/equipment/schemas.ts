@@ -1,17 +1,24 @@
 // Схемы API оборудования (service/app/brewery/schemas.py: EquipmentIn, EquipmentNew, Equipment, EquipmentCategory) → OpenAPI.
 import { KIND_IDS } from '@hoplab/core'
 import { z } from 'zod'
+import { text } from '../schemas'
 
 const propValue = z.union([z.boolean(), z.number(), z.string()])
 
+const VOLUME = 'система: л после кипячения — партия новых рецептов'
+const EFFICIENCY = 'система: эффективность для новых рецептов, %; не указана — средняя из каталога'
+const EVAPORATION = 'система: испарение при кипячении без крышки, л/ч; не указано — среднее из каталога'
+const KETTLE = 'система: объём котла до краёв, л — предупредить, если варка не влезает'
+const NOTES = 'модель, где куплено, особенности'
+
 export const equipmentInSchema = z.object({
-  name: z.string().max(60),
-  volume: z.number().nullish().describe('система: л после кипячения — партия новых рецептов'),
-  efficiency: z.number().nullish().describe('система: эффективность для новых рецептов, %; не указана — средняя из каталога'),
-  evaporation: z.number().nullish().describe('система: испарение при кипячении без крышки, л/ч; не указано — среднее из каталога'),
-  kettle: z.number().nullish().describe('система: объём котла до краёв, л — предупредить, если варка не влезает'),
+  name: text(60),
+  volume: z.number().nullish().describe(VOLUME),
+  efficiency: z.number().nullish().describe(EFFICIENCY),
+  evaporation: z.number().nullish().describe(EVAPORATION),
+  kettle: z.number().nullish().describe(KETTLE),
   props: z.record(z.string(), propValue.nullable()).default({}).describe('не система: параметры вида по каталогу; пустые не сохраняются'),
-  notes: z.string().max(2000).nullish().describe('модель, где куплено, особенности'),
+  notes: text(2000).nullish().describe(NOTES),
 }).describe('Оборудование. У варочной системы — объём и эффективность для новых рецептов, испарение для расчёта воды, котёл; у прочего — параметры вида (props). Пределы, точность и средние — по каталогу (GET /api/equipment/kinds); чужое для вида или вне пределов — 400.')
 
 export const equipmentNewSchema = equipmentInSchema.extend({
@@ -25,6 +32,8 @@ const programWattsSchema = z.object({
   heat: z.int().nullish().describe('нагрев до первой паузы, W'),
 })
 
+// Форма ответа — как у Equipment в сервисе на Python: в service/app/brewery/schemas.py у параметров, заметок и props
+// есть значения по умолчанию, поэтому в OpenAPI они не обязательны (хотя в ответе ключи есть всегда).
 export const equipmentSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -34,12 +43,12 @@ export const equipmentSchema = z.object({
   connected: z.boolean().describe('пивоварня привязана к сайту (агент её завёл)'),
   controlled: z.boolean().describe('пивоварня, которой сейчас управляет сайт: её связь, калибровка, команды'),
   main: z.boolean().describe('основная варочная система — для новых рецептов и расчётов'),
-  volume: z.number().nullable(),
-  efficiency: z.number().nullable(),
-  evaporation: z.number().nullable(),
-  kettle: z.number().nullable(),
-  props: z.record(z.string(), propValue),
-  notes: z.string().nullable(),
+  volume: z.number().nullish().describe(VOLUME),
+  efficiency: z.number().nullish().describe(EFFICIENCY),
+  evaporation: z.number().nullish().describe(EVAPORATION),
+  kettle: z.number().nullish().describe(KETTLE),
+  props: z.record(z.string(), propValue).optional().meta({ default: {} }),
+  notes: z.string().nullish().describe(NOTES),
   watts: programWattsSchema.nullish().describe('мощность ТЭНа последней партии на нём — подставить в «Сварить» (только в списке оборудования)'),
 })
 
@@ -65,7 +74,7 @@ export const categorySchema = z.object({
   id: z.string(),
   label: z.string(),
   kinds: z.array(z.object({
-    id: z.string(),
+    id: z.enum(KIND_IDS),
     label: z.string(),
     hint: z.string(),
     system: z.boolean(),

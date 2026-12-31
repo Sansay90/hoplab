@@ -184,8 +184,13 @@ export const SYSTEMS = Object.values(KINDS).filter(k => k.system).map(k => k.id)
 /** Пивоварни с ТЭНом: у партии на них — мощность на шагах программы. */
 export const HEATED: EquipmentKind[] = ['easybrew', 'allinone']
 
+/** Вид из каталога по id — только по собственным ключам: `constructor`, `toString` и `__proto__` видами не бывают. */
+export function kindOf(kindId: string): CatalogKindEntry | undefined {
+  return Object.hasOwn(KINDS, kindId) ? KINDS[kindId] : undefined
+}
+
 export function isSystem(kindId: string) {
-  return KINDS[kindId]?.system ?? false
+  return kindOf(kindId)?.system ?? false
 }
 
 /** Параметры варочной системы — поля оборудования, а не props. */
@@ -246,7 +251,7 @@ function roundTo(x: number, digits: number) {
 /** (поля, props) оборудования вида kindId: у варочной системы — её поля (не указанные эффективность и испарение —
  *  средние), props пусты; у прочего — props, поля пусты. Прислали чужое для вида — InvalidEquipmentError. */
 export function checkParams(kindId: string, columns: Values | null | undefined, props: Values | null | undefined) {
-  const k = KINDS[kindId]
+  const k = kindOf(kindId)
   if (!k) throw new InvalidEquipmentError('неизвестный вид оборудования')
   const given = Object.fromEntries(Object.entries(columns ?? {}).filter(([, v]) => v != null))
   const empty = Object.fromEntries(COLUMNS.map(key => [key, null])) as Record<string, number | null>

@@ -2,7 +2,7 @@
 import type { users } from './schema'
 
 export { createDb } from './client'
-export type { Db, Tx } from './client'
+export type { Db, DbOrTx, Tx } from './client'
 export { migrateDb } from './migrate'
 
 /** Строка таблицы users. */

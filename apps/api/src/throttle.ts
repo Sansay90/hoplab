@@ -7,7 +7,10 @@ const defaultNow = () => performance.now() / 1000
 export interface Throttle {
   /** Сколько секунд ждать, если лимит исчерпан, иначе 0. Попытку не засчитывает. */
   wait: (key: string) => number
-  add: (key: string) => void
+  /** Засчитать попытку → её метка времени (для release). */
+  add: (key: string) => number
+  /** Вернуть попытку, засчитанную add с этой меткой (резерв под проверку, которая оказалась удачной). Нет такой — ничего. */
+  release: (key: string, at: number) => void
 }
 
 /** Не больше limit попыток за windowS секунд на ключ (адрес или почта). now — секунды, монотонные; подменяется тестом. */
@@ -39,6 +42,13 @@ export function createThrottle(limit: number, windowS: number, now: () => number
       const queue = fresh(key, at) ?? []
       queue.push(at)
       hits.set(key, queue)
+      return at
+    },
+    release(key, at) {
+      const queue = hits.get(key)
+      const index = queue ? queue.lastIndexOf(at) : -1
+      if (queue && index >= 0) queue.splice(index, 1)
+      if (queue && !queue.length) hits.delete(key)
     },
   }
 }
