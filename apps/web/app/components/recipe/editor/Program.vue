@@ -9,7 +9,7 @@ import { WlButton, WlIconButton, WlInput, WlSwitch } from 'legato-ui'
 const draft = defineModel<RecipeDraft>({ required: true })
 const props = defineProps<{ limits: Limits }>()
 
-const GRID = '@min-[34.25rem]:grid @min-[34.25rem]:grid-cols-[2rem_minmax(0,1fr)_7rem_7rem_8.25rem]'
+const GRID = '@min-[28rem]:grid @min-[28rem]:grid-cols-[1.75rem_minmax(0,1fr)_5.5rem_5.5rem_6.75rem]'
 
 const steps = computed(() => programOf(draft.value, props.limits.boilTemp))
 const groups = computed(() => boilGroups(draft.value))
@@ -44,28 +44,28 @@ function setBoil(on: boolean) {
     <RecipeProfile v-if="steps.length" :steps="steps" :groups="groups" class="mb-5" />
 
     <div class="space-y-2 @container">
-      <div class="hidden items-center gap-2 px-0.5 text-sm text-dimmed" :class="GRID">
+      <div class="hidden items-center gap-1.5 px-0.5 text-sm text-dimmed" :class="GRID">
         <span /><span>Шаг</span><span class="text-center">Температура</span><span class="text-center">Длительность</span><span />
       </div>
 
-      <div v-for="(s, i) in draft.mash" :key="i" class="flex flex-wrap items-center gap-2" :class="GRID">
+      <div v-for="(s, i) in draft.mash" :key="i" class="flex flex-wrap items-center gap-1.5" :class="GRID">
         <span class="num grid size-7 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{{ i + 1 }}</span>
-        <WlInput v-model="s.name" :placeholder="`Пауза ${i + 1}`" class="min-w-40 flex-1 @min-[34.25rem]:min-w-0" aria-label="Название шага" />
-        <RecipeEditorNumberCell v-model="s.temp" :min="limits.minTemp" :max="limits.maxTemp" :step="0.5" :digits="1" required unit="°C" class="w-28 @min-[34.25rem]:w-auto" aria-label="Температура" />
-        <RecipeEditorNumberCell v-model="s.minutes" :min="1" :step="1" required unit="мин" class="w-28 @min-[34.25rem]:w-auto" aria-label="Длительность" />
+        <WlInput v-model="s.name" :placeholder="`Пауза ${i + 1}`" size="sm" class="min-w-32 flex-1 @min-[28rem]:min-w-0" aria-label="Название шага" />
+        <AppNumberInput v-model="s.temp" :controls="false" size="sm" required :min="limits.minTemp" :max="limits.maxTemp" :step="0.5" :digits="1" unit="°C" class="w-22 @min-[28rem]:w-auto" aria-label="Температура" />
+        <AppNumberInput v-model="s.minutes" :controls="false" size="sm" required :min="1" :step="1" unit="мин" class="w-22 @min-[28rem]:w-auto" aria-label="Длительность" />
         <div class="flex justify-end">
-          <WlIconButton icon="i-lucide-arrow-up" :disabled="i === 0" aria-label="Выше" @click="move(i, -1)" />
-          <WlIconButton icon="i-lucide-arrow-down" :disabled="i === draft.mash.length - 1" aria-label="Ниже" @click="move(i, 1)" />
-          <WlIconButton icon="i-lucide-x" aria-label="Убрать паузу" @click="draft.mash.splice(i, 1)" />
+          <WlIconButton icon="i-lucide-arrow-up" size="sm" :disabled="i === 0" aria-label="Выше" @click="move(i, -1)" />
+          <WlIconButton icon="i-lucide-arrow-down" size="sm" :disabled="i === draft.mash.length - 1" aria-label="Ниже" @click="move(i, 1)" />
+          <WlIconButton icon="i-lucide-x" size="sm" aria-label="Убрать паузу" @click="draft.mash.splice(i, 1)" />
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 border-t border-default pt-3" :class="GRID">
+      <div class="flex flex-wrap items-center gap-1.5 border-t border-default pt-3" :class="GRID">
         <span class="grid size-7 place-items-center rounded-full bg-error/10 text-error"><Icon name="i-lucide-flame" class="size-4" /></span>
         <WlSwitch :model-value="!!draft.boil" :disabled="!draft.boil && full" @update:model-value="setBoil">Кипячение</WlSwitch>
         <template v-if="draft.boil">
           <span class="text-center text-sm text-muted">кипение</span>
-          <RecipeEditorNumberCell v-model="draft.boil.minutes" :min="1" :step="1" required unit="мин" class="w-28 @min-[34.25rem]:w-auto" aria-label="Длительность кипячения" />
+          <AppNumberInput v-model="draft.boil.minutes" :controls="false" size="sm" required :min="1" :step="1" unit="мин" class="w-22 @min-[28rem]:w-auto" aria-label="Длительность кипячения" />
           <span />
         </template>
       </div>

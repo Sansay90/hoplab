@@ -74,9 +74,11 @@ onBeforeUnmount(() => {
     <span class="flex items-center gap-1.5">
       <!-- плотность — только через калькулятор прибора: значение записывается сразу -->
       <BrewGravityField v-if="gravity" v-model="value" :kind="kind" :placeholder="placeholder" @picked="save" />
-      <BrewDayNumberField
+      <AppNumberInput
         v-else
         v-model="value"
+        :controls="false"
+        size="lg"
         :min="input.min"
         :max="input.max"
         :step="input.step"

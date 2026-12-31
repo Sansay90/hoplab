@@ -21,7 +21,7 @@ const items = computed<WlMenuItem[]>(() => props.options.map(o => ({
 <template>
   <WlMenu popup :items="items" placement="bottom" align="start" :aria-label="`Тип: ${current.label}`">
     <template #trigger="{ toggle, attrs }">
-      <WlIconButton v-bind="attrs" :icon="current.icon" :class="current.tint" :aria-label="`Тип: ${current.label}`" @click="toggle" />
+      <WlIconButton v-bind="attrs" :icon="current.icon" size="sm" :class="current.tint" :aria-label="`Тип: ${current.label}`" @click="toggle" />
     </template>
   </WlMenu>
 </template>

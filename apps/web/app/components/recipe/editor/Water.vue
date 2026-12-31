@@ -14,7 +14,7 @@ const props = defineProps<{ volumes: WaterVolumes; evaporation?: number; boilMin
 const AGENTS = (Object.entries(WATER_AGENTS) as [WaterAgent, WaterAgentMeta][])
   .map(([value, a]) => ({ value, label: a.formula ? `${a.label}${SEP}${a.formula}` : a.label, description: a.note }))
 const TARGETS = [{ label: 'Затор', value: 'mash' }, { label: 'Промывка', value: 'sparge' }]
-const GRID = '@min-[41.75rem]:grid @min-[41.75rem]:grid-cols-[15rem_minmax(6rem,1fr)_7rem_9rem_2.75rem]'
+const GRID = '@min-[34rem]:grid @min-[34rem]:grid-cols-[12rem_minmax(0,1fr)_5rem_7rem_2.25rem]'
 
 const addItems: WlMenuItem[] = AGENTS.map(a => ({ key: a.value, label: a.label, command: () => water.value.additions.push(newWaterAddition(a.value)) }))
 
@@ -91,11 +91,11 @@ const fmtRatio = (v: number | null) => (v == null ? '—' : v.toLocaleString('ru
     </p>
 
     <div v-if="water.additions.length" class="mt-5 space-y-2 @container">
-      <div class="hidden items-center gap-2 px-0.5 text-sm text-dimmed" :class="GRID">
+      <div class="hidden items-center gap-1.5 px-0.5 text-sm text-dimmed" :class="GRID">
         <span>Соль или кислота</span><span /><span class="text-center">Сколько</span><span>Куда</span><span />
       </div>
-      <div v-for="(a, i) in water.additions" :key="i" class="flex flex-wrap items-center gap-2" :class="GRID">
-        <WlSelect v-model="a.agent" :options="AGENTS" option-label="label" option-value="value" class="w-60 @min-[41.75rem]:w-auto" aria-label="Соль или кислота">
+      <div v-for="(a, i) in water.additions" :key="i" class="flex flex-wrap items-center gap-1.5" :class="GRID">
+        <WlSelect v-model="a.agent" :options="AGENTS" option-label="label" option-value="value" size="sm" class="w-full @min-[34rem]:w-auto" aria-label="Соль или кислота">
           <template #option="{ option }">
             <span class="flex flex-col">
               <span>{{ option.label }}</span>
@@ -103,20 +103,24 @@ const fmtRatio = (v: number | null) => (v == null ? '—' : v.toLocaleString('ru
             </span>
           </template>
         </WlSelect>
-        <WlInput v-if="a.agent === 'other'" v-model="a.name" placeholder="Название" class="min-w-40 flex-1 @min-[41.75rem]:min-w-0" aria-label="Название" />
-        <span v-else class="num min-w-0 truncate text-sm text-muted">{{ additionEffect(water, volumes, i) ?? WATER_AGENTS[a.agent].note ?? '' }}</span>
-        <RecipeEditorNumberCell
+        <WlInput v-if="a.agent === 'other'" v-model="a.name" placeholder="Название" size="sm" class="min-w-32 flex-1 @min-[34rem]:min-w-0" aria-label="Название" />
+        <span v-else class="num w-full min-w-0 truncate text-sm text-muted @min-[34rem]:w-auto">{{ additionEffect(water, volumes, i) ?? WATER_AGENTS[a.agent].note ?? '' }}</span>
+        <AppNumberInput
           v-model="a.amount"
+          :controls="false"
+          size="sm"
           :min="0"
           :step="0.1"
           :digits="2"
           :unit="WATER_AGENTS[a.agent].unit === 'ml' ? 'мл' : 'г'"
           placeholder="—"
-          class="w-26 @min-[41.75rem]:w-auto"
+          class="w-22 @min-[34rem]:w-auto"
           aria-label="Количество"
         />
-        <WlSelect v-model="a.target" :options="TARGETS" option-label="label" option-value="value" class="w-34 @min-[41.75rem]:w-auto" aria-label="Куда" />
-        <WlIconButton icon="i-lucide-x" aria-label="Убрать" @click="water.additions.splice(i, 1)" />
+        <div class="flex min-w-0 flex-1 items-center gap-1.5 @min-[34rem]:contents">
+          <WlSelect v-model="a.target" :options="TARGETS" option-label="label" option-value="value" size="sm" class="min-w-0 flex-1" aria-label="Куда" />
+          <WlIconButton icon="i-lucide-x" size="sm" aria-label="Убрать" @click="water.additions.splice(i, 1)" />
+        </div>
       </div>
     </div>
     <RecipeEditorEmpty v-else text="Соли и кислоты для заторной и промывочной воды." class="mt-5" />
@@ -132,7 +136,7 @@ const fmtRatio = (v: number | null) => (v == null ? '—' : v.toLocaleString('ru
 
       <div v-if="sourceOpen" class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
         <WlField v-for="ion in IONS" :key="ion" v-slot="field" :label="ION_LABELS[ion]">
-          <RecipeEditorNumberCell :id="field.inputId" v-model="water.source[ion]" :min="0" :step="1" :digits="1" required class="w-full" :aria-describedby="field.ariaDescribedby" />
+          <AppNumberInput :id="field.inputId" v-model="water.source[ion]" :controls="false" size="sm" required :min="0" :step="1" :digits="1" class="w-full" :aria-describedby="field.ariaDescribedby" />
         </WlField>
       </div>
 
