@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { FitBase, RecipeCalc, RecipeDraft } from '@hoplab/core'
 import { adjustable, fitBase, fitEbc, fitFg, fitIbu, fitOg, totalKg } from '@hoplab/core'
+import { WlCard, WlDivider } from 'legato-ui'
 // Сводка сбоку: бокал, рамки стиля с ползунками подгонки ингредиентов, итоги засыпи, хмеля и программы.
 
 const draft = defineModel<RecipeDraft>({ required: true })
@@ -33,7 +34,7 @@ const totals = computed(() => {
 </script>
 
 <template>
-  <UCard :ui="{ body: 'p-5 sm:p-5' }">
+  <WlCard>
     <div class="flex items-center gap-3">
       <RecipeGlass :ebc="calc?.ebc" :style-code="draft.style?.code" class="h-14" />
       <div class="min-w-0">
@@ -41,7 +42,7 @@ const totals = computed(() => {
         <div class="truncate text-sm text-muted">{{ styleLabel(draft.style) }}</div>
       </div>
     </div>
-    <USeparator class="my-4" />
+    <WlDivider class="my-4" />
     <RecipeStyleRanges
       :bjcp="style"
       :custom="!!draft.style && !draft.style.code"
@@ -54,12 +55,12 @@ const totals = computed(() => {
       @adjust="adjust"
       @commit="fitFrom = null"
     />
-    <USeparator class="my-4" />
+    <WlDivider class="my-4" />
     <dl class="space-y-1.5 text-sm">
       <div v-for="t in totals" :key="t.label" class="flex justify-between gap-3">
         <dt class="text-muted">{{ t.label }}</dt>
         <dd class="num text-right text-highlighted">{{ t.value }}</dd>
       </div>
     </dl>
-  </UCard>
+  </WlCard>
 </template>
