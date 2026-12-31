@@ -1,20 +1,31 @@
 <script setup lang="ts">
+import { WlButton, WlCard, WlSwitch } from 'legato-ui'
+
 const { enabled, toggle, play } = useSound()
 </script>
 
 <template>
-  <UCard>
-    <template #header>
-      <div class="font-semibold text-highlighted">Звук</div>
-      <div class="text-sm text-muted">Подсказки, закладки и конец программы. Настраивается для каждого устройства отдельно.</div>
+  <WlCard>
+    <template #title>
+      <h2 class="text-xl font-semibold text-highlighted">Звук</h2>
+      <p class="mt-1 font-sans text-sm font-normal text-muted">Подсказки, закладки и конец программы. Настраивается для каждого устройства отдельно.</p>
     </template>
     <div class="flex flex-wrap items-center justify-between gap-4">
-      <USwitch :model-value="enabled" label="Звуковые оповещения" @update:model-value="toggle" />
+      <WlSwitch :model-value="enabled" @update:model-value="toggle">Звуковые оповещения</WlSwitch>
       <div class="flex flex-wrap gap-2">
-        <UButton color="neutral" variant="outline" icon="i-lucide-bell-ring" label="Подсказка" :disabled="!enabled" @click="play('alert')" />
-        <UButton color="neutral" variant="outline" icon="i-lucide-bell-ring" label="Закладка" :disabled="!enabled" @click="play('addition')" />
-        <UButton color="neutral" variant="outline" icon="i-lucide-flag" label="Конец" :disabled="!enabled" @click="play('end')" />
+        <WlButton :disabled="!enabled" @click="play('alert')">
+          <template #icon><Icon name="i-lucide-bell-ring" class="size-5" /></template>
+          Подсказка
+        </WlButton>
+        <WlButton :disabled="!enabled" @click="play('addition')">
+          <template #icon><Icon name="i-lucide-bell-ring" class="size-5" /></template>
+          Закладка
+        </WlButton>
+        <WlButton :disabled="!enabled" @click="play('end')">
+          <template #icon><Icon name="i-lucide-flag" class="size-5" /></template>
+          Конец
+        </WlButton>
       </div>
     </div>
-  </UCard>
+  </WlCard>
 </template>
