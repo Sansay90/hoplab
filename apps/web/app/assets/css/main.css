@@ -25,8 +25,9 @@
   --font-sans: "Fira Sans", system-ui, sans-serif;
   --font-display: "Fira Sans Extra Condensed", "Fira Sans", system-ui, sans-serif;
   --font-serif: "Literata", Georgia, serif;
-  /* с этой ширины меню — сбоку, уже — выезжает поверх страницы (как у WlSidebar: 900 px): nav: и max-nav: */
-  --breakpoint-nav: 56.3125rem;
+  /* с этой ширины меню — сбоку, уже — выезжает поверх страницы: nav: и max-nav:. В пикселях, как у WlSidebar
+     (@media (max-width: 900px)): в rem граница уехала бы при другом размере шрифта браузера */
+  --breakpoint-nav: 901px;
 }
 
 /* Цвета утилит — токены темы Legato: text-muted, bg-elevated, border-default, text-primary… в разметке берут цвета
@@ -158,6 +159,15 @@
   /* боковое меню (AppSidebar) крупнее, чем у Legato по умолчанию: аудитория 40+ */
   .app-sidebar .wl-nav-item { font-size: 1rem; }
   .app-sidebar .wl-nav-item__badge { height: 22px; min-width: 22px; font-size: 0.875rem; }
+  /* телефон: закрытое меню сдвинуто за экран, но у Legato остаётся в порядке Tab и для чтения с экрана — прячем
+     (visibility), когда оно уехало: при закрытии — после анимации, при открытии — сразу */
+  @media (max-width: 900px) {
+    .wl-sidebar-shell:not(.is-mobile-open) .wl-sidebar {
+      visibility: hidden;
+      transition: transform var(--wl-dur-4) var(--wl-ease), visibility 0s linear var(--wl-dur-4);
+    }
+    .wl-sidebar-shell.is-mobile-open .wl-sidebar { visibility: visible; }
+  }
 }
 
 h1, h2, h3 {
