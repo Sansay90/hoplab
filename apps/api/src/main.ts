@@ -33,6 +33,8 @@ try {
   })
 
   logs.current = app.log
+  // 10 с на всю остановку (docker stop_grace_period — 15 с): потоки SSE рвутся сразу, push досылается не дольше 4 с
+  // (push/sender.ts, drainMs), остальное — HTTP-сервер и пул базы
   closeWithGrace({ delay: 10_000 }, async ({ signal, err }) => {
     if (err) app.log.error(err)
     app.log.info({ signal }, 'остановка')

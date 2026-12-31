@@ -3,21 +3,9 @@
 import type { Viewer } from '../auth'
 import type { Deps } from '../deps'
 import { AppError, Invalid } from '../errors'
+import { allowedEndpoint } from './endpoint'
 import * as q from './queries'
-
-const PUSH_HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com']
-const PUSH_HOST_SUFFIXES = ['.notify.windows.com', '.push.apple.com']
-
-export function allowedEndpoint(url: string) {
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    return false
-  }
-  const host = parsed.hostname.toLowerCase()
-  return parsed.protocol === 'https:' && (PUSH_HOSTS.includes(host) || PUSH_HOST_SUFFIXES.some(suffix => host.endsWith(suffix)))
-}
+import { guarded } from './safe'
 
 /** Открытый ключ сервера; 503, если ключ VAPID не задан. */
 export function publicKey(deps: Pick<Deps, 'pusher'>) {
@@ -35,20 +23,22 @@ export interface SubscriptionInput {
 /** Invalid — адрес не похож на push-сервис браузера. */
 export async function subscribe(deps: Pick<Deps, 'db'>, viewer: Viewer, input: SubscriptionInput) {
   if (!allowedEndpoint(input.endpoint)) throw new Invalid('адрес подписки не принадлежит push-сервису браузера')
-  await q.saveSubscription(deps.db, {
+  await guarded('подписать', viewer.id, () => q.saveSubscription(deps.db, {
     userId: viewer.id, endpoint: input.endpoint, p256dh: input.keys.p256dh, auth: input.keys.auth, userAgent: input.userAgent ?? null,
-  })
+  }))
 }
 
 export async function unsubscribe(deps: Pick<Deps, 'db'>, viewer: Viewer, endpoint: string) {
-  await q.deleteSubscription(deps.db, viewer.id, endpoint)
+  await guarded('отписать', viewer.id, () => q.deleteSubscription(deps.db, viewer.id, endpoint))
 }
 
 /** Проверочное уведомление на все устройства; devices — на сколько подписано. */
 export async function sendTest(deps: Pick<Deps, 'db' | 'pusher'>, viewer: Viewer) {
   publicKey(deps) // 503 без ключа
-  deps.pusher.notify(viewer.id, {
+  const devices = await guarded('посчитать', viewer.id, () => q.countSubscriptions(deps.db, viewer.id))
+  const queued = deps.pusher.notify(viewer.id, {
     title: 'Уведомления работают', body: 'Так придут подсказки, закладки и конец программы', tag: 'test',
   })
-  return { devices: await q.countSubscriptions(deps.db, viewer.id) }
+  if (!queued) throw new AppError('очередь уведомлений занята — повторите через минуту', 503)
+  return { devices }
 }

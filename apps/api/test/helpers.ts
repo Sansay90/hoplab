@@ -39,6 +39,7 @@ export function createPushOutbox(enabled = true) {
     publicKey: enabled ? 'test-public-key' : null,
     notify: (userId, note) => {
       if (enabled) sent.push({ userId, note })
+      return enabled
     },
     close: () => Promise.resolve(),
   }
