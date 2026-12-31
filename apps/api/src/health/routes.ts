@@ -1,6 +1,6 @@
 // HTTP раздела: схема запроса и ответа, вызов сервиса, код ответа.
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
-import { okSchema } from './schemas'
+import { okSchema } from '../schemas'
 import { checkHealth } from './service'
 
 export const healthRoutes: FastifyPluginAsyncZod = async (app) => {

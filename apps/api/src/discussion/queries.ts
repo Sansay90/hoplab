@@ -2,7 +2,7 @@
 // комментарием (уведомления — раздел notifications), приходит функцией и работает в той же транзакции.
 import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm'
 import { commentVotes, comments, recipes, userAvatars, users } from '../db/schema'
-import type { Db, Executor } from '../db/client'
+import type { Db, DbOrTx } from '../db/client'
 
 export type CommentRow = typeof comments.$inferSelect
 
@@ -82,7 +82,7 @@ export interface NewComment {
 /** Новый комментарий и всё, что пишется вместе с ним (extra — в той же транзакции, после комментария: ссылки
  *  уведомлений на него требуют, чтобы он уже был). */
 export async function insertComment<T>(
-  db: Db, data: NewComment, extra: (tx: Executor, comment: CommentRow) => Promise<T>,
+  db: Db, data: NewComment, extra: (tx: DbOrTx, comment: CommentRow) => Promise<T>,
 ): Promise<{ comment: CommentRow; extra: T }> {
   return db.transaction(async (tx) => {
     const [comment] = await tx.insert(comments).values(data).returning()
@@ -98,7 +98,7 @@ export async function updateText(db: Db, id: string, text: string) {
 
 /** Удалить: с ответами — остаётся пустым («комментарий удалён», forget убирает его уведомления), без ответов —
  *  совсем; пустой удалённый родитель без других ответов уходит вместе с последним ответом. */
-export async function removeComment(db: Db, comment: CommentRow, forget: (tx: Executor) => Promise<void>) {
+export async function removeComment(db: Db, comment: CommentRow, forget: (tx: DbOrTx) => Promise<void>) {
   await db.transaction(async (tx) => {
     const [replies] = await tx.select({ n: count() }).from(comments).where(eq(comments.parentId, comment.id))
     if (replies?.n) {

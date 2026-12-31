@@ -16,7 +16,8 @@
     "db:generate": "drizzle-kit generate",
     "db:check": "tsx scripts/db-check.ts",
     "import-legacy": "tsx src/cli/import-legacy.ts",
-    "vapid": "tsx src/cli/vapid.ts"
+    "vapid": "tsx src/cli/vapid.ts",
+    "new:module": "tsx scripts/new-module.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.6",

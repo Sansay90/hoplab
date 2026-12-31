@@ -2,6 +2,7 @@
 // из core. Плотность — SG, цвет — EBC, время — unix-секунды.
 import { recipeSchema, styleRefSchema, targetsSchema } from '@hoplab/core'
 import { z } from 'zod'
+import { text } from '../schemas'
 
 const visibilitySchema = z.enum(['private', 'public'])
 
@@ -57,7 +58,6 @@ export const savedRecipeSchema = z.object({ id: z.string() })
 export const visibilityBodySchema = z.object({ visibility: visibilitySchema })
 export const voteBodySchema = z.object({ value: z.int().describe('1 — нравится, −1 — не нравится, 0 — снять голос') })
 export const votesSchema = z.object({ likes: z.int(), dislikes: z.int(), vote: z.int() })
-export const okSchema = z.object({ ok: z.boolean() })
 
 /** Фото пива по рецепту; сама картинка — GET /api/photos/{id}. */
 export const photoSchema = z.object({
@@ -74,9 +74,9 @@ const flag = () => z.stringbool().default(false).meta({ type: 'boolean', default
 export const listQuery = z.object({
   mine: flag(),
   favorites: flag(),
-  author: z.string().max(40).optional(),
+  author: text(40).optional(),
 })
-export const photoUploadQuery = z.object({ credit: z.string().max(300).optional() })
+export const photoUploadQuery = z.object({ credit: text(300).optional() })
 export const photoFileQuery = z.object({
   thumb: flag().describe('превью до 480 px вместо полного снимка'),
 })

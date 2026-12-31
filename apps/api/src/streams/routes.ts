@@ -3,8 +3,7 @@
 import type { Readable } from 'node:stream'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { requireUser } from '../auth'
-import { Unauthorized } from '../errors'
+import { requireUser, viewerOf } from '../auth'
 import * as service from './service'
 
 // тело ответа — поток, а не JSON: схема ответа только описывает его для /docs
@@ -26,12 +25,11 @@ export const streamRoutes: FastifyPluginAsyncZod<StreamOptions> = async (app, op
       response: { 200: { description: 'Поток событий', content: { 'text/event-stream': { schema: EVENTS } } } },
     },
   }, (request, reply) => {
-    if (request.viewer === null) throw new Unauthorized('войдите')
     // отключение вкладки Fastify замечает сам и разрушает поток (отписка и таймер — в destroy)
     void reply
       .type('text/event-stream; charset=utf-8')
       .header('Cache-Control', 'no-cache')
       .header('X-Accel-Buffering', 'no')
-    return service.openStream(deps, request.viewer, options.pingMs)
+    return service.openStream(deps, viewerOf(request), options.pingMs)
   })
 }

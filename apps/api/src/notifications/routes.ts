@@ -1,19 +1,12 @@
 // HTTP раздела: уведомления на сайте — лента, непрочитанные, прочитано, настройки push (service/app/notifications/router.py).
-import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { requireUser } from '../auth'
-import type { Viewer } from '../auth'
-import { Unauthorized } from '../errors'
-import { notificationSchema, okSchema, readBody, settingsBody, settingsSchema, unreadSchema } from './schemas'
+import { requireUser, viewerOf } from '../auth'
+import { okSchema } from '../schemas'
+import { notificationSchema, readBody, settingsBody, settingsSchema, unreadSchema } from './schemas'
 import * as service from './service'
 
 const TAG = 'уведомления'
-
-function userOf(request: FastifyRequest): Viewer {
-  if (request.viewer === null) throw new Unauthorized('войдите')
-  return request.viewer
-}
 
 export const notificationRoutes: FastifyPluginAsyncZod = async (app) => {
   const { deps } = app
@@ -28,25 +21,25 @@ export const notificationRoutes: FastifyPluginAsyncZod = async (app) => {
         + 'и напоминания о брожении.',
       response: { 200: z.array(notificationSchema) },
     },
-  }, request => service.listNotices(deps, userOf(request)))
+  }, request => service.listNotices(deps, viewerOf(request)))
 
   app.get('/notifications/unread', {
     onRequest,
     schema: { tags: [TAG], summary: 'Сколько непрочитанных', response: { 200: unreadSchema } },
-  }, request => service.unreadCount(deps, userOf(request)))
+  }, request => service.unreadCount(deps, viewerOf(request)))
 
   app.post('/notifications/read', {
     onRequest,
     schema: { tags: [TAG], summary: 'Отметить прочитанными', body: readBody, response: { 200: okSchema } },
   }, async (request) => {
-    await service.markRead(deps, userOf(request), request.body.ids)
+    await service.markRead(deps, viewerOf(request), request.body.ids)
     return { ok: true }
   })
 
   app.get('/notifications/settings', {
     onRequest,
     schema: { tags: [TAG], summary: 'Настройки уведомлений', response: { 200: settingsSchema } },
-  }, request => service.getSettings(deps, userOf(request)))
+  }, request => service.getSettings(deps, viewerOf(request)))
 
   app.put('/notifications/settings', {
     onRequest,
@@ -57,5 +50,5 @@ export const notificationRoutes: FastifyPluginAsyncZod = async (app) => {
       body: settingsBody,
       response: { 200: settingsSchema },
     },
-  }, request => service.setSettings(deps, userOf(request), request.body))
+  }, request => service.setSettings(deps, viewerOf(request), request.body))
 }

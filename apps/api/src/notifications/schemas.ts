@@ -29,6 +29,5 @@ export const settingsSchema = z.object({
   pushBrews: z.boolean().describe('push на устройства — напоминания о брожении'),
 })
 export const settingsBody = z.object({ pushComments: z.boolean().nullish(), pushBrews: z.boolean().nullish() })
-export const okSchema = z.object({ ok: z.boolean() })
 
 export type Notification = z.infer<typeof notificationSchema>

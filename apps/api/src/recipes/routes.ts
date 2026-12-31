@@ -1,15 +1,13 @@
 // HTTP раздела: рецепты, фото, избранное, голоса за рецепты (service/app/recipes/router.py). Обсуждение — отдельный раздел.
 import { recipeSchema } from '@hoplab/core'
-import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod, ZodTypeProvider } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { requireUser } from '../auth'
-import type { Viewer } from '../auth'
-import { Unauthorized } from '../errors'
+import { requireUser, viewerOf } from '../auth'
 import { IMAGE_TYPES, PHOTO_MAX_BYTES } from '../photos'
 import { acceptRawBody } from '../raw-body'
+import { okSchema } from '../schemas'
 import {
-  listQuery, okSchema, photoFileQuery, photoSchema, photoUploadQuery, pidParams, recipeDetailSchema, recipeSummarySchema,
+  listQuery, photoFileQuery, photoSchema, photoUploadQuery, pidParams, recipeDetailSchema, recipeSummarySchema,
   ridParams, savedRecipeSchema, visibilityBodySchema, voteBodySchema, votesSchema,
 } from './schemas'
 import * as service from './service'
@@ -17,12 +15,6 @@ import * as service from './service'
 const TAG = 'рецепты'
 const TOO_BIG = `фото больше ${PHOTO_MAX_BYTES / 1024 / 1024} МБ`
 const BINARY = z.custom<Buffer>().meta({ type: 'string', format: 'binary' })
-
-/** Вошедший: хук requireUser уже отсёк гостей. */
-function userOf(request: FastifyRequest): Viewer {
-  if (request.viewer === null) throw new Unauthorized('войдите')
-  return request.viewer
-}
 
 export const recipeRoutes: FastifyPluginAsyncZod = async (app) => {
   const { deps } = app
@@ -49,18 +41,18 @@ export const recipeRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post('/recipes', {
     onRequest: requireUser,
     schema: { tags: [TAG], summary: 'Создать рецепт', body: recipeSchema, response: { 200: savedRecipeSchema } },
-  }, async request => ({ id: await service.saveRecipe(deps, userOf(request), null, request.body) }))
+  }, async request => ({ id: await service.saveRecipe(deps, viewerOf(request), null, request.body) }))
 
   app.put('/recipes/:rid', {
     onRequest: requireUser,
     schema: { tags: [TAG], summary: 'Сохранить рецепт', params: ridParams, body: recipeSchema, response: { 200: savedRecipeSchema } },
-  }, async request => ({ id: await service.saveRecipe(deps, userOf(request), request.params.rid, request.body) }))
+  }, async request => ({ id: await service.saveRecipe(deps, viewerOf(request), request.params.rid, request.body) }))
 
   app.delete('/recipes/:rid', {
     onRequest: requireUser,
     schema: { tags: [TAG], summary: 'Удалить рецепт', params: ridParams, response: { 200: okSchema } },
   }, async (request) => {
-    await service.deleteRecipe(deps, userOf(request), request.params.rid)
+    await service.deleteRecipe(deps, viewerOf(request), request.params.rid)
     return { ok: true }
   })
 
@@ -75,7 +67,7 @@ export const recipeRoutes: FastifyPluginAsyncZod = async (app) => {
       response: { 200: okSchema },
     },
   }, async (request) => {
-    await service.setVisibility(deps, userOf(request), request.params.rid, request.body.visibility)
+    await service.setVisibility(deps, viewerOf(request), request.params.rid, request.body.visibility)
     return { ok: true }
   })
 
@@ -89,7 +81,7 @@ export const recipeRoutes: FastifyPluginAsyncZod = async (app) => {
       response: { 200: okSchema },
     },
   }, async (request) => {
-    await service.setFavorite(deps, userOf(request), request.params.rid, true)
+    await service.setFavorite(deps, viewerOf(request), request.params.rid, true)
     return { ok: true }
   })
 
@@ -97,7 +89,7 @@ export const recipeRoutes: FastifyPluginAsyncZod = async (app) => {
     onRequest: requireUser,
     schema: { tags: [TAG], summary: 'Из избранного', params: ridParams, response: { 200: okSchema } },
   }, async (request) => {
-    await service.setFavorite(deps, userOf(request), request.params.rid, false)
+    await service.setFavorite(deps, viewerOf(request), request.params.rid, false)
     return { ok: true }
   })
 
@@ -111,7 +103,7 @@ export const recipeRoutes: FastifyPluginAsyncZod = async (app) => {
       body: voteBodySchema,
       response: { 200: votesSchema },
     },
-  }, request => service.voteRecipe(deps, userOf(request), request.params.rid, request.body.value))
+  }, request => service.voteRecipe(deps, viewerOf(request), request.params.rid, request.body.value))
 
   // ── фото пива ───────────────────────────────────────────────────────────────
   app.get('/recipes/:rid/photos', {
@@ -137,7 +129,7 @@ export const recipeRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     }, async (request) => {
       const image: unknown = request.body
-      return service.addPhoto(deps, userOf(request), request.params.rid, Buffer.isBuffer(image) ? image : Buffer.alloc(0), request.query.credit)
+      return service.addPhoto(deps, viewerOf(request), request.params.rid, Buffer.isBuffer(image) ? image : Buffer.alloc(0), request.query.credit)
     })
   })
 
@@ -163,7 +155,7 @@ export const recipeRoutes: FastifyPluginAsyncZod = async (app) => {
     onRequest: requireUser,
     schema: { tags: [TAG], summary: 'Удалить фото', params: pidParams, response: { 200: okSchema } },
   }, async (request) => {
-    await service.deletePhoto(deps, userOf(request), request.params.pid)
+    await service.deletePhoto(deps, viewerOf(request), request.params.pid)
     return { ok: true }
   })
 }

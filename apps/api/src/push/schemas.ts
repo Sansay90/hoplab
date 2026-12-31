@@ -16,5 +16,3 @@ export const pushEndpointBody = z.object({ endpoint: z.string() })
 export const pushTestSchema = z.object({
   devices: z.int().describe('сколько устройств подписано — на столько и отправлено'),
 })
-
-export const okSchema = z.object({ ok: z.boolean() })

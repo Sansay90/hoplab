@@ -6,7 +6,7 @@
 // | смотреть опубликованные рецепты и их фото                        |  да   |      да      |  да   |
 // | свои рецепты: создать, править, удалить, добавить фото           |       |      да      |  да   |
 // | опубликовать свой рецепт (почта подтверждена)                    |       |      да      |  да   |
-// | своя пивоварня, варки, уведомления                               |       |      да      |  да   |
+// | своя пивоварня, оборудование, варки, уведомления                 |       |      да      |  да   |
 // | читать обсуждение видимого рецепта                               |  да   |      да      |  да   |
 // | написать комментарий, голосовать (не за своё)                    |       |      да      |  да   |
 // | править свой комментарий; удалить свой (админ — любой)           |       |      да      |  да   |
@@ -36,6 +36,11 @@ export interface RecipeAccess {
 export interface CommentAccess {
   userId: string
   deletedAt: Date | null
+}
+
+/** Что права знают об оборудовании и других личных записях: чьё. */
+export interface OwnedAccess {
+  userId: string
 }
 
 export function isAdmin(user: Actor) {
@@ -72,4 +77,9 @@ export function canDeleteComment(user: Actor, comment: Pick<CommentAccess, 'user
 /** Голосовать за комментарий — вошедший, но не за свой. */
 export function canVoteComment(user: Actor, comment: Pick<CommentAccess, 'userId'>) {
   return user !== null && comment.userId !== user.id
+}
+
+/** Своё оборудование: смотреть, менять, удалять — только владелец (администратор тоже: это частные данные). */
+export function canManageEquipment(user: Actor, item: OwnedAccess) {
+  return user !== null && item.userId === user.id
 }

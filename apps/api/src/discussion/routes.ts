@@ -1,20 +1,13 @@
 // HTTP раздела: комментарии к рецептам и голоса за комментарии (service/app/recipes/router.py, «обсуждение и голоса»).
 // Голос за рецепт — в разделе recipes. В документации — тег «рецепты», как у Python.
-import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { requireUser } from '../auth'
-import type { Viewer } from '../auth'
-import { Unauthorized } from '../errors'
-import { cidParams, commentBody, commentEditBody, commentSchema, okSchema, ridParams, voteBody, votesSchema } from './schemas'
+import { requireUser, viewerOf } from '../auth'
+import { okSchema } from '../schemas'
+import { cidParams, commentBody, commentEditBody, commentSchema, ridParams, voteBody, votesSchema } from './schemas'
 import * as service from './service'
 
 const TAG = 'рецепты'
-
-function userOf(request: FastifyRequest): Viewer {
-  if (request.viewer === null) throw new Unauthorized('войдите')
-  return request.viewer
-}
 
 export const discussionRoutes: FastifyPluginAsyncZod = async (app) => {
   const { deps } = app
@@ -39,12 +32,12 @@ export const discussionRoutes: FastifyPluginAsyncZod = async (app) => {
       body: commentBody,
       response: { 200: commentSchema },
     },
-  }, request => service.addComment(deps, userOf(request), request.params.rid, request.body))
+  }, request => service.addComment(deps, viewerOf(request), request.params.rid, request.body))
 
   app.patch('/comments/:cid', {
     onRequest: requireUser,
     schema: { tags: [TAG], summary: 'Изменить свой комментарий', params: cidParams, body: commentEditBody, response: { 200: commentSchema } },
-  }, request => service.editComment(deps, userOf(request), request.params.cid, request.body.text))
+  }, request => service.editComment(deps, viewerOf(request), request.params.cid, request.body.text))
 
   app.delete('/comments/:cid', {
     onRequest: requireUser,
@@ -56,12 +49,12 @@ export const discussionRoutes: FastifyPluginAsyncZod = async (app) => {
       response: { 200: okSchema },
     },
   }, async (request) => {
-    await service.deleteComment(deps, userOf(request), request.params.cid)
+    await service.deleteComment(deps, viewerOf(request), request.params.cid)
     return { ok: true }
   })
 
   app.put('/comments/:cid/vote', {
     onRequest: requireUser,
     schema: { tags: [TAG], summary: 'Голос за комментарий', params: cidParams, body: voteBody, response: { 200: votesSchema } },
-  }, request => service.voteComment(deps, userOf(request), request.params.cid, request.body.value))
+  }, request => service.voteComment(deps, viewerOf(request), request.params.cid, request.body.value))
 }

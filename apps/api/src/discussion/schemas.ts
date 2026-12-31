@@ -1,6 +1,7 @@
 // Схемы API обсуждения рецептов (service/app/recipes/schemas.py: CommentIn, CommentEdit, CommentOut) → OpenAPI.
 // Время — unix-секунды.
 import { z } from 'zod'
+import { text } from '../schemas'
 
 const authorSchema = z.object({
   id: z.string().describe('по нему интерфейс рисует бокал, если аватара нет'),
@@ -9,10 +10,10 @@ const authorSchema = z.object({
 })
 
 export const commentBody = z.object({
-  text: z.string().max(4000),
+  text: text(4000),
   parentId: z.string().nullish().describe('ответ на комментарий; ответ на ответ встаёт в ту же ветку'),
 })
-export const commentEditBody = z.object({ text: z.string().max(4000) })
+export const commentEditBody = z.object({ text: text(4000) })
 
 /** Комментарий; удалённый с ответами — пустой (deleted), без автора. */
 export const commentSchema = z.object({
@@ -32,7 +33,6 @@ export const commentSchema = z.object({
 
 export const voteBody = z.object({ value: z.int().describe('1 — нравится, −1 — не нравится, 0 — снять голос') })
 export const votesSchema = z.object({ likes: z.int(), dislikes: z.int(), vote: z.int() })
-export const okSchema = z.object({ ok: z.boolean() })
 export const ridParams = z.object({ rid: z.string() })
 export const cidParams = z.object({ cid: z.string() })
 

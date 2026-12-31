@@ -1,21 +1,22 @@
 // Схемы API входа, профиля и администрирования (service/app/auth/schemas.py) → OpenAPI.
 import { z } from 'zod'
+import { text } from '../schemas'
 
 const roleSchema = z.enum(['user', 'admin'])
 
 export const credentialsSchema = z.object({
-  email: z.string().max(254),
-  password: z.string().max(128),
+  email: text(254),
+  password: text(128),
 })
 
 export const registerSchema = credentialsSchema.extend({
-  name: z.string().max(40).nullish().describe('ник, необязателен: 3–24 знака, буквы (русские или латинские), цифры, _ и -'),
+  name: text(40).nullish().describe('ник, необязателен: 3–24 знака, буквы (русские или латинские), цифры, _ и -'),
 })
 
-export const nameSchema = z.object({ name: z.string().max(40).describe('новый ник') })
-export const emailSchema = z.object({ email: z.string().max(254) })
-export const tokenSchema = z.object({ token: z.string().max(200).describe('токен из ссылки в письме') })
-export const resetSchema = z.object({ token: z.string().max(200), password: z.string().max(128) })
+export const nameSchema = z.object({ name: text(40).describe('новый ник') })
+export const emailSchema = z.object({ email: text(254) })
+export const tokenSchema = z.object({ token: text(200).describe('токен из ссылки в письме') })
+export const resetSchema = z.object({ token: text(200), password: text(128) })
 export const roleBodySchema = z.object({ role: roleSchema })
 
 export const meSchema = z.object({
@@ -45,7 +46,6 @@ export const adminUserSchema = z.object({
   recipes: z.number().int().describe('рецептов всего, личных и опубликованных'),
 })
 
-export const okSchema = z.object({ ok: z.boolean() })
 export const uidParams = z.object({ uid: z.string() })
 export const nickParams = z.object({ nick: z.string() })
 

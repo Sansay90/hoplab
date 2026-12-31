@@ -5,7 +5,7 @@
 // Данные, заведённые до входа, принадлежат пользователю без почты: его забирает регистрация администратора (без
 // ADMIN_EMAILS — первая), если других пользователей нет, — так владелец не теряет рецепты и пивоварню.
 import { ADMIN, USER, isAdmin } from '../access'
-import type { Role } from '../access'
+import type { Actor, Role } from '../access'
 import type { Deps } from '../deps'
 import { AppError, Conflict, Forbidden, Invalid, NotFound, TooMany, Unauthorized } from '../errors'
 import { parseId } from '../ids'
@@ -39,7 +39,7 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 /** Почта строчными буквами; Invalid — на адрес не похоже. */
 function normalizeEmail(email: string | null | undefined) {
   const clean = (email ?? '').trim().toLowerCase()
-  if (clean.length > 254 || !EMAIL.test(clean)) throw new Invalid('похоже, в адресе почты ошибка')
+  if ([...clean].length > 254 || !EMAIL.test(clean)) throw new Invalid('похоже, в адресе почты ошибка')
   return clean
 }
 
@@ -63,11 +63,17 @@ function tooMany(waitS: number): never {
   throw new TooMany(`слишком много попыток — попробуйте через ${Math.max(1, Math.round(waitS / 60))} мин`)
 }
 
-/** Засчитать попытку по каждой паре (лимит, ключ); где лимит исчерпан — 429. */
+/**
+ * Засчитать попытку по каждой паре (лимит, ключ); где лимит исчерпан — 429 (и ни одна не засчитана). Проверка и
+ * запись — без await между ними, поэтому параллельные запросы не проходят разом. Возвращает «вернуть попытки».
+ */
 function throttle(...pairs: [Throttle, string][]) {
   const wait = Math.max(...pairs.map(([limiter, key]) => limiter.wait(key)))
   if (wait) tooMany(wait)
-  for (const [limiter, key] of pairs) limiter.add(key)
+  const taken = pairs.map(([limiter, key]) => [limiter, key, limiter.add(key)] as const)
+  return () => {
+    for (const [limiter, key, at] of taken) limiter.release(key, at)
+  }
 }
 
 /**
@@ -83,16 +89,17 @@ function siteUrl(config: Deps['config'], source: Source) {
 
 // ── сессии ────────────────────────────────────────────────────────────────────
 
-/** Новый вход → токен для cookie (в базе — только его хэш). */
-async function startSession(deps: Pick<Deps, 'db'>, userId: string, userAgent?: string) {
+/** Новая сессия: токен для cookie и строка для базы (в ней — только хэш токена). */
+function newSession(userAgent?: string) {
   const token = newToken()
-  await q.insertSession(deps.db, {
-    userId,
-    tokenHash: hashToken(token),
-    userAgent: (userAgent ?? '').slice(0, 300) || null,
-    expiresAt: new Date(Date.now() + SESSION_DAYS * DAY_MS),
-  })
-  return token
+  return {
+    token,
+    row: {
+      tokenHash: hashToken(token),
+      userAgent: (userAgent ?? '').slice(0, 300) || null,
+      expiresAt: new Date(Date.now() + SESSION_DAYS * DAY_MS),
+    },
+  }
 }
 
 /** Пользователь по токену из cookie (или null) и продлена ли сессия сейчас — тогда продлевается и cookie. */
@@ -101,8 +108,10 @@ export async function lookupSession(deps: Pick<Deps, 'db'>, token: string | unde
   const row = await q.sessionByHash(deps.db, hashToken(token))
   const now = new Date()
   if (!row || row.session.expiresAt <= now) return { user: null, renewed: false }
-  const renewed = (now.getTime() - row.session.lastSeenAt.getTime()) / 1000 > SESSION_TOUCH_S
-  if (renewed) await q.touchSession(deps.db, row.session.id, now, new Date(now.getTime() + SESSION_DAYS * DAY_MS))
+  const staleBefore = new Date(now.getTime() - SESSION_TOUCH_S * 1000)
+  // дешёвая проверка по уже прочитанной строке; решает условный UPDATE — при двух запросах сразу продлит один
+  const renewed = row.session.lastSeenAt < staleBefore
+    && await q.touchSession(deps.db, row.session.id, now, staleBefore, new Date(now.getTime() + SESSION_DAYS * DAY_MS))
   return { user: row.user, renewed }
 }
 
@@ -126,6 +135,7 @@ async function sendVerify(deps: Auth, base: string, user: Account) {
   deps.mailer.send(user.email ?? '', ...verifyLetter(user.email ?? '', link))
 }
 
+const EMAIL_TAKEN = 'эта почта уже зарегистрирована — войдите или восстановите пароль'
 const STALE_LINK = 'ссылка устарела или уже использована — запросите новую'
 
 // ── вход ──────────────────────────────────────────────────────────────────────
@@ -143,25 +153,36 @@ export async function register(deps: Auth, input: RegisterInput, source: Source)
   checkPassword(input.password)
   const nick = input.name?.trim() ? checkNick(input.name) : null
   if ((await q.accountByEmail(deps.db, email))) {
-    throw new Invalid('эта почта уже зарегистрирована — войдите или восстановите пароль')
+    throw new Invalid(EMAIL_TAKEN) // дёшево отказываем до scrypt; под блокировкой регистрации проверка повторится
   }
-  const users = await q.firstUsers(deps.db)
-  let legacy = users.length === 1 && users[0]?.email === null ? users[0] : undefined
-  if (!admins.has(email) && (admins.size > 0 || !local)) legacy = undefined // данные до входа забирает только администратор
-  if (nick && await q.nickTaken(deps.db, nickKey(nick), legacy?.id)) throw new Invalid(TAKEN)
 
-  let role: Role | undefined
-  if (admins.size > 0) role = admins.has(email) ? ADMIN : USER
-  else if (local && (legacy !== undefined || users.length === 0)) role = ADMIN // установка у себя: владелец — администратор
+  /** Кто станет администратором и чьи данные до входа заберёт эта регистрация; решается под блокировкой, по свежим данным. */
+  const plan = (existing: q.Owner[]): q.RegistrationPlan => {
+    const [first] = existing
+    let legacy = existing.length === 1 && first?.email === null ? first : undefined
+    if (!admins.has(email) && (admins.size > 0 || !local)) legacy = undefined // данные до входа забирает только администратор
+    let role: Role | undefined
+    if (admins.size > 0) role = admins.has(email) ? ADMIN : USER
+    else if (local && (legacy !== undefined || existing.length === 0)) role = ADMIN // установка у себя: владелец — администратор
+    return { claim: legacy?.id, role }
+  }
 
-  const saved = await q.saveAccount(deps.db, {
-    email, passwordHash: await hashPassword(input.password), name: nick, nameKey: nick ? nickKey(nick) : null, role,
-  }, legacy?.id)
+  const session = newSession(source.userAgent)
+  const verifyToken = newToken()
+  const saved = await q.registerAccount(
+    deps.db,
+    { email, passwordHash: await hashPassword(input.password), name: nick, nameKey: nick ? nickKey(nick) : null },
+    plan,
+    session.row,
+    { tokenHash: hashToken(verifyToken), expiresAt: new Date(Date.now() + TOKEN_TTL_MS.verify) },
+  )
+  if (saved === 'email_taken') throw new Invalid(EMAIL_TAKEN)
+  if (saved === 'nick_taken') throw new Invalid(TAKEN)
   if (saved === 'duplicate') throw new Invalid('почта или ник уже заняты — проверьте и попробуйте ещё раз')
 
-  const token = await startSession(deps, saved.id, source.userAgent)
-  await sendVerify(deps, base, saved)
-  return { user: saved, token }
+  // письмо — только после записи: вернулась ошибка — аккаунта нет, и ссылки на него тоже
+  deps.mailer.send(email, ...verifyLetter(email, `${base}/verify?token=${verifyToken}`))
+  return { user: saved.user, token: session.token }
 }
 
 /** Пользователь по почте и паролю или null. По времени ответа не понять, есть ли такая почта. */
@@ -177,17 +198,21 @@ async function authenticate(deps: Pick<Deps, 'db'>, email: string, password: str
 }
 
 export async function login(deps: Auth, input: { email: string; password: string }, source: Source) {
-  const ip = `ip:${source.ip}`
-  const email = `email:${input.email.trim().toLowerCase()}`
-  const wait = Math.max(deps.limits.failedByIp.wait(ip), deps.limits.failedByEmail.wait(email))
-  if (wait) tooMany(wait)
+  // попытка резервируется ДО проверки пароля, иначе пачка параллельных запросов пройдёт мимо лимита;
+  // удачный вход резерв возвращает: считаются только неудачные попытки
+  const giveBack = throttle(
+    [deps.limits.failedByIp, `ip:${source.ip}`],
+    [deps.limits.failedByEmail, `email:${input.email.trim().toLowerCase()}`],
+  )
   const user = await authenticate(deps, input.email, input.password)
-  if (!user) { // считаются только неудачные попытки
-    deps.limits.failedByIp.add(ip)
-    deps.limits.failedByEmail.add(email)
+  if (!user) throw new Unauthorized('неверная почта или пароль')
+  const session = newSession(source.userAgent)
+  // пароль могли сменить между проверкой и входом (сброс по ссылке): тогда это неверный пароль, резерв остаётся
+  if (!await q.startSessionIfPasswordSame(deps.db, user.id, user.passwordHash ?? '', session.row)) {
     throw new Unauthorized('неверная почта или пароль')
   }
-  return { user, token: await startSession(deps, user.id, source.userAgent) }
+  giveBack()
+  return { user, token: session.token }
 }
 
 export async function verifyEmail(deps: Pick<Deps, 'db'>, token: string) {
@@ -222,9 +247,14 @@ export async function forgot(deps: Auth, emailInput: string, source: Source) {
 /** Новый пароль по ссылке из письма: прежние входы закрываются → пользователь и токен новой сессии. */
 export async function resetPassword(deps: Auth, input: { token: string; password: string }, source: Source) {
   checkPassword(input.password)
-  const user = await q.resetPassword(deps.db, hashToken(input.token), await hashPassword(input.password), new Date())
-  if (!user) throw new Invalid(STALE_LINK)
-  return { user, token: await startSession(deps, user.id, source.userAgent) }
+  const now = new Date()
+  const tokenHash = hashToken(input.token)
+  // негодная ссылка отсекается дёшево, до scrypt: поток таких запросов не должен занимать пул потоков
+  if (!await q.linkIsAlive(deps.db, tokenHash, 'reset', now)) throw new Invalid(STALE_LINK)
+  const session = newSession(source.userAgent)
+  const user = await q.resetPassword(deps.db, tokenHash, await hashPassword(input.password), session.row, now)
+  if (!user) throw new Invalid(STALE_LINK) // ссылку успели использовать, пока считался хэш
+  return { user, token: session.token }
 }
 
 // ── профиль ───────────────────────────────────────────────────────────────────
@@ -280,7 +310,7 @@ const adminView = (u: { id: string; email: string | null; name: string | null; r
   emailVerified: u.emailVerifiedAt !== null, createdAt: unix(u.createdAt), recipes,
 })
 
-function requireAdminViewer(viewer: Account | null) {
+function requireAdminViewer(viewer: Actor) {
   if (viewer === null) throw new Unauthorized('войдите')
   if (!isAdmin(viewer)) throw new Forbidden('нужны права администратора')
 }
@@ -295,7 +325,9 @@ export async function listUsers(deps: Pick<Deps, 'db'>, viewer: Account | null) 
 export async function setRole(deps: Pick<Deps, 'db'>, viewer: Account | null, uid: string, role: Role) {
   requireAdminViewer(viewer)
   const id = parseId(uid)
-  const changed = id ? await q.changeRole(deps.db, id, role) : 'not_found'
+  // право инициатора проверяется ещё раз внутри транзакции смены ролей, по свежей строке: его могли разжаловать
+  // между началом запроса и очередью на блокировке
+  const changed = id && viewer ? await q.changeRole(deps.db, viewer.id, requireAdminViewer, id, role) : 'not_found'
   if (changed === 'not_found') throw new NotFound('пользователь не найден')
   if (changed === 'last_admin') throw new Conflict('это последний администратор — сначала назначьте другого')
   return adminView(changed.user, changed.recipes)

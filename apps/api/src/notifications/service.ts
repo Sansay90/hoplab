@@ -5,7 +5,7 @@
 // и на устройства уходит после неё (announceNotices). Удалили комментарий — уходят и уведомления о нём.
 import { avatarUrl } from '../auth'
 import type { Viewer } from '../auth'
-import type { Executor } from '../db'
+import type { DbOrTx } from '../db'
 import type { Deps } from '../deps'
 import { publishNotice } from '../events'
 import { parseId } from '../ids'
@@ -55,7 +55,7 @@ export interface CreatedNotice {
 
 /** Записать уведомления. db — пул или транзакция: вызывайте в той же транзакции, что и причина уведомления, а
  *  announceNotices — после её commit. */
-export async function createNotices(db: Executor, items: NewNotice[]): Promise<CreatedNotice[]> {
+export async function createNotices(db: DbOrTx, items: NewNotice[]): Promise<CreatedNotice[]> {
   if (!items.length) return []
   const rows = await q.insertNotices(db, items.map(item => ({
     userId: item.userId, kind: item.kind, actorId: item.actorId ?? null, recipeId: item.recipeId ?? null,
@@ -85,7 +85,7 @@ export async function notify(deps: Pick<Deps, 'db' | 'events' | 'pusher'>, items
 }
 
 /** Комментарий остался пустым в ветке: уведомления о нём больше не нужны. */
-export const forgetNotices = (db: Executor, commentId: string) => q.deleteNoticesOfComment(db, commentId)
+export const forgetNotices = (db: DbOrTx, commentId: string) => q.deleteNoticesOfComment(db, commentId)
 
 // ── лента ─────────────────────────────────────────────────────────────────────
 

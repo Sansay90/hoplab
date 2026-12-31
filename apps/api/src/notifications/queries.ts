@@ -2,7 +2,7 @@
 // живьём: join с comments, recipes и users — правка комментария и переименование рецепта видны сразу.
 import { and, count, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { brews, comments, notifications, recipes, userAvatars, users } from '../db/schema'
-import type { Db, Executor } from '../db/client'
+import type { Db, DbOrTx } from '../db/client'
 
 export type Kind = 'comment' | 'reply' | 'brew'
 
@@ -20,7 +20,7 @@ export interface NoticeRow {
 export type NewNoticeRow = Omit<NoticeRow, 'id'>
 
 /** По одной, в порядке списка: порядок строк в RETURNING многострочной вставки стандарт не обещает, а уведомлений за раз — 1–2. */
-export async function insertNotices(db: Executor, rows: NewNoticeRow[]): Promise<NoticeRow[]> {
+export async function insertNotices(db: DbOrTx, rows: NewNoticeRow[]): Promise<NoticeRow[]> {
   const saved: NoticeRow[] = []
   for (const row of rows) {
     const [created] = await db.insert(notifications).values(row).returning()
@@ -30,12 +30,12 @@ export async function insertNotices(db: Executor, rows: NewNoticeRow[]): Promise
 }
 
 /** Комментарий остался пустым в ветке — уведомления о нём больше не нужны. */
-export async function deleteNoticesOfComment(db: Executor, commentId: string) {
+export async function deleteNoticesOfComment(db: DbOrTx, commentId: string) {
   await db.delete(notifications).where(eq(notifications.commentId, commentId))
 }
 
 /** Кто из пользователей не выключил push нужного вида: комментарии и ответы — pushComments, напоминания — pushBrews. */
-export async function usersWantingPush(db: Executor, userIds: string[], kind: 'comments' | 'brews') {
+export async function usersWantingPush(db: DbOrTx, userIds: string[], kind: 'comments' | 'brews') {
   if (!userIds.length) return new Set<string>()
   const column = kind === 'brews' ? users.pushBrews : users.pushComments
   const rows = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, userIds), eq(column, true)))

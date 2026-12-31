@@ -1,6 +1,6 @@
 // Каталог оборудования и проверка параметров — как у сервиса (service/app/brewery/kinds.py, service/tests/test_equipment.py).
 import { describe, expect, it } from 'vitest'
-import { catalogView, checkParams, checkValues, HEATED, InvalidEquipmentError, isSystem, KIND_IDS, KINDS, SYSTEMS } from '../src'
+import { catalogView, checkParams, checkValues, HEATED, InvalidEquipmentError, isSystem, KIND_IDS, kindOf, KINDS, SYSTEMS } from '../src'
 import kinds from '../../../shared/kinds.json'
 
 const message = (fn: () => unknown) => {
@@ -81,5 +81,14 @@ describe('параметры оборудования', () => {
 
   it('у прочего вида полей оборудования нет', () => {
     expect(() => checkParams('fermenter', { volume: 30 }, null)).toThrow('нет объёма партии')
+  })
+
+  it('виды ищутся только по собственным ключам каталога: constructor, toString, __proto__ — неизвестные', () => {
+    for (const id of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(kindOf(id)).toBeUndefined()
+      expect(isSystem(id)).toBe(false)
+      expect(() => checkParams(id, null, {})).toThrow('неизвестный вид оборудования')
+    }
+    expect(kindOf('manual')?.system).toBe(true)
   })
 })
