@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // Числовое поле на Legato: «−», число, «+» (WlFieldGroup); controls = false — только поле (строки таблиц, замеры).
-// Пустое — null («не задано»); required — пустым не бывает: стёрли и ушли — прежнее число. Запятая и точка — обе,
-// значение отдаётся по мере набора, стрелки ↑ / ↓ и кнопки — на step; пределы и округление — когда ввод закончен
-// (ушли из поля или Enter), после чего — commit (форму Enter отправит уже с поправленным значением).
+// Пустое — null («не задано»); required — пустым не бывает: стёрли и ушли — прежнее число. Запятая и точка — обе.
+// Модель меняется, только когда ввод закончен (ушли из поля или Enter: в пределах и округлённое, затем — commit;
+// форму Enter отправит уже с этим значением) и по стрелкам ↑ / ↓ и кнопкам (на step): недонабранное «2» вместо
+// «20» никуда не уходит. Пока человек правит поле, значение снаружи (ответ сервиса) текст не перебивает.
 // fixed — знаков после запятой не меньше: «1,050», «0,0». Своё, а не WlNumberInput: у того нет пустого значения,
 // а без max он обрезает всё до 99 (docs/design/legato-migration.md). Атрибуты (id, aria-*) — на само поле ввода,
 // class и style — на обёртку.
 import { WlButton, WlFieldGroup, WlInput } from 'legato-ui'
-import { clampNumberInput, formatNumberInput, parseNumberInput, stepNumberInput } from '~/utils/numberInput'
 
 defineOptions({ inheritAttrs: false })
 const props = withDefaults(defineProps<{
@@ -28,37 +28,16 @@ const emit = defineEmits<{ commit: [] }>()
 const model = defineModel<number | null>({ default: null })
 const attrs = useAttrs()
 
-const bounds = computed(() => ({ min: props.min, max: props.max, step: props.step, digits: props.digits }))
-const show = (v: number | null | undefined) => formatNumberInput(v, props.digits ?? 0, props.fixed ?? 0)
-const focused = ref(false)
-const text = ref(show(model.value))
-// значение поменяли снаружи — поле показывает его; пока человек печатает своё «5,» — не мешаем
-watch(model, (v) => {
-  if (!focused.value || parseNumberInput(text.value) !== v) text.value = show(v)
-})
+const field = useNumberField(model, () => ({
+  min: props.min, max: props.max, step: props.step, digits: props.digits, fixed: props.fixed, required: props.required,
+}))
+const { text } = field
 
-function input(t: string) {
-  text.value = t
-  const v = parseNumberInput(t)
-  if (v !== undefined && !(v === null && props.required)) model.value = v
-}
 function commit() {
-  const v = parseNumberInput(text.value)
-  const next = v === undefined || (v === null && props.required)
-    ? model.value
-    : v === null ? null : clampNumberInput(v, bounds.value)
-  model.value = next
-  text.value = show(next)
+  field.commit()
   emit('commit')
 }
-function blur() {
-  focused.value = false
-  commit()
-}
-function nudge(dir: 1 | -1) {
-  model.value = stepNumberInput(model.value, dir, bounds.value)
-  text.value = show(model.value)
-}
+const nudge = field.nudge
 function key(e: KeyboardEvent) {
   if (e.key === 'Enter') return commit()
   if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
@@ -88,9 +67,8 @@ const inputAttrs = computed(() => {
       inputmode="decimal"
       autocomplete="off"
       class="num min-w-0 flex-1"
-      @update:model-value="input"
-      @focus="focused = true"
-      @blur="blur"
+      @update:model-value="field.input"
+      @blur="commit"
       @keydown="key"
     >
       <template v-if="unit" #suffix><span class="text-muted">{{ unit }}</span></template>
@@ -112,9 +90,8 @@ const inputAttrs = computed(() => {
     class="num min-w-0"
     :class="attrs.class"
     :style="attrs.style"
-    @update:model-value="input"
-    @focus="focused = true"
-    @blur="blur"
+    @update:model-value="field.input"
+    @blur="commit"
     @keydown="key"
   >
     <template v-if="unit" #suffix><span class="text-muted">{{ unit }}</span></template>

@@ -13,8 +13,6 @@ const boilTemp = computed(() => limits.value?.boilTemp ?? 100.1)
 const watts = computed(() => wattOptions(limits.value ?? null))
 const presets = computed(() => [52, 63, 66, 72, 78].map(t => ({ label: `${t}°`, value: t }))
   .concat({ label: 'Кипение', value: boilTemp.value }))
-// числовое поле отдаёт null, когда его очистили, — тогда остаётся прежнее значение
-const setNumber = (key: 'setpoint' | 'minutes') => (v: number | null) => { if (v != null) form[key] = v }
 
 // при открытии — текущие значения пивоварни
 watch(open, (isOpen) => {
@@ -43,16 +41,17 @@ async function apply(andStart: boolean) {
       <WlField v-slot="field" label="Температура">
         <AppNumberInput
           :id="field.inputId"
-          :model-value="form.setpoint"
+          v-model="form.setpoint"
+          required
           :min="limits?.minTemp ?? 20"
           :max="boilTemp"
           :step="0.5"
           :digits="1"
+          :fixed="1"
           unit="°C"
           size="lg"
           class="w-full"
           :aria-describedby="field.ariaDescribedby"
-          @update:model-value="setNumber('setpoint')"
         />
         <div class="mt-2 flex flex-wrap gap-1.5">
           <WlButton
@@ -73,14 +72,14 @@ async function apply(andStart: boolean) {
       <WlField v-slot="field" label="Время выдержки">
         <AppNumberInput
           :id="field.inputId"
-          :model-value="form.minutes"
+          v-model="form.minutes"
+          required
           :min="1"
           :step="1"
           unit="мин"
           size="lg"
           class="w-full"
           :aria-describedby="field.ariaDescribedby"
-          @update:model-value="setNumber('minutes')"
         />
       </WlField>
 
@@ -88,6 +87,7 @@ async function apply(andStart: boolean) {
         <WlSelect
           :id="field.inputId"
           v-model="form.watts"
+          :aria-labelledby="field.labelId"
           :options="watts"
           option-label="label"
           option-value="value"
