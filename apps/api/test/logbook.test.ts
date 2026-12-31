@@ -407,4 +407,57 @@ describeDb('журнал варок', () => {
     await db().update(brews).set({ batchRecipe: null }).where(eq(brews.id, bare))
     await expect(batchForUpload(deps, viewer, bare)).rejects.toThrow('у этой варки нет рецепта партии')
   })
+
+  it('после удаления нескольких вех день не остаётся закрытым без единой вехи', async () => {
+    const { reader, published } = await setup()
+    const bid = (await ok(reader, 'POST', '/brews', { recipeId: published })).id
+    const pitch = await ok(reader, 'POST', `/brews/${bid}/entries`, { kind: 'pitch' })
+    const dumped = await ok(reader, 'POST', `/brews/${bid}/entries`, { kind: 'dumped', at: pitch.at + 60 })
+    await ok(reader, 'DELETE', `/brews/${bid}/entries/${pitch.id}`)
+    const middle = await ok(reader, 'GET', `/brews/${bid}`)
+    expect(middle).toMatchObject({ phase: 'dumped', endedAt: expect.closeTo(dumped.at, 3) })   // конец дня — на оставшейся вехе
+    await ok(reader, 'DELETE', `/brews/${bid}/entries/${dumped.id}`)
+    expect(await ok(reader, 'GET', `/brews/${bid}`)).toMatchObject({ phase: 'brewday', status: 'running', endedAt: null })
+  })
+
+  it('переход к шагу у партии без рецепта партии — 400, как у Python (шагов нет)', async () => {
+    const { reader, published } = await setup()
+    const bid = (await ok(reader, 'POST', '/brews', { recipeId: published })).id
+    await db().update(brews).set({ batchRecipe: null }).where(eq(brews.id, bid))
+    expect((await ok(reader, 'GET', `/brews/${bid}`)).brewDay).toEqual([])
+    const res = await reader.post(`/brews/${bid}/entries`, { kind: 'step', value: 0 })
+    expect(res.status).toBe(400)
+    expect(res.body).toEqual({ detail: 'такого шага в варочном дне нет' })
+  })
+
+  it('вложенные ответы — с ключами null, как у Python: план, события, программа пивоварни; limit — десятичное целое', async () => {
+    const { reader } = await setup()
+    const rid = (await ok(reader, 'POST', '/recipes', { ...shortRecipe, hops: [{ use: 'dry_hop', name: 'Citra', amount: 50, day: 3 }] })).id
+    const bid = (await ok(reader, 'POST', '/brews', { recipeId: rid })).id
+    const me = (await ok(reader, 'GET', '/auth/me')).id
+    const [device] = await db().insert(devices).values({ userId: me, tuyaId: 'tuya-n', name: 'Easy Brew' }).returning()
+    await db().update(brews).set({ program: { steps: [{ temp: 66, minutes: 60, watts: 2500, additions: [], boil: false }] } })
+      .where(eq(brews.id, bid))
+    await db().$client.query('insert into events (device_id, brew_id, at, kind, text) values ($1, $2, now(), \'online\', \'на связи\')', [device!.id, bid])
+    const raw = (await reader.get(`/brews/${bid}`)).raw.toString()
+    const body = JSON.parse(raw)
+    expect(body.plan).toEqual({ og: null, fg: null, abv: null, volume: null, efficiency: null, fermentation: null,
+      dryHops: [{ day: 3, gravity: null, items: ['Citra 50 г'] }] })
+    expect(body.recipe).toEqual({ name: null, id: null, brewId: null, steps: [{ temp: 66, minutes: 60, watts: 2500, additions: [], boil: false, name: null }] })
+    expect(body.events).toEqual([{ kind: 'online', text: 'на связи', at: expect.any(Number), alert: null, step: null, addition: null }])
+    expect((await reader.get('/brews?limit=0x10')).status).toBe(422)
+    expect((await reader.get('/brews?limit=16')).status).toBe(200)
+  })
+
+  it('список с фильтром фазы — из одного снимка: партия, разлитая во время запроса, не приходит как «варочный день»', async () => {
+    const { reader, published } = await setup()
+    for (let i = 0; i < 15; i++) {
+      const bid = (await ok(reader, 'POST', '/brews', { recipeId: published })).id
+      const [list] = await Promise.all([
+        ok(reader, 'GET', '/brews?phase=brewday&limit=1'),
+        reader.post(`/brews/${bid}/entries`, { kind: 'package' }),
+      ])
+      for (const b of list) expect(b.phase).toBe('brewday')
+    }
+  })
 })

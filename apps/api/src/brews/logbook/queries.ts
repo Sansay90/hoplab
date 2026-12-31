@@ -1,8 +1,13 @@
-// SQL журнала варок: партии пользователя, их записи, события и температура, ограничения пивоварни для «Сварить».
-// Прав и HTTP здесь нет. Запись в журнал меняет и партию (конец или возврат варочного дня) — это одна транзакция с
-// замком на строку партии; что поменять у партии, решает сервис (функция-решение без ввода-вывода).
+// SQL журнала варок: партии пользователя, их записи, события и температура. Прав и HTTP здесь нет.
+//
+// Переходы партии (удаление, конец дня, запись в журнал и конец или возврат дня) — одна транзакция с замком на строку
+// партии (select … for update): проверка состояния и запись идут под тем же замком, что и записи журнала пивоварни
+// (хаб берёт строку партии тем же for update/for share), — запущенную тем временем программу не удалить и не
+// перезаписать. Что поменять, решает сервис — функцией-решением без ввода-вывода, по прочитанной под замком строке.
+// Порядок замков у всех — строка партии; несколько партий — по возрастанию id. Список и страница партии читаются
+// одним снимком (repeatable read): фаза и итог — из одного состояния.
 import { and, asc, count, desc, eq, exists, gte, inArray, isNull, lte, min, ne, not, or, sql } from 'drizzle-orm'
-import { brewEntries, brews, equipment, events, readings } from '../../db/schema'
+import { brewEntries, brews, events, readings } from '../../db/schema'
 import type { Db, Tx } from '../../db'
 
 export type BrewRow = typeof brews.$inferSelect
@@ -11,6 +16,8 @@ export type NewBrew = typeof brews.$inferInsert
 /** Что журнал меняет у партии: конец варочного дня и исход. */
 export type BrewPatch = Partial<Pick<BrewRow, 'dayEndedAt' | 'status' | 'endedAt'>>
 export type Phase = 'brewday' | 'fermenting' | 'packaged' | 'dumped'
+/** Решение под замком: изменить партию, ничего не менять (null) или отказать ('refused'). */
+export type Decision = BrewPatch | null | 'refused'
 
 /** Колонки партии для списка: без рецепта партии и программы — они большие, а итогу не нужны. */
 const SUMMARY = {
@@ -20,56 +27,43 @@ const SUMMARY = {
 }
 export type BrewSummaryRow = Pick<BrewRow, keyof typeof SUMMARY>
 
-const hasEntry = (db: Db, kinds: string[]) => exists(db.select({ one: sql`1` }).from(brewEntries)
+/** Порядок записей — один для списка и страницы: по времени, затем по порядку записи и id (у перенесённых время может
+ *  совпадать). */
+const ENTRY_ORDER = [asc(brewEntries.at), asc(brewEntries.createdAt), asc(brewEntries.id)]
+
+/** Чтение одним снимком: всё, что внутри, видит одно состояние базы. */
+const snapshot = <T>(db: Db, fn: (tx: Tx) => Promise<T>) =>
+  db.transaction(fn, { isolationLevel: 'repeatable read', accessMode: 'read only' })
+
+const hasEntry = (db: Tx, kinds: string[]) => exists(db.select({ one: sql`1` }).from(brewEntries)
   .where(and(eq(brewEntries.brewId, brews.id), inArray(brewEntries.kind, kinds))))
 
-/** Условие фазы — то же правило, что brewPhase в core: вылито важнее «разлито», дальше — идёт ли варочный день. */
-function phaseWhere(db: Db, phase: Phase) {
+/** Условие фазы — то же правило, что brewPhase в core: вылито важнее «разлито», дальше — идёт ли варочный день
+ *  (соответствие закреплено тестом «фаза в списке — то же правило, что на странице»). */
+function phaseWhere(db: Tx, phase: Phase) {
   if (phase === 'dumped') return hasEntry(db, ['dumped'])
   if (phase === 'packaged') return and(not(hasEntry(db, ['dumped'])), hasEntry(db, ['package']))
   const day = phase === 'brewday' ? isNull(brews.dayEndedAt) : sql`${brews.dayEndedAt} is not null`
   return and(not(hasEntry(db, ['dumped', 'package'])), day)
 }
 
-/** Партии пользователя, новые первыми; recipeId — только по нему, phase — только в этой фазе. */
-export async function listBrews(db: Db, userId: string, options: { recipeId?: string | undefined; phase?: Phase | undefined; limit: number }) {
-  const where = [eq(brews.userId, userId)]
-  if (options.recipeId) where.push(eq(brews.recipeId, options.recipeId))
-  if (options.phase) where.push(phaseWhere(db, options.phase)!)
-  return db.select(SUMMARY).from(brews).where(and(...where)).orderBy(desc(brews.startedAt), desc(brews.id)).limit(options.limit)
-}
-
-/** {id партии: сколько записей}. */
-export async function entryCounts(db: Db, ids: string[]) {
-  const out = new Map<string, number>()
-  if (!ids.length) return out
-  const rows = await db.select({ id: brewEntries.brewId, n: count() }).from(brewEntries)
-    .where(inArray(brewEntries.brewId, ids)).groupBy(brewEntries.brewId)
-  for (const row of rows) out.set(row.id, row.n)
-  return out
-}
-
-/** Записи видов kinds у партий ids — по времени: из них итог в списке. */
-export async function entriesOfKinds(db: Db, ids: string[], kinds: readonly string[]) {
-  if (!ids.length) return []
-  return db.select({ brewId: brewEntries.brewId, kind: brewEntries.kind, value: brewEntries.value, at: brewEntries.at })
-    .from(brewEntries).where(and(inArray(brewEntries.brewId, ids), inArray(brewEntries.kind, [...kinds])))
-    .orderBy(asc(brewEntries.at), asc(brewEntries.createdAt))
-}
-
-/** {id оборудования: название}. */
-export async function equipmentNames(db: Db, ids: string[]) {
-  const out = new Map<string, string>()
-  if (!ids.length) return out
-  for (const row of await db.select({ id: equipment.id, name: equipment.name }).from(equipment).where(inArray(equipment.id, ids))) {
-    out.set(row.id, row.name)
-  }
-  return out
-}
-
-export async function equipmentOf(db: Db, id: string) {
-  const [row] = await db.select({ name: equipment.name, deviceId: equipment.deviceId }).from(equipment).where(eq(equipment.id, id))
-  return row ?? null
+/** Партии пользователя, новые первыми (recipeId — только по нему, phase — только в этой фазе), сколько у каждой
+ *  записей и её записи видов kinds — одним снимком. */
+export function listBrews(db: Db, userId: string, options: { recipeId?: string | undefined; phase?: Phase | undefined; limit: number },
+  kinds: readonly string[]) {
+  return snapshot(db, async (tx) => {
+    const where = [eq(brews.userId, userId)]
+    if (options.recipeId) where.push(eq(brews.recipeId, options.recipeId))
+    if (options.phase) where.push(phaseWhere(tx, options.phase)!)
+    const rows = await tx.select(SUMMARY).from(brews).where(and(...where)).orderBy(desc(brews.startedAt), desc(brews.id)).limit(options.limit)
+    const ids = rows.map(b => b.id)
+    if (!ids.length) return { rows, counts: [], entries: [] }
+    const counts = await tx.select({ id: brewEntries.brewId, n: count() }).from(brewEntries)
+      .where(inArray(brewEntries.brewId, ids)).groupBy(brewEntries.brewId)
+    const entries = await tx.select({ brewId: brewEntries.brewId, kind: brewEntries.kind, value: brewEntries.value, at: brewEntries.at })
+      .from(brewEntries).where(and(inArray(brewEntries.brewId, ids), inArray(brewEntries.kind, [...kinds]))).orderBy(...ENTRY_ORDER)
+    return { rows, counts, entries }
+  })
 }
 
 export async function brewById(db: Db, id: string) {
@@ -77,15 +71,15 @@ export async function brewById(db: Db, id: string) {
   return row ?? null
 }
 
-/** Записи партии по времени (равное время — по порядку записи). */
-export async function entriesOf(db: Db, brewId: string) {
-  return db.select().from(brewEntries).where(eq(brewEntries.brewId, brewId))
-    .orderBy(asc(brewEntries.at), asc(brewEntries.createdAt), asc(brewEntries.id))
-}
-
-/** События пивоварни этой партии по времени. */
-export async function eventsOf(db: Db, brewId: string) {
-  return db.select().from(events).where(eq(events.brewId, brewId)).orderBy(asc(events.at), asc(events.id))
+/** Партия, её записи и события пивоварни — одним снимком; партии нет — null. */
+export function brewWithJournal(db: Db, id: string) {
+  return snapshot(db, async (tx) => {
+    const [brew] = await tx.select().from(brews).where(eq(brews.id, id))
+    if (!brew) return null
+    const entries = await tx.select().from(brewEntries).where(eq(brewEntries.brewId, id)).orderBy(...ENTRY_ORDER)
+    const happened = await tx.select().from(events).where(eq(events.brewId, id)).orderBy(asc(events.at), asc(events.id))
+    return { brew, entries, events: happened }
+  })
 }
 
 export async function entryById(db: Db, brewId: string, id: string) {
@@ -117,31 +111,46 @@ export async function createBrew(db: Db, values: NewBrew) {
   return row!.id
 }
 
-/** Варочный день позади: только если он ещё шёл (соседняя вкладка могла успеть раньше). */
-export async function endBrewDay(db: Db, id: string, patch: BrewPatch) {
-  await db.update(brews).set(patch).where(and(eq(brews.id, id), isNull(brews.dayEndedAt)))
-}
-
-export async function deleteBrew(db: Db, id: string) {
-  await db.delete(brews).where(eq(brews.id, id))
-}
-
 /** Партия под замком до конца транзакции; нет — null. */
 async function lockBrew(tx: Tx, id: string) {
   const [row] = await tx.select().from(brews).where(eq(brews.id, id)).for('update')
   return row ?? null
 }
 
-/** Новая запись: не больше max на партию (иначе 'full'); patch(партия) — что поменять у партии. Партию удалили —
- *  'gone'. */
+/** Изменить партию по решению decide(партия под замком). Нет партии — 'gone'. */
+export async function changeBrew(db: Db, id: string, decide: (brew: BrewRow) => Decision) {
+  return db.transaction(async (tx) => {
+    const brew = await lockBrew(tx, id)
+    if (!brew) return 'gone' as const
+    const change = decide(brew)
+    if (change === 'refused') return change
+    if (change) await tx.update(brews).set(change).where(eq(brews.id, id))
+    return 'ok' as const
+  })
+}
+
+/** Удалить партию (с журналом, показаниями и событиями — каскадом), если allowed(партия под замком). */
+export async function deleteBrew(db: Db, id: string, allowed: (brew: BrewRow) => boolean) {
+  return db.transaction(async (tx) => {
+    const brew = await lockBrew(tx, id)
+    if (!brew) return 'gone' as const
+    if (!allowed(brew)) return 'refused' as const
+    await tx.delete(brews).where(eq(brews.id, id))
+    return 'ok' as const
+  })
+}
+
+/** Новая запись: не больше max на партию (иначе 'full'); decide(партия под замком) — что поменять у партии или
+ *  отказ ('refused'). Партию удалили — 'gone'. */
 export async function addEntry(db: Db, brewId: string, values: Pick<EntryRow, 'kind' | 'value' | 'text' | 'at'>, max: number,
-  patch: (brew: BrewRow) => BrewPatch | null) {
+  decide: (brew: BrewRow) => Decision) {
   return db.transaction(async (tx) => {
     const brew = await lockBrew(tx, brewId)
     if (!brew) return 'gone' as const
     const [mine] = await tx.select({ n: count() }).from(brewEntries).where(eq(brewEntries.brewId, brewId))
     if ((mine?.n ?? 0) >= max) return 'full' as const
-    const change = patch(brew)
+    const change = decide(brew)
+    if (change === 'refused') return change
     if (change) await tx.update(brews).set(change).where(eq(brews.id, brewId))
     const [row] = await tx.insert(brewEntries).values({ ...values, brewId }).returning()
     return row!
@@ -162,16 +171,16 @@ export async function editEntry(db: Db, brewId: string, id: string, values: Part
   })
 }
 
-/** Удалить запись; patch(партия, запись, сколько других записей видов dayEnds) — что поменять у партии. */
+/** Удалить запись; patch(партия, запись, время остальных записей видов dayEnds) — что поменять у партии. */
 export async function removeEntry(db: Db, brewId: string, id: string, dayEnds: readonly string[],
-  patch: (brew: BrewRow, entry: EntryRow, others: number) => BrewPatch | null) {
+  patch: (brew: BrewRow, entry: EntryRow, others: Date[]) => BrewPatch | null) {
   await db.transaction(async (tx) => {
     const brew = await lockBrew(tx, brewId)
     const [entry] = await tx.select().from(brewEntries).where(and(eq(brewEntries.id, id), eq(brewEntries.brewId, brewId)))
     if (!brew || !entry) return
-    const [others] = await tx.select({ n: count() }).from(brewEntries)
+    const others = await tx.select({ at: brewEntries.at }).from(brewEntries)
       .where(and(eq(brewEntries.brewId, brewId), inArray(brewEntries.kind, [...dayEnds]), ne(brewEntries.id, id)))
-    const change = patch(brew, entry, others?.n ?? 0)
+    const change = patch(brew, entry, others.map(o => o.at))
     if (change) await tx.update(brews).set(change).where(eq(brews.id, brewId))
     await tx.delete(brewEntries).where(eq(brewEntries.id, id))
   })

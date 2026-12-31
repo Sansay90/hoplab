@@ -5,20 +5,21 @@
 // «Сварить» заводит партию по рецепту, который видно (свой или опубликованный): сегодня — варочный день идёт, задним
 // числом — уже сварено. У партии — рецепт партии (рецепт под объём и эффективность оборудования на момент варки, с его
 // испарением и мощностью ТЭНа для пивоварни: правка оригинала его не трогает) и план по нему. Варку видит и ведёт только
-// её пивовар; чужая и мусорный id — NotFound.
+// её пивовар; чужая и мусорный id — NotFound. Запреты, зависящие от программы пивоварни (удалить, закончить день,
+// «вылито»), проверяются по строке партии под замком — в той же транзакции, что и сам переход.
 import {
-  abvOf, afterEntryAdded, afterEntryMoved, afterEntryRemoved, batchRecipe, BrewError, brewPhase, checkAt, checkEntry, DAY_ENDS,
-  endDay, ENTRIES_MAX, fermentStart, isSystem, isTransition, MANUAL, planOf, progress, recipeSchema, stageName, stepName, stepsOf,
-  summaryOf,
+  abvOf, additionSlotSchema, afterEntryAdded, afterEntryMoved, afterEntryRemoved, batchRecipe, BrewError, brewPhase, checkAt,
+  checkEntry, DAY_ENDS, endDay, ENTRIES_MAX, fermentStart, isSystem, isTransition, MANUAL, planOf, progress, recipeSchema,
+  stageName, stepName, stepsOf, SUMMARY_KINDS, summaryOf,
 } from '@hoplab/core'
 import type { BrewTotals, DayPatch, DayState, Limits, Recipe } from '@hoplab/core'
 import { canManageBrew } from '../../access'
 import type { Viewer } from '../../auth'
+import { limitsOf } from '../../brewery'
 import type { Deps } from '../../deps'
-import { controlledDevice, mainEquipment, ownEquipment } from '../../equipment'
+import { controlledDevice, equipmentOfUser, mainEquipment, ownEquipment } from '../../equipment'
 import { Conflict, Invalid, NotFound } from '../../errors'
 import { parseId } from '../../ids'
-import { limitsOf } from '../../brewery'
 import { dropNulls, recipeForBrew } from '../../recipes'
 import * as q from './queries'
 import type { BrewPatch, BrewRow, BrewSummaryRow, EntryRow } from './queries'
@@ -28,12 +29,17 @@ import type { BrewDetail, BrewIn, BrewPlanView, BrewSummary, EntryEdit, EntryIn,
 type Store = Pick<Deps, 'db'>
 
 const NOT_FOUND = 'варка не найдена'
-const SUMMARY_KINDS = ['og', 'fg', 'fermenter_volume', 'pitch', 'package', 'dumped'] as const
+const RUNNING_DELETE = 'варка на пивоварне ещё идёт — удалить можно после её конца'
+const RUNNING_FINISH = 'программа пивоварни ещё идёт — закончить день можно после неё'
+const RUNNING_DUMP = 'программа пивоварни ещё идёт — отметить можно после её конца'
 
 const unix = (date: Date) => date.getTime() / 1000
 const unixOrNull = (date: Date | null) => (date ? unix(date) : null)
 const fromUnix = (seconds: number) => new Date(Math.round(seconds * 1000))
 const nowUnix = () => Date.now() / 1000
+
+/** Программа пивоварни этой партии идёт — день ведёт она. */
+const programRunning = (b: Pick<BrewRow, 'source' | 'status'>) => b.source !== MANUAL && b.status === 'running'
 
 /** Правило журнала не пустило — 400 с его текстом. */
 function checked<T>(fn: () => T): T {
@@ -45,16 +51,43 @@ function checked<T>(fn: () => T): T {
   }
 }
 
-/** План из базы — по схеме (у старых планов этапы без условия — по дням); не разобрался — плана нет. */
+/** План из базы — по схеме (у старых планов этапы без условия — по дням), все поля на месте (пустые — null, как у
+ *  Python); не разобрался — плана нет. */
 function planFrom(row: Pick<BrewRow, 'plan'>): BrewPlanView | null {
   const parsed = brewPlanSchema.safeParse(row.plan)
-  return row.plan && parsed.success ? parsed.data : null
+  if (!row.plan || !parsed.success) return null
+  const p = parsed.data
+  return {
+    og: p.og ?? null, fg: p.fg ?? null, abv: p.abv ?? null, volume: p.volume ?? null, efficiency: p.efficiency ?? null,
+    fermentation: p.fermentation ?? null, dryHops: p.dryHops ?? null,
+  }
 }
 
 /** Рецепт партии из базы — по схеме рецепта (недостающее — по умолчанию); не разобрался — нет рецепта партии. */
 function batchFrom(row: Pick<BrewRow, 'batchRecipe'>): Recipe | null {
   const parsed = recipeSchema.safeParse(row.batchRecipe)
   return row.batchRecipe && parsed.success ? parsed.data : null
+}
+
+/** Программа, как она была в пивоварне (DeviceRecipe), с пустыми полями — null; не разобралась — нет. */
+function programFrom(row: Pick<BrewRow, 'program'>): BrewDetail['recipe'] {
+  const parsed = row.program ? deviceRecipeSchema.safeParse(row.program) : null
+  if (!parsed?.success) return null
+  const r = parsed.data
+  return { name: r.name ?? null, id: r.id ?? null, brewId: r.brewId ?? null, steps: r.steps.map(s => ({ ...s, name: s.name ?? null })) }
+}
+
+/** Событие пивоварни для API: data, поверх — вид, текст, время (event_view); вид — открытый словарь протокола агента
+ *  (у старых варок есть, например, start); известные поля — на месте (null, если нет или не той формы). */
+function eventView(e: { kind: string; text: string; at: Date; data: Record<string, unknown> | null }): BrewDetail['events'][number] {
+  const d = e.data ?? {}
+  const addition = additionSlotSchema.safeParse(d.addition)
+  return {
+    kind: e.kind, text: e.text, at: unix(e.at),
+    alert: typeof d.alert === 'string' ? d.alert : null,
+    step: typeof d.step === 'number' && Number.isInteger(d.step) ? d.step : null,
+    addition: addition.success ? addition.data : null,
+  }
 }
 
 /** Что про варочный день знают правила core — в unix-секундах. */
@@ -98,9 +131,16 @@ async function ownBrew(deps: Store, viewer: Viewer, bid: string) {
   return found
 }
 
+/** Названия оборудования партий пользователя — функцией раздела оборудования. */
+async function equipmentNames(deps: Store, userId: string, ids: (string | null)[]) {
+  const rows = await equipmentOfUser(deps, userId, ids.filter(id => id !== null))
+  return new Map(rows.map(e => [e.id, e]))
+}
+
 // ── партии ────────────────────────────────────────────────────────────────────
 
-/** Свои партии, новые первыми; recipe — только по этому рецепту (мусорный id — пусто), phase — только в этой фазе. */
+/** Свои партии, новые первыми; recipe — только по этому рецепту (мусорный id — пусто), phase — только в этой фазе.
+ *  Выборка и итог по записям — одним снимком: фаза в ответе — та же, по которой отобрали. */
 export async function listBrews(deps: Store, viewer: Viewer, query: ListQuery): Promise<BrewSummary[]> {
   let recipeId: string | undefined
   if (query.recipe) {
@@ -108,24 +148,23 @@ export async function listBrews(deps: Store, viewer: Viewer, query: ListQuery): 
     if (!id) return []
     recipeId = id
   }
-  const rows = await q.listBrews(deps.db, viewer.id, { recipeId, phase: query.phase, limit: query.limit })
-  const ids = rows.map(b => b.id)
-  const used = [...new Set(rows.flatMap(b => (b.equipmentId ? [b.equipmentId] : [])))]
-  const [counts, measures, names] = await Promise.all([
-    q.entryCounts(deps.db, ids), q.entriesOfKinds(deps.db, ids, SUMMARY_KINDS), q.equipmentNames(deps.db, used),
-  ])
+  const { rows, counts, entries } = await q.listBrews(deps.db, viewer.id, { recipeId, phase: query.phase, limit: query.limit }, SUMMARY_KINDS)
+  const names = await equipmentNames(deps, viewer.id, rows.map(b => b.equipmentId))
+  const count = new Map(counts.map(c => [c.id, c.n]))
   const byBrew = new Map<string, { kind: string; value: number | null; at: number }[]>()
-  for (const m of measures) byBrew.set(m.brewId, [...(byBrew.get(m.brewId) ?? []), { kind: m.kind, value: m.value, at: unix(m.at) }])
-  return rows.map(b => summaryView(b, summaryOf(byBrew.get(b.id) ?? []), counts.get(b.id) ?? 0,
-    b.equipmentId ? names.get(b.equipmentId) ?? null : null))
+  for (const m of entries) byBrew.set(m.brewId, [...(byBrew.get(m.brewId) ?? []), { kind: m.kind, value: m.value, at: unix(m.at) }])
+  return rows.map(b => summaryView(b, summaryOf(byBrew.get(b.id) ?? []), count.get(b.id) ?? 0,
+    b.equipmentId ? names.get(b.equipmentId)?.name ?? null : null))
 }
 
-/** Партия: рецепт партии, план, шаги варочного дня и где она сейчас, записи журнала и события пивоварни. */
+/** Партия: рецепт партии, план, шаги варочного дня и где она сейчас, записи журнала и события пивоварни — одним
+ *  снимком. */
 export async function getBrew(deps: Store, viewer: Viewer, bid: string): Promise<BrewDetail> {
-  const b = await ownBrew(deps, viewer, bid)
-  const [entries, events, eq] = await Promise.all([
-    q.entriesOf(deps.db, b.id), q.eventsOf(deps.db, b.id), b.equipmentId ? q.equipmentOf(deps.db, b.equipmentId) : null,
-  ])
+  const id = parseId(bid)
+  const found = id ? await q.brewWithJournal(deps.db, id) : null
+  if (!found || !canManageBrew(viewer, found.brew)) throw new NotFound(NOT_FOUND)
+  const { brew: b, entries, events } = found
+  const names = await equipmentNames(deps, viewer.id, [b.equipmentId])
   const facts = entries.map(e => ({ kind: e.kind, value: e.value, at: unix(e.at) }))
   const snapshot = batchFrom(b)
   // температуру затора пишет пивоварня, когда программа этой партии шла в ней (тогда показания идут в партию), —
@@ -134,15 +173,14 @@ export async function getBrew(deps: Store, viewer: Viewer, bid: string): Promise
   const steps = snapshot ? stepsOf(snapshot, automated) : []
   const { current, starts } = progress(steps, unix(b.startedAt), facts,
     events.map(e => ({ at: unix(e.at), kind: e.kind, data: e.data })))
-  const program = b.program ? deviceRecipeSchema.safeParse(b.program) : null
   return {
-    ...summaryView(b, summaryOf(facts), entries.length, eq?.name ?? null),
-    recipe: program?.success ? program.data : null,
+    ...summaryView(b, summaryOf(facts), entries.length, b.equipmentId ? names.get(b.equipmentId)?.name ?? null : null),
+    recipe: programFrom(b),
     snapshot,
     plan: planFrom(b),
-    brewDay: steps.map(st => ({ ...st, at: starts.get(st.index) ?? null })),            // own схема ответа отбросит
+    brewDay: steps.map(st => ({ ...st, at: starts.get(st.index) ?? null })),   // own отбросит схема ответа
     currentStep: current,
-    events: events.map(e => ({ ...e.data, kind: e.kind, text: e.text, at: unix(e.at) }) as BrewDetail['events'][number]),
+    events: events.map(eventView),
     entries: entries.map(entryView),
   }
 }
@@ -152,8 +190,9 @@ export async function getBrew(deps: Store, viewer: Viewer, bid: string): Promise
  *  переход к «Задать дрожжи» или дрожжи заданы, конец дня — дальше котёл не её (в нём уже следующая вода). */
 export async function brewReadings(deps: Store, viewer: Viewer, bid: string): Promise<[number, number, number | null][]> {
   const b = await ownBrew(deps, viewer, bid)
-  const eq = b.equipmentId ? await q.equipmentOf(deps.db, b.equipmentId) : null
+  const eq = (await equipmentNames(deps, viewer.id, [b.equipmentId])).get(b.equipmentId ?? '')
   const device = b.deviceId ?? eq?.deviceId ?? null
+  // как у Python: без рецепта партии шаги — из пустого рецепта (подготовка, охлаждение, дрожжи)
   const pitch = stepsOf(batchFrom(b) ?? {}).find(st => st.kind === 'pitch')?.index ?? null
   const rows = await q.readingsOf(deps.db, b, device, pitch, new Date())
   return rows.map(r => [unix(r.at), r.temp, r.target])
@@ -184,19 +223,26 @@ export async function createBrew(deps: Store, viewer: Viewer, input: BrewIn): Pr
   return getBrew(deps, viewer, id)
 }
 
+/** Отказ по решению под замком → ошибка предметной области. */
+function outcome(result: 'gone' | 'refused' | 'ok', refused: string) {
+  if (result === 'gone') throw new NotFound(NOT_FOUND)
+  if (result === 'refused') throw new Conflict(refused)
+}
+
 /** Закончить варочный день — дальше брожение. Пока идёт программа пивоварни, день ведёт она (409). */
 export async function finishBrew(deps: Store, viewer: Viewer, bid: string): Promise<BrewDetail> {
   const b = await ownBrew(deps, viewer, bid)
-  if (b.source !== MANUAL && b.status === 'running') throw new Conflict('программа пивоварни ещё идёт — закончить день можно после неё')
-  if (b.dayEndedAt === null) await q.endBrewDay(deps.db, b.id, patchOf(endDay(dayStateOf(b), nowUnix()))!)
+  outcome(await q.changeBrew(deps.db, b.id, (brew) => {
+    if (programRunning(brew)) return 'refused'
+    return brew.dayEndedAt === null ? patchOf(endDay(dayStateOf(brew), nowUnix())) : null
+  }), RUNNING_FINISH)
   return getBrew(deps, viewer, b.id)
 }
 
 /** Удалить партию с журналом, температурой и событиями; идущую на пивоварне — нельзя (409). */
 export async function deleteBrew(deps: Store, viewer: Viewer, bid: string) {
   const b = await ownBrew(deps, viewer, bid)
-  if (b.status === 'running' && b.source !== MANUAL) throw new Conflict('варка на пивоварне ещё идёт — удалить можно после её конца')
-  await q.deleteBrew(deps.db, b.id)
+  outcome(await q.deleteBrew(deps.db, b.id, brew => !programRunning(brew)), RUNNING_DELETE)
 }
 
 // ── записи ────────────────────────────────────────────────────────────────────
@@ -209,14 +255,16 @@ export async function addEntry(deps: Store, viewer: Viewer, bid: string, input: 
   const b = await ownBrew(deps, viewer, bid)
   let label = text
   if (input.kind === 'stage') label ??= checked(() => stageName(planFrom(b), value!))
-  if (input.kind === 'step') label ??= checked(() => stepName(stepsOf(batchFrom(b) ?? {}), value!))
-  if (input.kind === 'dumped' && b.source !== MANUAL && b.status === 'running') {
-    throw new Conflict('программа пивоварни ещё идёт — отметить можно после её конца')
-  }
-  const row = await q.addEntry(deps.db, b.id, { kind: input.kind, value, text: label, at: fromUnix(when) }, ENTRIES_MAX,
-    brew => patchOf(afterEntryAdded(dayStateOf(brew), input.kind, when)))
+  // без рецепта партии шагов нет (brewDay пустой) — как у Python, перехода к шагу тоже нет
+  const snapshot = batchFrom(b)
+  if (input.kind === 'step') label ??= checked(() => stepName(snapshot ? stepsOf(snapshot) : [], value!))
+  const row = await q.addEntry(deps.db, b.id, { kind: input.kind, value, text: label, at: fromUnix(when) }, ENTRIES_MAX, (brew) => {
+    if (input.kind === 'dumped' && programRunning(brew)) return 'refused'
+    return patchOf(afterEntryAdded(dayStateOf(brew), input.kind, when))
+  })
   if (row === 'gone') throw new NotFound(NOT_FOUND)
   if (row === 'full') throw new Conflict(`в журнале варки уже ${ENTRIES_MAX} записей`)
+  if (row === 'refused') throw new Conflict(RUNNING_DUMP)
   // шаг 5Б: запись step — сразу проверить таймеры этой партии (закладка «в начале» и прочее, чему пора сразу;
   // Python: brewday.tick(None, bid) в router.py)
   return entryView(row)
@@ -237,14 +285,15 @@ export async function editEntry(deps: Store, viewer: Viewer, bid: string, eid: s
   return entryView(row)
 }
 
-/** Удалить запись. Она закончила варочный день («дрожжи заданы», «вылито») и другой такой нет — день снова идёт. */
+/** Удалить запись. Она закончила варочный день («дрожжи заданы», «вылито»): других таких нет — день снова идёт, есть —
+ *  конец дня переезжает на самую раннюю из них. */
 export async function removeEntry(deps: Store, viewer: Viewer, bid: string, eid: string) {
   const b = await ownBrew(deps, viewer, bid)
   const id = parseId(eid)
   const e = id ? await q.entryById(deps.db, b.id, id) : null
   if (!e) throw new NotFound('запись не найдена')
   await q.removeEntry(deps.db, b.id, e.id, DAY_ENDS,
-    (brew, entry, others) => patchOf(afterEntryRemoved(dayStateOf(brew), entry.kind, unix(entry.at), others)))
+    (brew, entry, others) => patchOf(afterEntryRemoved(dayStateOf(brew), entry.kind, unix(entry.at), others.map(unix))))
 }
 
 // ── для пивоварни (шаг 6) ─────────────────────────────────────────────────────

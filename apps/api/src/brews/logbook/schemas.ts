@@ -5,8 +5,6 @@ import { additionSlotSchema, BREW_PHASES, BREW_STATUSES, ENTRY_KINDS, recipeSche
 import { z } from 'zod'
 
 const entryKind = z.enum(ENTRY_KINDS)
-/** События пивоварни — словарь протокола агента (agent/PROTOCOL.md). */
-const EVENT_KINDS = ['alert', 'alertCleared', 'step', 'addition', 'added', 'end', 'powerOff', 'error', 'offline', 'online'] as const
 
 const equipmentRefSchema = z.object({ id: z.string(), name: z.string() }).describe('Оборудование, на котором варили.')
 
@@ -90,7 +88,9 @@ const brewDayStepSchema = z.object({
 }).describe('Шаг варочного дня из рецепта партии.')
 
 const brewEventSchema = z.object({
-  kind: z.enum(EVENT_KINDS),
+  // словарь протокола агента открыт (events.kind без check): alert, alertCleared, step, addition, added, end, powerOff,
+  // error, offline, online; у перенесённых варок встречаются и прежние виды (start)
+  kind: z.string().describe('вид события пивоварни: alert, alertCleared, step, addition, added, end, powerOff, error, offline, online…'),
   text: z.string(),
   at: z.number(),
   alert: z.string().nullish(),
@@ -147,7 +147,8 @@ export const entryEditSchema = z.object({
 export const listQuery = z.object({
   recipe: z.string().optional().describe('только варки по этому рецепту'),
   phase: z.enum(BREW_PHASES).optional().describe('только в этой фазе (brewday — варочный день идёт)'),
-  limit: z.coerce.number().int().min(1).max(200).default(200),
+  // десятичное целое, как int в FastAPI: «0x10», «1e2», «16.0» — 422 (z.coerce.number принял бы их)
+  limit: z.preprocess(v => (typeof v === 'string' && /^\s*[+-]?\d+\s*$/.test(v) ? Number(v) : v), z.int().min(1).max(200).default(200)),
 })
 
 /** Точки графика температуры: [unix-время, °C, цель °C]. */

@@ -104,11 +104,15 @@ describe('варочный день: конец и возврат', () => {
     expect(afterEntryMoved({ ...ended, endedAt: 190 }, 'pitch', 200, 150)).toEqual({ dayEndedAt: 150 })
     expect(afterEntryMoved(ended, 'pitch', 210, 150)).toBeNull()                                // день закончила не она
     expect(afterEntryMoved(ended, 'og', 200, 150)).toBeNull()
-    expect(afterEntryRemoved(ended, 'pitch', 200, 0)).toEqual({ dayEndedAt: null, status: 'running', endedAt: null })
-    expect(afterEntryRemoved(ended, 'pitch', 200, 1)).toBeNull()                                // вторая осталась
+    expect(afterEntryRemoved(ended, 'pitch', 200, [])).toEqual({ dayEndedAt: null, status: 'running', endedAt: null })
+    expect(afterEntryRemoved(ended, 'pitch', 200, [200])).toEqual({ dayEndedAt: 200, endedAt: 200 })   // вторая — в то же время
+    // осталась другая веха — конец дня переезжает на неё: удалят и её — день откроется
+    expect(afterEntryRemoved(ended, 'pitch', 200, [260, 230])).toEqual({ dayEndedAt: 230, endedAt: 230 })
+    expect(afterEntryRemoved({ ...ended, endedAt: 190 }, 'pitch', 200, [230])).toEqual({ dayEndedAt: 230 })
+    expect(afterEntryRemoved(ended, 'dumped', 260, [200])).toBeNull()                           // день закончила не она
     const past = { ...manual, status: 'finished', startedAt: 200, dayEndedAt: 200, endedAt: 200 }
     expect(endedBy(past, 200)).toBe(false)
-    expect(afterEntryRemoved(past, 'pitch', 200, 0)).toBeNull()                                 // задним числом — день не вернуть
+    expect(afterEntryRemoved(past, 'pitch', 200, [])).toBeNull()                                 // задним числом — день не вернуть
   })
 })
 

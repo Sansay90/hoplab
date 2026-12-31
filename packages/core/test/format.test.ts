@@ -16,6 +16,10 @@ describe('форматирование', () => {
     expect(ruNum(1 / 3)).toBe('0,333333')              // шесть значащих
     expect(ruNum(13.4, 1)).toBe('13,4')
     expect(ruNum(66, 1)).toBe('66')                     // хвостовые нули — прочь
+    expect(ruNum(62.25, 1)).toBe('62,2')                // ровно посередине — к чётному, как round() у Python
+    expect(ruNum(0.00001)).toBe('1e-05')               // %g: порядок меньше −4 — экспонентой
+    expect(ruNum(100, 0)).toBe('100')                  // digits = 0 — нули не обрезать
+    expect(ruNum(-0)).toBe('-0')
   })
 
   it('минуты', () => {

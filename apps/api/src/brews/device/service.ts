@@ -1,108 +1,101 @@
-// Партии с пивоварни — шов для хаба (шаг 6 плана; спецификация — service/app/brewery/journal.py: start_brew,
-// finish_brew, update_brew, close_brews, brew_owner). Хаб зовёт эти функции по сообщениям агента. Каждая принимает пул
-// или транзакцию Drizzle: показания и события партии (readings.brew_id, events.brew_id) хаб пишет в той же транзакции,
-// где открыл или нашёл партию. Функции возвращают, о какой партии сказать её пивовару (BrewChange) — публикует хаб.
+// Партии с пивоварни: реализация BrewJournal хаба (brewery/journal.ts) поверх правил партий. Спецификация —
+// service/app/brewery/journal.py (start_brew, finish_brew, update_brew, close_brews, event, brew_device) и hub.py
+// (_brew, обработка brewStarted / brewUpdated / brewFinished, закрытие варок при hello). Каждая функция — в транзакции
+// записи сообщения агента (tx хаба), сначала берёт замок пивоварни; возвращает, о каких партиях сказать их пивоварам
+// после commit (BrewChange). Принадлежность партии пивоварне проверяется всегда; повтор любого сообщения безопасен.
 //
 // Шаги варочного дня по событиям пивоварни отдельно не отмечаются: текущий шаг считается из событий партии (events с
-// brew_id, виды PROGRESS_EVENTS в core) — хабу достаточно записать событие с id партии и сказать о ней (brewOwner).
-import { batchRecipe, DEVICE, planOf, recipeSchema } from '@hoplab/core'
-import { canView, USER } from '../../access'
-import type { Actor } from '../../access'
-import type { DbOrTx } from '../../db'
+// brew_id, виды PROGRESS_EVENTS в core); хабу достаточно записать событие с id партии — eventWritten скажет о ней.
+import { batchRecipe, DEVICE, planOf } from '@hoplab/core'
+import { canManageBrew } from '../../access'
+import type { BrewChange, BrewJournal, DeviceRef } from '../../brewery'
+import type { Tx } from '../../db'
+import { equipmentOfDevice } from '../../equipment'
 import { parseId } from '../../ids'
-import { dropNulls } from '../../recipes'
+import { dropNulls, recipeForAgent } from '../../recipes'
 import * as q from './queries'
-
-/** Партия изменилась: кому и о какой сказать (поток SSE, событие brew). */
-export interface BrewChange { userId: string; brewId: string }
 
 const fromUnix = (seconds: number) => new Date(Math.round(seconds * 1000))
 
-/** Кто такой пивовар для прав на рецепт: canView смотрит только на id. */
-const ownerOf = (userId: string): Actor => ({ id: userId, role: USER, emailVerifiedAt: null })
+/** Сообщение агента, как его передаёт хаб (protocol.ts). */
+type Msg<K extends 'started' | 'updated' | 'finished'> = Parameters<BrewJournal[K]>[2]
 
-export interface DeviceBrewStart {
-  /** Пивоварня, на которой запущена программа. */
-  deviceId: string
-  /** Владелец агента. */
-  userId: string
-  /** id варки из сообщения агента: от «Сварить» — это id партии. */
-  brewId: string
-  name: string
-  recipeId?: string | null | undefined
-  /** Программа, как она загружена в пивоварню (DeviceRecipe). */
-  program?: Record<string, unknown> | null | undefined
-  /** Начало, unix-время агента. */
-  at: number
+/** id варки из сообщения агента → id партии этой пивоварни (в том числе завершённой: запоздалые показания конца
+ *  программы — её) или null: не id, нет такой, чужая или ручная, — запись тогда идёт без партии, как у Python
+ *  (hub.py _brew → journal.py brew_device); «текущая идущая» не подставляется. */
+async function brewOf(tx: Tx, device: DeviceRef, brewId: string | null | undefined) {
+  const id = brewId ? parseId(brewId) : null
+  if (!id) return null
+  await q.lockDevice(tx, device.id)
+  return (await q.brewOfDevice(tx, device.id, id))?.id ?? null
 }
 
-/** Программа пошла в пивоварне (brewStarted). Повтор после переподключения агента партию не задваивает. Программа от
- *  «Сварить» несёт id партии — варка идёт в неё: партия этого же пивовара, ещё не на другой пивоварне, становится
- *  варкой с пивоварни (start_brew). Иначе партия новая: рецепт привязывается, если он свой или опубликован (из него —
- *  рецепт партии под оборудование пивоварни и план); id чужого личного агент не подставит. null — менять нечего. */
-export async function startDeviceBrew(db: DbOrTx, input: DeviceBrewStart): Promise<BrewChange | null> {
-  const id = parseId(input.brewId)
-  if (!id) return null
-  const e = await q.equipmentOfDevice(db, input.deviceId)
-  const program = input.program && Object.keys(input.program).length ? input.program : null
-  const startedAt = fromUnix(input.at)
-  const b = await q.brewForUpdate(db, id)
-  if (b) {
-    if (b.userId !== input.userId || b.deviceId !== null) return null
-    await q.updateBrew(db, id, {
-      deviceId: input.deviceId, source: DEVICE, status: 'running', endedAt: null, program, startedAt, equipmentId: e?.id ?? null,
+/** hello: идущие программы пивоварни, о которых её агент уже не знает, — прерваны в at; keep — id варок, которые агент
+ *  ещё ведёт или о которых не дослал записи (close_brews). Конец дня не трогается: конец программы — не конец дня. */
+async function closeUnknown(tx: Tx, device: DeviceRef, keep: ReadonlySet<string>, at: Date): Promise<BrewChange[]> {
+  await q.lockDevice(tx, device.id)
+  return q.stopBrews(tx, device.id, [...keep].flatMap(k => parseId(k) ?? []), at)
+}
+
+/** Программа пошла в пивоварне (brewStarted, start_brew). Партия этого пивовара от «Сварить», ещё ни на какой
+ *  пивоварне и с идущим варочным днём, становится варкой с пивоварни. Уже наша — повтор, ничего. Закончен день, чужая
+ *  или на другой пивоварне — не подхватывается (записи — без партии). Партии нет: программа от «Сварить» (у
+ *  программы brewId — этот же id) — значит, партию удалили, заново её не создаём; иначе — автономный запуск: новая
+ *  партия, рецепт привязывается, только если он свой или опубликован (из него — рецепт партии под оборудование
+ *  пивоварни и план). Два старта с одним id из разных процессов: замок пивоварни и on conflict — партия одна. */
+async function started(tx: Tx, device: DeviceRef, msg: Msg<'started'>): Promise<BrewChange[]> {
+  const id = parseId(msg.id)
+  if (!id) return []
+  await q.lockDevice(tx, device.id)
+  const program = msg.recipe && Object.keys(msg.recipe).length ? msg.recipe : null
+  const startedAt = fromUnix(msg.at)
+  const equipment = await equipmentOfDevice({ db: tx }, device.id)
+  const existing = await q.lockBrew(tx, id)
+  if (existing) {
+    if (existing.deviceId !== null || existing.dayEndedAt !== null || !canManageBrew({ id: device.userId }, existing)) return []
+    await q.updateBrew(tx, id, {
+      deviceId: device.id, source: DEVICE, status: 'running', endedAt: null, program, startedAt, equipmentId: equipment?.id ?? null,
     })
-    return { userId: input.userId, brewId: id }
+    return [{ userId: device.userId, brewId: id }]
   }
-  const rid = input.recipeId ? parseId(input.recipeId) : null
-  const found = rid ? await q.recipeById(db, rid) : null
-  const r = found && canView(ownerOf(input.userId), found) ? found : null
-  const doc = r ? recipeSchema.safeParse(r.doc) : null
-  const batch = doc?.success ? batchRecipe(doc.data, e) : null
-  await q.insertBrew(db, {
-    id, userId: input.userId, deviceId: input.deviceId, source: DEVICE, equipmentId: e?.id ?? null, name: input.name,
-    recipeId: r?.id ?? null, program, batchRecipe: batch && dropNulls(batch) as Record<string, unknown>,
+  if (program && program.brewId === msg.id) return []
+  const recipe = msg.recipeId ? await recipeForAgent({ db: tx }, device.userId, msg.recipeId) : null
+  const batch = recipe ? batchRecipe(recipe.doc, equipment) : null
+  const inserted = await q.insertBrew(tx, {
+    id, userId: device.userId, deviceId: device.id, source: DEVICE, equipmentId: equipment?.id ?? null, name: msg.name || 'Варка',
+    recipeId: recipe?.id ?? null, program, batchRecipe: batch && dropNulls(batch) as Record<string, unknown>,
     plan: batch && planOf(batch) as Record<string, unknown> | null, status: 'running', startedAt,
   })
-  return { userId: input.userId, brewId: id }
+  return inserted ? [{ userId: device.userId, brewId: id }] : []
 }
 
-/** Программа кончилась (brewFinished): идущая варка — завершена (finished) или прервана (остальное — stopped), с
- *  расходом электричества; at — unix-время агента, нет — сейчас (finish_brew). */
-export async function finishDeviceBrew(db: DbOrTx, brewId: string,
-  input: { status: string; energyWh: number; at?: number | null | undefined }): Promise<BrewChange | null> {
-  const id = parseId(brewId)
-  const b = id ? await q.brewForUpdate(db, id) : null
-  if (!b || b.status !== 'running') return null
-  await q.updateBrew(db, b.id, {
-    status: input.status === 'finished' ? 'finished' : 'stopped', energyWh: input.energyWh,
-    endedAt: input.at ? fromUnix(input.at) : new Date(),
+/** Раз в 30 с во время варки: расход электричества партии этой пивоварни (update_brew). */
+async function updated(tx: Tx, device: DeviceRef, msg: Msg<'updated'>): Promise<BrewChange[]> {
+  const id = await brewOf(tx, device, msg.id)
+  if (!id) return []
+  await q.updateBrew(tx, id, { energyWh: msg.energyWh })
+  return [{ userId: device.userId, brewId: id }]
+}
+
+/** Конец программы или выключение (brewFinished, finish_brew): идущая партия этой пивоварни — завершена (finished) или
+ *  прервана (остальное — stopped, как hub.py), с расходом; at — время агента, нет — сейчас. Конец дня не трогается. */
+async function finished(tx: Tx, device: DeviceRef, msg: Msg<'finished'>): Promise<BrewChange[]> {
+  const id = await brewOf(tx, device, msg.id)
+  const b = id ? await q.lockBrew(tx, id) : null
+  if (!b || b.status !== 'running') return []
+  await q.updateBrew(tx, b.id, {
+    status: msg.status === 'finished' ? 'finished' : 'stopped', energyWh: msg.energyWh || 0,
+    endedAt: msg.at ? fromUnix(msg.at) : new Date(),
   })
-  return { userId: b.userId, brewId: b.id }
+  return [{ userId: b.userId, brewId: b.id }]
 }
 
-/** Расход электричества идущей варки (brewUpdated, update_brew). */
-export async function updateDeviceBrew(db: DbOrTx, brewId: string, input: { energyWh: number }) {
-  const id = parseId(brewId)
-  if (id) await q.updateBrew(db, id, { energyWh: input.energyWh })
+/** Событие записано в партию brewId (её уже нашёл brewOf): шаг, подсказка, конец — у партии сменилось «сейчас»
+ *  (Journal.event → on_brew). */
+async function eventWritten(tx: Tx, device: DeviceRef, brewId: string): Promise<BrewChange[]> {
+  const id = await brewOf(tx, device, brewId)
+  return id ? [{ userId: device.userId, brewId: id }] : []
 }
 
-/** Агент поздоровался (hello): идущие варки пивоварни, о которых он уже не знает, не идут — прерваны. keep — id
- *  варок, которые агент ещё ведёт или о которых не дослал записи (close_brews). Вернуть закрытые. */
-export async function closeDeviceBrews(db: DbOrTx, deviceId: string, keep: Iterable<string>, at = new Date()): Promise<BrewChange[]> {
-  const ids = [...keep].flatMap(k => parseId(k) ?? [])
-  return q.stopBrews(db, deviceId, ids, at)
-}
-
-/** Чья партия: пивоварня (null — записана вручную или пивоварню убрали) и пивовар; нет такой — null (brew_owner).
- *  Хаб по нему решает, варка ли это этой пивоварни, и кому сказать о событии партии. */
-export async function brewOwner(db: DbOrTx, brewId: string) {
-  const id = parseId(brewId)
-  return id ? q.brewOwner(db, id) : null
-}
-
-/** Идущая программа пивоварни — последняя начатая: её id — для readings.brew_id и events.brew_id; нет — null. */
-export async function runningDeviceBrew(db: DbOrTx, deviceId: string): Promise<BrewChange | null> {
-  const row = await q.runningBrew(db, deviceId)
-  return row && { userId: row.userId, brewId: row.id }
-}
+/** Партии для хаба: createHub({ db, brews: deviceBrews }). */
+export const deviceBrews: BrewJournal = Object.freeze({ closeUnknown, brewOf, started, updated, finished, eventWritten })

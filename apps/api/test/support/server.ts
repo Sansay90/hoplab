@@ -2,6 +2,7 @@
 // база — тестовая. restart() — новое приложение с чистой памятью на том же порту (база остаётся).
 import type { AddressInfo } from 'node:net'
 import { buildApp } from '../../src/app'
+import { deviceBrews } from '../../src/brews'
 import { createHub } from '../../src/brewery'
 import type { Hub, HubOptions } from '../../src/brewery'
 import { loadConfig } from '../../src/config'
@@ -22,7 +23,7 @@ export class TestServer {
 
   async start() {
     const db = createDb(this.databaseUrl)
-    const hub = createHub({ db, ...FAST, ...this.hubOptions })
+    const hub = createHub({ db, brews: deviceBrews, ...FAST, ...this.hubOptions })
     let app: App
     try {
       // журнал — по HUB_TEST_LOG=1, когда разбираешь падение

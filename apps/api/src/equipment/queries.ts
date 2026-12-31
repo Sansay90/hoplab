@@ -28,6 +28,18 @@ export async function byId(db: DbOrTx, id: string) {
   return row ?? null
 }
 
+/** Оборудование по id (чьё — не проверяется: для подписей партий своего владельца). */
+export async function byIds(db: DbOrTx, ids: string[]) {
+  if (!ids.length) return []
+  return db.select().from(equipment).where(inArray(equipment.id, ids))
+}
+
+/** Оборудование, которым стала пивоварня device; нет — null. */
+export async function byDevice(db: DbOrTx, device: string) {
+  const [row] = await db.select().from(equipment).where(eq(equipment.deviceId, device)).orderBy(asc(equipment.createdAt), asc(equipment.id)).limit(1)
+  return row ?? null
+}
+
 /** Основная варочная система пользователя или null. */
 export async function mainByUser(db: DbOrTx, userId: string) {
   const [row] = await db.select().from(equipment).where(and(eq(equipment.userId, userId), eq(equipment.main, true)))

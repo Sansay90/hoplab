@@ -6,6 +6,7 @@ import type { Limits, Recipe } from '@hoplab/core'
 import { PRIVATE, PUBLIC, canEdit, canModerate, canPublish, canView } from '../access'
 import { avatarUrl, nickKey } from '../auth'
 import type { Viewer } from '../auth'
+import type { DbOrTx } from '../db'
 import type { Deps } from '../deps'
 import { Conflict, Forbidden, Invalid, NotFound, Unauthorized } from '../errors'
 import { parseId } from '../ids'
@@ -120,6 +121,17 @@ export async function recipeDetail(deps: Context, viewer: Viewer | null, rid: st
 export async function getVisibleRecipe(deps: Context, viewer: Viewer | null, rid: string): Promise<RecipeRecord> {
   const { recipe } = await visible(deps, viewer, rid)
   return { id: recipe.id, userId: recipe.userId, name: recipe.name, visibility: recipe.visibility as Visibility, doc: docOf(recipe) }
+}
+
+/** Рецепт, запущенный на пивоварне пользователя userId (агент присылает id рецепта программы): виден ему — свой или
+ *  опубликованный — тогда документ по схеме, иначе null (id чужого личного агент не подставит). db — и транзакция
+ *  журнала пивоварни. */
+export async function recipeForAgent(deps: { db: DbOrTx }, userId: string, rid: string) {
+  const id = parseId(rid)
+  const found = id ? await q.recipeForUser(deps.db, id, userId) : null
+  if (!found || !canView(found.user, found.recipe)) return null
+  const doc = recipeSchema.safeParse(found.recipe.doc)
+  return doc.success ? { id: found.recipe.id, doc: withoutWatts(doc.data) } : null
 }
 
 /** Рецепт для «Сварить»: тот, что виден варщику; название партии — из документа. */

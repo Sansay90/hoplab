@@ -5,10 +5,7 @@
 import { DAY_SPAN, uuidv7 } from '@hoplab/core'
 import { eq } from 'drizzle-orm'
 import { expect, it } from 'vitest'
-import {
-  brewDayTimers, brewOwner, closeDeviceBrews, closeStaleDays, finishDeviceBrew, nextBrewDayAt, runningDeviceBrew, startDeviceBrew,
-  updateDeviceBrew,
-} from '../src/brews'
+import { brewDayTimers, claimBrewDayReminder, closeStaleDays, nextBrewDayAt } from '../src/brews'
 import { brewReminders, brews, devices, equipment, events, readings } from '../src/db/schema'
 import { describeDb, useTestDb } from './db'
 import type { Client } from './helpers'
@@ -152,96 +149,89 @@ describeDb('варочный день', () => {
     expect(got.brewDay[2].at).toBeCloseTo(t0 + 20, 2)
     expect(got.brewDay[2].measures).toEqual([])
     expect(got.events).toEqual([
-      { kind: 'step', text: 'Шаг 1', at: expect.closeTo(t0 + 10, 2), step: 1 },
-      { kind: 'alert', text: 'Засыпьте солод', at: expect.closeTo(t0 + 20, 2), alert: 'malt' },
+      { kind: 'step', text: 'Шаг 1', at: expect.closeTo(t0 + 10, 2), step: 1, alert: null, addition: null },
+      { kind: 'alert', text: 'Засыпьте солод', at: expect.closeTo(t0 + 20, 2), alert: 'malt', step: null, addition: null },
     ])
     await ok(brewer, 'POST', `/brews/${brew.id}/entries`, { kind: 'mash_temp', value: 64 })     // записанный замер остаётся
     expect((await ok(brewer, 'GET', `/brews/${brew.id}`)).brewDay[2].measures).toEqual(['mash_temp'])
   })
 
-  it('хаб: программа от «Сварить» идёт в партию — в одной транзакции с её событием; повтор не задваивает', async () => {
-    const { brewer, rid, me, client } = await setup()
-    const { device, equipment: eid } = await brewery(me)
-    const brew = await ok(brewer, 'POST', '/brews', { recipeId: rid, equipmentId: eid, watts: [2500, 1500, 1000, 2500] })
-    const program = { name: shortRecipe.name, id: rid, brewId: brew.id, steps: [{ temp: 30, minutes: 2, watts: 2500, additions: [], boil: false }] }
-    const t = now()
-    const change = await db().transaction(async (tx) => {
-      const started = await startDeviceBrew(tx, { deviceId: device, userId: me, brewId: brew.id, name: 'Варка', recipeId: rid, program, at: t })
-      await tx.insert(events).values({ deviceId: device, brewId: started!.brewId, at: date(t + 5), kind: 'step', text: 'Шаг 1', data: { step: 1 } })
-      return started
-    })
-    expect(change).toEqual({ userId: me, brewId: brew.id })
-    const got = await ok(brewer, 'GET', `/brews/${brew.id}`)
-    expect(got).toMatchObject({ manual: false, status: 'running', recipe: program, equipment: { id: eid }, name: shortRecipe.name })
-    expect(got.startedAt).toBeCloseTo(t, 2)
-    expect(got.snapshot.mash[0].watts).toBe(2500)                                                 // рецепт партии — от «Сварить»
-    expect(got.currentStep).toBe(1)                                                               // шаг 1 программы — нагрев
-    expect(await brewOwner(db(), brew.id)).toEqual({ deviceId: device, userId: me })
-    expect(await runningDeviceBrew(db(), device)).toEqual({ userId: me, brewId: brew.id })
+  /** Своя транзакция на отдельном соединении — «хаб пишет», пока планировщик ждёт замок. */
+  async function holding(sql: string, params: unknown[]) {
+    const client = await db().$client.connect()
+    await client.query('begin')
+    await client.query(sql, params)
+    return { commit: async () => { await client.query('commit'); client.release() } }
+  }
 
-    expect(await startDeviceBrew(db(), { deviceId: device, userId: me, brewId: brew.id, name: 'Варка', at: t + 60 })).toBeNull()
-    const other = client()
-    await other.signup('other@test.local')
-    const foreign = (await ok(other, 'POST', '/brews', { recipeId: (await ok(other, 'POST', '/recipes', shortRecipe)).id })).id
-    expect(await startDeviceBrew(db(), { deviceId: device, userId: me, brewId: foreign, name: 'Чужая', at: t })).toBeNull()   // чужую не подхватываем
-    expect((await ok(other, 'GET', `/brews/${foreign}`)).manual).toBe(true)
-    expect(await startDeviceBrew(db(), { deviceId: device, userId: me, brewId: 'мусор', name: 'x', at: t })).toBeNull()
-    expect(await brewOwner(db(), 'мусор')).toBeNull()
-    expect(await brewOwner(db(), uuidv7())).toBeNull()
+  it('закрытие брошенных дней — под замком: замер, пришедший пока ждали, не даёт остановить программу', async () => {
+    const { brewer, rid, deps, me } = await setup()
+    const { device } = await brewery(me)
+    const brew = await ok(brewer, 'POST', '/brews', { recipeId: rid })
+    const started = brew.startedAt - DAY_SPAN - 600                                              // начата 36 ч 10 мин назад
+    await db().update(brews).set({ source: 'device', deviceId: device, status: 'running', startedAt: date(started) }).where(eq(brews.id, brew.id))
+    // хаб пишет замер партии: его транзакция держит строку партии (внешний ключ), планировщик ждёт её commit
+    const hub = await holding('insert into readings (device_id, brew_id, at, temp) values ($1, $2, now(), 66)', [device, brew.id])
+    const closing = closeStaleDays(deps, new Date())
+    await new Promise(r => setTimeout(r, 200))
+    await hub.commit()
+    expect(await closing).toEqual([])                                                             // агент жив — не трогаем
+    expect((await ok(brewer, 'GET', `/brews/${brew.id}`)).status).toBe('running')
   })
 
-  it('хаб: новая варка — рецепт свой или опубликованный под оборудование пивоварни; чужой личный не привязывается', async () => {
-    const { brewer, owner, me, rid } = await setup()
+  it('закрытие брошенных дней — под замком: пришедший конец программы не переписывается на «прервана»', async () => {
+    const { brewer, rid, deps, me } = await setup()
     const { device } = await brewery(me)
-    const published = (await ok(owner, 'POST', '/recipes', { ...shortRecipe, name: 'Опубликованный', batch: { volume: 20, efficiency: 70 },
-      fermentables: [{ name: 'Пилснер', amount: 4 }], yeasts: [{ name: 'US-05', attenuation: 80 }] })).id
-    await ok(owner, 'PUT', `/recipes/${published}/visibility`, { visibility: 'public' })
-    const hidden = (await ok(owner, 'POST', '/recipes', { ...shortRecipe, name: 'Личный автора' })).id
-    const t = now() - 600
-
-    const a = uuidv7()
-    expect(await startDeviceBrew(db(), { deviceId: device, userId: me, brewId: a, name: 'Опубликованный', recipeId: published, program: {}, at: t }))
-      .toEqual({ userId: me, brewId: a })
-    const brewA = await ok(brewer, 'GET', `/brews/${a}`)
-    expect(brewA).toMatchObject({ recipeId: published, manual: false, status: 'running', recipe: null })   // пустая программа — нет
-    expect(brewA.snapshot.batch).toEqual({ volume: 30, efficiency: 75, evaporation: 3.5 })      // под оборудование пивоварни
-    expect(brewA.snapshot.fermentables[0].amount).toBeCloseTo(4 * 30 / 20 * 70 / 75, 3)
-    expect(brewA.plan.volume).toBe(30)
-    expect(brewA.brewDay[2].measures).toEqual([])                                                 // затор меряет пивоварня
-
-    const b = uuidv7()
-    await startDeviceBrew(db(), { deviceId: device, userId: me, brewId: b, name: 'Чужой личный', recipeId: hidden, at: t + 60 })
-    expect(await ok(brewer, 'GET', `/brews/${b}`)).toMatchObject({ recipeId: null, snapshot: null, plan: null, brewDay: [] })
-    const c = uuidv7()
-    await startDeviceBrew(db(), { deviceId: device, userId: me, brewId: c, name: 'Свой', recipeId: rid, at: t + 120 })
-    expect((await ok(brewer, 'GET', `/brews/${c}`)).recipeId).toBe(rid)
-    expect(await runningDeviceBrew(db(), device)).toEqual({ userId: me, brewId: c })              // последняя начатая
-
-    // hello: агент ведёт только c — остальные идущие прерваны
-    const closed = await closeDeviceBrews(db(), device, new Set([c, 'мусор']), date(t + 300))
-    expect(closed.map(x => x.brewId).toSorted()).toEqual([a, b].toSorted())
-    expect(await ok(brewer, 'GET', `/brews/${a}`)).toMatchObject({ status: 'stopped', endedAt: expect.closeTo(t + 300, 2) })
-    expect(await closeDeviceBrews(db(), device, [])).toEqual([{ brewId: c, userId: me }])
+    const brew = await ok(brewer, 'POST', '/brews', { recipeId: rid })
+    const started = brew.startedAt - DAY_SPAN - 600
+    await db().update(brews).set({ source: 'device', deviceId: device, status: 'running', startedAt: date(started) }).where(eq(brews.id, brew.id))
+    const ended = date(started + 3600)
+    const hub = await holding('update brews set status = \'finished\', ended_at = $2, energy_wh = 5000 where id = $1', [brew.id, ended])
+    const closing = closeStaleDays(deps, new Date())
+    await new Promise(r => setTimeout(r, 200))
+    await hub.commit()
+    expect(await closing).toEqual([{ brewId: brew.id, userId: me }])                              // брошенный день — да
+    const done = await ok(brewer, 'GET', `/brews/${brew.id}`)
+    expect(done).toMatchObject({ status: 'finished', energyWh: 5000, phase: 'fermenting' })     // исход программы — прежний
+    expect(done.endedAt).toBeCloseTo(ended.getTime() / 1000, 2)
   })
 
-  it('хаб: расход электричества и конец программы; повтор — без изменений', async () => {
-    const { brewer, me } = await setup()
+  it('агент пропал после задачи дрожжей: программа через полтора суток всё равно прервана, конец дня — прежний', async () => {
+    const { brewer, rid, deps, me } = await setup()
     const { device } = await brewery(me)
-    const id = uuidv7()
-    const t = now() - 3600
-    await startDeviceBrew(db(), { deviceId: device, userId: me, brewId: id, name: 'Варка', at: t })
-    await updateDeviceBrew(db(), id, { energyWh: 1234.5 })
-    await updateDeviceBrew(db(), 'мусор', { energyWh: 1 })
-    expect((await ok(brewer, 'GET', `/brews/${id}`)).energyWh).toBe(1234.5)
-    expect(await finishDeviceBrew(db(), id, { status: 'странный', energyWh: 2000, at: t + 1800 })).toEqual({ userId: me, brewId: id })
-    const done = await ok(brewer, 'GET', `/brews/${id}`)
-    expect(done).toMatchObject({ status: 'stopped', energyWh: 2000, endedAt: expect.closeTo(t + 1800, 2), phase: 'brewday' })   // конец программы — не конец дня
-    expect(await finishDeviceBrew(db(), id, { status: 'finished', energyWh: 1 })).toBeNull()
-    expect(await finishDeviceBrew(db(), 'мусор', { status: 'finished', energyWh: 1 })).toBeNull()
-    const next = uuidv7()
-    await startDeviceBrew(db(), { deviceId: device, userId: me, brewId: next, name: 'Ещё', at: t + 2000 })
-    await finishDeviceBrew(db(), next, { status: 'finished', energyWh: 10, at: null })
-    expect((await ok(brewer, 'GET', `/brews/${next}`))).toMatchObject({ status: 'finished', endedAt: expect.closeTo(now(), -1) })
-    expect(await runningDeviceBrew(db(), device)).toBeNull()
+    const brew = await ok(brewer, 'POST', '/brews', { recipeId: rid })
+    await db().update(brews).set({ source: 'device', deviceId: device, status: 'running' }).where(eq(brews.id, brew.id))
+    const pitch = await ok(brewer, 'POST', `/brews/${brew.id}/entries`, { kind: 'pitch' })     // день позади, программа «идёт»
+    expect((await brewer.delete(`/brews/${brew.id}`)).status).toBe(409)
+    expect(await closeStaleDays(deps, date(brew.startedAt + DAY_SPAN + 60))).toEqual([{ brewId: brew.id, userId: me }])
+    const done = await ok(brewer, 'GET', `/brews/${brew.id}`)
+    expect(done).toMatchObject({ status: 'stopped', phase: 'fermenting', fermentStart: pitch.at })
+    expect(done.endedAt).toBeCloseTo(brew.startedAt, 2)                                           // замеров не было — в начало
+    await ok(brewer, 'DELETE', `/brews/${brew.id}`)                                               // теперь удаляется
+  })
+
+  it('напоминание занимается один раз и только пока актуально; уведомление — в той же транзакции', async () => {
+    const { brewer, rid, deps } = await setup()
+    const bid = (await ok(brewer, 'POST', '/brews', { recipeId: rid })).id
+    const t0 = now() - 30
+    await ok(brewer, 'POST', `/brews/${bid}/entries`, { kind: 'step', value: 3, at: t0 })      // пауза 2 мин
+    expect(await claimBrewDayReminder(deps, bid, 'step-3', date(t0 + 60))).toBeNull()           // срок не пришёл
+    const inside: string[] = []
+    const both = await Promise.all([1, 2].map(() => claimBrewDayReminder(deps, bid, 'step-3', date(t0 + 121), async (tx, r, notify) => {
+      await tx.select().from(brews).where(eq(brews.id, bid))
+      inside.push(`${r.title}:${notify}`)
+    })))
+    expect(both.filter(Boolean)).toHaveLength(1)                                                  // проход и «сразу после step» — один
+    expect(inside).toEqual(['Пауза 1 — 2 мин прошло:true'])
+    expect((await db().select().from(brewReminders).where(eq(brewReminders.brewId, bid)))[0]).toMatchObject({ key: 'step-3', silent: false })
+    expect(await brewDayTimers(deps, date(t0 + 125))).toEqual([])                                 // занятый — уже не «пора»
+
+    await ok(brewer, 'POST', `/brews/${bid}/entries`, { kind: 'step', value: 4, at: t0 + 130 })  // пивовар перешёл дальше
+    expect(await claimBrewDayReminder(deps, bid, 'step-3', date(t0 + 300))).toBeNull()
+    const late = await claimBrewDayReminder(deps, bid, 'step-4', date(t0 + 130 + 3 * 3600))      // сервис стоял — молча
+    expect(late).toMatchObject({ notify: false, reminder: { key: 'step-4' } })
+    await ok(brewer, 'POST', `/brews/${bid}/entries`, { kind: 'pitch' })
+    expect(await claimBrewDayReminder(deps, bid, 'step-5', date(t0 + 130 + 600))).toBeNull()    // день позади
+    expect(await claimBrewDayReminder(deps, 'мусор', 'step-5', new Date())).toBeNull()
   })
 })

@@ -152,6 +152,16 @@ export async function ownEquipment(deps: Store, viewer: Viewer, eid: string): Pr
   return found
 }
 
+/** Оборудование по id — для подписей и пивоварни партий пользователя userId (чужое не попадает). */
+export async function equipmentOfUser(deps: Store, userId: string, ids: string[]): Promise<Equipment[]> {
+  return (await q.byIds(deps.db, [...new Set(ids)])).filter(e => canManageEquipment({ id: userId }, e))
+}
+
+/** Оборудование, которым стала пивоварня (её партиям — объём, эффективность, испарение); нет — null. */
+export function equipmentOfDevice(deps: Store, deviceId: string) {
+  return q.byDevice(deps.db, deviceId)
+}
+
 /** Основная варочная система пользователя или null (для варки без выбранного оборудования). */
 export function mainEquipment(deps: Store, userId: string) {
   return q.mainByUser(deps.db, userId)

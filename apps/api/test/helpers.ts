@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { buildApp } from '../src/app'
+import { deviceBrews } from '../src/brews'
 import { createHub } from '../src/brewery'
 import { loadConfig } from '../src/config'
 import { createDb } from '../src/db'
@@ -38,7 +39,7 @@ export async function makeApp(
   extra: Partial<Pick<Deps, 'mailer' | 'limits' | 'hub'>> = {},
 ) {
   const app = await buildApp({
-    config: testConfig(env), db, mailer: createOutbox().mailer, limits: createAuthLimits(), hub: createHub({ db }), ...extra,
+    config: testConfig(env), db, mailer: createOutbox().mailer, limits: createAuthLimits(), hub: createHub({ db, brews: deviceBrews }), ...extra,
   }, { logger: false })
   app.post('/api/echo', {
     schema: { body: z.object({ name: z.string().min(2), count: z.number().int().optional() }) },

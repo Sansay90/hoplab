@@ -7,10 +7,14 @@
 // программа пивоварни напоминает сама. Брошенный варочный день — без дрожжей и «закончить» дольше DAY_SPAN после
 // начала — кончается сам: к брожению; программа «идёт», а от пивоварни ни одного замера за DAY_SPAN — агент пропал и
 // не вернётся закрыть варку: она прервана.
-import { BREWDAY_LATE, DAY_SPAN, dayTimers, dueReminders, endDay, nextReminderAt, PROGRESS_EVENTS, recipeSchema, stepsOf } from '@hoplab/core'
+import {
+  BREWDAY_LATE, DAY_SPAN, dayTimers, dueReminders, endDay, MANUAL, nextReminderAt, PROGRESS_EVENTS, recipeSchema, stepsOf,
+} from '@hoplab/core'
 import type { DeviceEventFact, EntryFact, Reminder } from '@hoplab/core'
+import type { Tx } from '../../db'
 import type { Deps } from '../../deps'
-import type { BrewChange } from '../device'
+import { parseId } from '../../ids'
+import type { BrewChange } from '../../brewery'
 import { dayStateOf, patchOf } from '../logbook'
 import * as q from './queries'
 import type { DayPatch } from './queries'
@@ -70,17 +74,48 @@ export async function nextBrewDayAt(deps: Store, now: Date) {
 }
 
 /** Закрыть брошенные варочные дни (старше DAY_SPAN): день кончился, когда кончилась программа, иначе — в день варки;
- *  программа «идёт», а замеров от пивоварни за DAY_SPAN нет — прервана в последний замер. Вернуть закрытые. */
+ *  программа «идёт», а замеров от пивоварни за DAY_SPAN нет — агент пропал: она прервана в последний замер (и тогда,
+ *  когда день уже закончен задачей дрожжей, — иначе партия осталась бы «идущей» навсегда), день — если ещё шёл — тоже.
+ *  Решение — по состоянию под замком, в той же транзакции, что и запись: свежий замер или конец программы, пришедший
+ *  тем временем, программу не остановит и не перепишет. Вернуть закрытые. */
 export async function closeStaleDays(deps: Store, now: Date): Promise<BrewChange[]> {
   const before = new Date(now.getTime() - DAY_SPAN * 1000)
-  const [stale, lost] = await Promise.all([q.staleDays(deps.db, before), q.lostDays(deps.db, before)])
-  const patches: { id: string; patch: DayPatch }[] = stale.map(b => ({
-    id: b.id, patch: patchOf(endDay(dayStateOf(b), unix(b.endedAt ?? b.startedAt)))!,
-  }))
-  for (const b of lost) {
-    const ended = b.last ?? b.startedAt
-    patches.push({ id: b.id, patch: { status: 'stopped', endedAt: ended, ...patchOf(endDay({ ...dayStateOf(b), status: 'stopped' }, unix(ended))) } })
-  }
+  const closed = await q.closeStale(deps.db, before, (b): DayPatch | null => {
+    if (b.source !== MANUAL && b.status === 'running') {
+      if (b.fresh) return null                                     // пивоварня ещё пишет — агент жив
+      const ended = b.last ?? b.startedAt
+      return { status: 'stopped', endedAt: ended, ...patchOf(endDay({ ...dayStateOf(b), status: 'stopped' }, unix(ended))) }
+    }
+    if (b.dayEndedAt !== null || b.startedAt >= before) return null
+    return patchOf(endDay(dayStateOf(b), unix(b.endedAt ?? b.startedAt)))
+  })
   // шаг 5Б: опубликовать brew каждой закрытой партии (streams.brew в BrewDayTimers.tick)
-  return q.closeDays(deps.db, patches)
+  return closed
+}
+
+/** Занять напоминание варочного дня key партии brewId — однократно и только пока оно актуально (день идёт, ведёт его
+ *  пивовар, текущий шаг тот же, срок пришёл): под замком партии, в одной транзакции со вставкой ключа в brew_reminders
+ *  (on conflict do nothing — периодический проход и проверка сразу после «step» не займут его дважды). Занято —
+ *  inside(tx, напоминание, сказать ли) в той же транзакции: там планировщик (шаг 5Б) создаст уведомление; опоздание
+ *  больше BREWDAY_LATE — ключ занимается молча (notify: false). null — не занято. SSE и push — после commit. */
+export async function claimBrewDayReminder(deps: Store, brewId: string, key: string, now: Date,
+  inside?: (tx: Tx, reminder: Reminder, notify: boolean) => Promise<void>) {
+  const id = parseId(brewId)
+  if (!id) return null
+  const at = unix(now)
+  let found: Reminder | undefined
+  const allowed = (brew: q.BrewRow, entries: q.StepEntry[], happened: q.ProgressEvent[]) => {
+    const recipe = brew.batchRecipe ? recipeSchema.safeParse(brew.batchRecipe) : null
+    if (brew.dayEndedAt !== null || !recipe?.success || (brew.source !== MANUAL && brew.status === 'running')) return false
+    if (unix(brew.startedAt) < at - DAY_SPAN) return false
+    const items = dayTimers(stepsOf(recipe.data), unix(brew.startedAt),
+      entries.map(e => ({ at: unix(e.at), kind: e.kind, value: e.value })),
+      happened.map(e => ({ at: unix(e.at), kind: e.kind, data: e.data })))
+    found = items.find(r => r.key === key && r.at <= at)
+    return found !== undefined
+  }
+  const notify = () => !!found && at - found.at <= BREWDAY_LATE && !found.silent
+  const claimed = await q.claimReminder(deps.db, id, key, { sentAt: now, silent: false }, allowed, PROGRESS_EVENTS,
+    inside && (tx => inside(tx, found!, notify())))
+  return claimed && found ? { reminder: found, notify: notify() } : null
 }

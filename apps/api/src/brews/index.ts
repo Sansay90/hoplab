@@ -1,10 +1,9 @@
-// Публичный вход раздела партий: плагин маршрутов журнала варок и шов для хаба и планировщика.
+// Публичный вход раздела партий: плагин маршрутов журнала варок, партии для хаба и функции для планировщика.
 //
-// Хаб (шаг 6) — партии с пивоварни: startDeviceBrew, finishDeviceBrew, updateDeviceBrew, closeDeviceBrews, brewOwner,
-// runningDeviceBrew (пул или транзакция Drizzle — показания и события партии пишутся в той же транзакции); загрузка
-// программы партии — batchForUpload. Планировщик (вторая часть шага 5) — таймеры варочного дня и брошенные дни:
-// brewDayTimers, nextBrewDayAt, closeStaleDays.
-export { brewDayTimers, closeStaleDays, nextBrewDayAt } from './brewday'
-export { brewOwner, closeDeviceBrews, finishDeviceBrew, runningDeviceBrew, startDeviceBrew, updateDeviceBrew } from './device'
-export type { BrewChange, DeviceBrewStart } from './device'
+// Хаб — deviceBrews (BrewJournal из brewery/journal.ts): main.ts подставляет его в createHub({ db, brews }); загрузка
+// программы партии в пивоварню — batchForUpload (маршрут /brews/{bid}/upload — следующий этап). Планировщик (вторая
+// часть шага 5) — таймеры варочного дня и брошенные дни: brewDayTimers, nextBrewDayAt, claimBrewDayReminder,
+// closeStaleDays.
+export { brewDayTimers, claimBrewDayReminder, closeStaleDays, nextBrewDayAt } from './brewday'
+export { deviceBrews } from './device'
 export { batchForUpload, logbookRoutes as brewRoutes } from './logbook'

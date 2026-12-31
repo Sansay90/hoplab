@@ -65,6 +65,8 @@ const AHEAD = DAY
 
 const SUMMARY = ['og', 'fg', 'fermenter_volume'] as const        // из этих замеров — итог варки
 const MARKS = ['pitch', 'package', 'dumped'] as const              // первая такая веха — начало брожения, розлив, вылито
+/** Виды записей, из которых складывается итог партии (summaryOf) и её фаза: списку партий хватает только их. */
+export const SUMMARY_KINDS: readonly string[] = [...SUMMARY, ...MARKS]
 /** Эти вехи заканчивают варочный день. */
 export const DAY_ENDS: readonly string[] = ['pitch', 'dumped']
 
@@ -189,10 +191,15 @@ export function afterEntryMoved(b: DayState, kind: string, from: number, to: num
   return b.endedAt === b.dayEndedAt ? { dayEndedAt: to, endedAt: to } : { dayEndedAt: to }
 }
 
-/** Удалили запись kind со временем at: она закончила варочный день и другой такой (others) нет — день снова идёт.
- *  Записанная задним числом партия кончилась в день начала — её день не возвращается. null — партия не меняется. */
-export function afterEntryRemoved(b: DayState, kind: string, at: number, others: number): DayPatch | null {
-  return DAY_ENDS.includes(kind) && endedBy(b, at) && !others ? reopenDay(b, at) : null
+/** Удалили запись kind со временем at; others — время оставшихся записей, которые заканчивают день (DAY_ENDS). Она
+ *  закончила варочный день: других нет — день снова идёт; есть — конец дня переезжает на самую раннюю из них (иначе
+ *  день остался бы закрытым временем удалённой и не открылся бы и после удаления остальных). Записанная задним числом
+ *  партия кончилась в день начала — её день не возвращается. null — партия не меняется. */
+export function afterEntryRemoved(b: DayState, kind: string, at: number, others: readonly number[]): DayPatch | null {
+  if (!DAY_ENDS.includes(kind) || !endedBy(b, at)) return null
+  if (!others.length) return reopenDay(b, at)
+  const next = Math.min(...others)
+  return b.endedAt === b.dayEndedAt ? { dayEndedAt: next, endedAt: next } : { dayEndedAt: next }
 }
 
 // ── план варки и рецепт партии ────────────────────────────────────────────────
