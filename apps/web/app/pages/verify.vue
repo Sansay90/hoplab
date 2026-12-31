@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // Ссылка из письма: подтвердить почту. Открывается и без входа.
 import type { Verified } from '~/types'
+import { useWlToast, WlButton, WlSpinner } from 'legato-ui'
 
 const auth = useAuthStore()
 const drawer = useAuthDrawer()
 const route = useRoute()
-const toast = useToast()
+const toast = useWlToast()
 const token = typeof route.query.token === 'string' ? route.query.token : ''
 const verified = ref<Verified | null>(null)
 const { pending, error, run } = useAuthForm()
@@ -18,63 +19,65 @@ onMounted(() => {
 
 async function sendAgain() {
   if (await resend.run(auth.resendVerify)) {
-    toast.add({ title: 'Письмо отправлено', description: `Новая ссылка — на ${auth.user?.email}.`, color: 'success', icon: 'i-lucide-mail-check' })
+    toast.success('Письмо отправлено', { detail: `Новая ссылка — на ${auth.user?.email}.` })
   }
 }
 </script>
 
 <template>
-  <UDashboardPanel id="verify">
+  <PagePanel id="verify">
     <template #header>
-      <UDashboardNavbar title="Подтверждение почты">
+      <PageNavbar title="Подтверждение почты">
         <template #leading>
-          <UDashboardSidebarCollapse />
+          <PageSidebarToggle />
         </template>
-      </UDashboardNavbar>
+      </PageNavbar>
     </template>
 
     <template #body>
       <div class="m-auto w-full max-w-sm py-6">
         <div v-if="pending || (!verified && !error)" class="flex items-center gap-3 text-muted">
-          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin" />
+          <WlSpinner size="sm" />
           Подтверждаем почту…
         </div>
 
         <template v-else-if="verified">
           <div class="grid size-12 place-items-center rounded-xl bg-success/15 text-success">
-            <UIcon name="i-lucide-circle-check" class="size-6" />
+            <Icon name="i-lucide-circle-check" class="size-6" />
           </div>
           <h1 class="mt-6 text-2xl font-semibold text-highlighted">Почта подтверждена</h1>
           <p class="mt-2 text-muted">{{ verified.email }}</p>
           <!-- права администратора включились не с входа этой учётки: прежние пароль и входы отозваны -->
           <template v-if="verified.passwordReset">
             <p class="mt-4 text-toned">Задайте пароль заново — «Забыли пароль» на странице входа.</p>
-            <UButton label="Задать пароль" size="lg" block class="mt-8" @click="drawer.show('forgot')" />
+            <WlButton variant="primary" size="lg" block class="mt-8" @click="drawer.show('forgot')">Задать пароль</WlButton>
           </template>
-          <UButton v-else-if="auth.user" to="/recipes" label="К рецептам" size="lg" block class="mt-8" />
-          <UButton v-else label="Войти" size="lg" block class="mt-8" @click="drawer.show('login', '/recipes')" />
+          <WlButton v-else-if="auth.user" to="/recipes" variant="primary" size="lg" block class="mt-8">К рецептам</WlButton>
+          <WlButton v-else variant="primary" size="lg" block class="mt-8" @click="drawer.show('login', '/recipes')">Войти</WlButton>
         </template>
 
         <template v-else>
           <div class="grid size-12 place-items-center rounded-xl bg-error/15 text-error">
-            <UIcon name="i-lucide-circle-x" class="size-6" />
+            <Icon name="i-lucide-circle-x" class="size-6" />
           </div>
           <h1 class="mt-6 text-2xl font-semibold text-highlighted">Почту подтвердить не вышло</h1>
           <p class="mt-2 text-muted">{{ error }}</p>
-          <UButton
+          <WlButton
             v-if="auth.user && !auth.user.emailVerified"
-            label="Прислать письмо ещё раз"
+            variant="primary"
             size="lg"
             block
             class="mt-8"
             :loading="resend.pending.value"
             @click="sendAgain"
-          />
-          <UButton v-else-if="auth.user" to="/" label="На главную" size="lg" block class="mt-8" />
-          <UButton v-else label="Войти" size="lg" block class="mt-8" @click="drawer.show('login')" />
+          >
+            Прислать письмо ещё раз
+          </WlButton>
+          <WlButton v-else-if="auth.user" to="/" variant="primary" size="lg" block class="mt-8">На главную</WlButton>
+          <WlButton v-else variant="primary" size="lg" block class="mt-8" @click="drawer.show('login')">Войти</WlButton>
           <p v-if="resend.error.value" class="mt-3 text-sm text-error">{{ resend.error.value }}</p>
         </template>
       </div>
     </template>
-  </UDashboardPanel>
+  </PagePanel>
 </template>

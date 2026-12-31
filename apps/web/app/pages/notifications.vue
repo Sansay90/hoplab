@@ -3,6 +3,7 @@
 // всё прочитано: новые подсвечены до ухода со страницы, метка в меню гаснет сразу. Нажал — комментарий на странице
 // рецепта или варка.
 import type { Notice } from '~/types'
+import { WlCard, WlEmpty } from 'legato-ui'
 
 definePageMeta({ auth: 'user', title: 'Уведомления' })
 
@@ -21,18 +22,18 @@ const link = (n: Notice) => (n.kind === 'brew' ? `/brews/${n.brew?.id}` : `/reci
 </script>
 
 <template>
-  <UDashboardPanel id="notifications">
+  <PagePanel id="notifications">
     <template #header>
-      <UDashboardNavbar title="Уведомления">
+      <PageNavbar title="Уведомления">
         <template #leading>
-          <UDashboardSidebarCollapse />
+          <PageSidebarToggle />
         </template>
-      </UDashboardNavbar>
+      </PageNavbar>
     </template>
 
     <template #body>
       <div class="mx-auto w-full max-w-3xl">
-        <UCard v-if="items.length" :ui="{ body: 'p-0 sm:p-0' }">
+        <WlCard v-if="items.length" :pt="{ content: { class: 'p-0' } }">
           <ul class="divide-y divide-default">
             <li v-for="n in items" :key="n.id">
               <NuxtLink
@@ -42,7 +43,7 @@ const link = (n: Notice) => (n.kind === 'brew' ? `/brews/${n.brew?.id}` : `/reci
               >
                 <UserAvatar v-if="n.actor" :user="n.actor" class="size-10 shrink-0" />
                 <div v-else class="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
-                  <UIcon name="i-lucide-calendar" class="size-5" />
+                  <Icon name="i-lucide-calendar" class="size-5" />
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-start gap-2">
@@ -59,15 +60,14 @@ const link = (n: Notice) => (n.kind === 'brew' ? `/brews/${n.brew?.id}` : `/reci
               </NuxtLink>
             </li>
           </ul>
-        </UCard>
-        <UEmpty
+        </WlCard>
+        <WlEmpty
           v-else-if="status === 'success'"
           icon="i-lucide-bell"
           title="Уведомлений пока нет"
           description="Здесь появятся комментарии к вашим рецептам, ответы на ваши комментарии и напоминания о брожении."
-          variant="naked"
         />
       </div>
     </template>
-  </UDashboardPanel>
+  </PagePanel>
 </template>
