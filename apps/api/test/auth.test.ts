@@ -235,6 +235,33 @@ describeDb('вход по почте', () => {
     expect(last?.detail).toMatch(/^слишком много попыток — попробуйте через \d+ мин$/)
   })
 
+  it('параллельные неверные входы не превышают порог: по почте — 10, по адресу — 50', async () => {
+    const { client } = await setup()
+    await client().signup('owner@test.local')
+    const byEmail = await Promise.all([...Array<unknown>(30)].map((_, i) =>
+      client().post('/auth/login', { email: 'owner@test.local', password: `wrong${i}xx` })))
+    expect(byEmail.filter(r => r.status === 401)).toHaveLength(10)
+    expect(byEmail.filter(r => r.status === 429)).toHaveLength(20)
+
+    // разные почты с одного адреса: лимит адреса — 50
+    const byIp = await Promise.all([...Array<unknown>(70)].map((_, i) =>
+      client().post('/auth/login', { email: `nobody${i}@test.local`, password: 'wrongwrong' })))
+    expect(byIp.filter(r => r.status === 401).length).toBe(40) // 10 уже записаны на этот адрес первой пачкой
+    expect(byIp.filter(r => r.status === 429).length).toBe(30)
+  })
+
+  it('параллельные удачные входы резерв возвращают: лимит не тратится', async () => {
+    const { client } = await setup()
+    await client().signup('owner@test.local')
+    for (let round = 0; round < 3; round++) {
+      const ok = await Promise.all([...Array<unknown>(8)].map(() =>
+        client().post('/auth/login', { email: 'owner@test.local', password: 'password123' })))
+      expect(ok.every(r => r.status === 200)).toBe(true) // 24 удачных входа — а лимит 10, он не тратится
+    }
+    for (let i = 0; i < 10; i++) expect((await client().post('/auth/login', { email: 'owner@test.local', password: 'wrongwrong' })).status).toBe(401)
+    expect((await client().post('/auth/login', { email: 'owner@test.local', password: 'wrongwrong' })).status).toBe(429)
+  })
+
   it('удачные входы лимит не тратят', async () => {
     const { client } = await setup()
     await client().signup('owner@test.local')

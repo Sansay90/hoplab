@@ -63,11 +63,17 @@ function tooMany(waitS: number): never {
   throw new TooMany(`слишком много попыток — попробуйте через ${Math.max(1, Math.round(waitS / 60))} мин`)
 }
 
-/** Засчитать попытку по каждой паре (лимит, ключ); где лимит исчерпан — 429. */
+/**
+ * Засчитать попытку по каждой паре (лимит, ключ); где лимит исчерпан — 429 (и ни одна не засчитана). Проверка и
+ * запись — без await между ними, поэтому параллельные запросы не проходят разом. Возвращает «вернуть попытки».
+ */
 function throttle(...pairs: [Throttle, string][]) {
   const wait = Math.max(...pairs.map(([limiter, key]) => limiter.wait(key)))
   if (wait) tooMany(wait)
-  for (const [limiter, key] of pairs) limiter.add(key)
+  const taken = pairs.map(([limiter, key]) => [limiter, key, limiter.add(key)] as const)
+  return () => {
+    for (const [limiter, key, at] of taken) limiter.release(key, at)
+  }
 }
 
 /**
@@ -179,17 +185,17 @@ async function authenticate(deps: Pick<Deps, 'db'>, email: string, password: str
 }
 
 export async function login(deps: Auth, input: { email: string; password: string }, source: Source) {
-  const ip = `ip:${source.ip}`
-  const email = `email:${input.email.trim().toLowerCase()}`
-  const wait = Math.max(deps.limits.failedByIp.wait(ip), deps.limits.failedByEmail.wait(email))
-  if (wait) tooMany(wait)
+  // попытка резервируется ДО проверки пароля, иначе пачка параллельных запросов пройдёт мимо лимита;
+  // удачный вход резерв возвращает: считаются только неудачные попытки
+  const giveBack = throttle(
+    [deps.limits.failedByIp, `ip:${source.ip}`],
+    [deps.limits.failedByEmail, `email:${input.email.trim().toLowerCase()}`],
+  )
   const user = await authenticate(deps, input.email, input.password)
-  if (!user) { // считаются только неудачные попытки
-    deps.limits.failedByIp.add(ip)
-    deps.limits.failedByEmail.add(email)
-    throw new Unauthorized('неверная почта или пароль')
-  }
-  return { user, token: await startSession(deps, user.id, source.userAgent) }
+  if (!user) throw new Unauthorized('неверная почта или пароль')
+  const token = await startSession(deps, user.id, source.userAgent)
+  giveBack()
+  return { user, token }
 }
 
 export async function verifyEmail(deps: Pick<Deps, 'db'>, token: string) {
