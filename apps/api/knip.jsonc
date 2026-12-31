@@ -6,6 +6,8 @@
   "ignoreBinaries": ["tsc", "knip"],
   "ignoreIssues": {
     // публичный вход раздела: requireUser / requireAdmin и тип Viewer используют рецепты, партии и хаб — с шага 4 плана
-    "src/auth/index.ts": ["exports", "types"]
+    "src/auth/index.ts": ["exports", "types"],
+    // публичный вход раздела рецептов: getVisibleRecipe / recipeForBrew и RecipeRecord используют обсуждение, уведомления и партии — с шага 4 (вторая часть) и 5 плана
+    "src/recipes/index.ts": ["exports", "types"]
   }
 }

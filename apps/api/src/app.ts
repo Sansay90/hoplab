@@ -17,6 +17,7 @@ import type { Deps } from './deps'
 import { adminRoutes, authRoutes, brewerRoutes, installSession } from './auth'
 import { AppError } from './errors'
 import { healthRoutes } from './health'
+import { recipeRoutes } from './recipes'
 
 export interface BuildOptions {
   /** Журнал pino: true/false или настройки; по умолчанию — уровень из настроек. */
@@ -119,6 +120,7 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   await app.register(authRoutes, { prefix: '/api' })
   await app.register(adminRoutes, { prefix: '/api' })
   await app.register(brewerRoutes, { prefix: '/api' })
+  await app.register(recipeRoutes, { prefix: '/api' })
 
   return app
 }
