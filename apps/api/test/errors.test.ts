@@ -57,7 +57,28 @@ describe('422 — формат FastAPI: { detail: [{ type, loc, msg }] }', () =>
     const app = await makeApp()
     const res = await app.inject({ method: 'POST', url: '/api/echo', payload: {} })
     expect(res.statusCode).toBe(422)
+    expect(res.json().detail[0]).toEqual({ type: 'missing', loc: ['body', 'name'], msg: 'Field required' }) // как у FastAPI
+  })
+
+  it('поле есть, но не того типа — не missing', async () => {
+    const app = await makeApp()
+    const res = await app.inject({ method: 'POST', url: '/api/echo', payload: { name: 5 } })
     expect(res.json().detail[0]).toMatchObject({ type: 'invalid_type', loc: ['body', 'name'] })
+    const nul = await app.inject({ method: 'POST', url: '/api/echo', payload: { name: null } })
+    expect(nul.json().detail[0]).toMatchObject({ type: 'invalid_type' })
+  })
+
+  it('OpenAPI: у маршрутов с запросом описан 422 (HTTPValidationError), у остальных — нет', async () => {
+    const app = await makeApp()
+    await app.ready()
+    const spec = app.swagger() as unknown as { paths: Record<string, Record<string, { responses: Record<string, { description?: string; content?: { 'application/json': { schema: { properties: { detail: { items: { required: string[] } } } } } } }> }>> }
+    const login = spec.paths['/api/auth/login']?.post?.responses['422']
+    expect(login?.description).toBe('Validation Error')
+    expect(login?.content?.['application/json'].schema.properties.detail.items.required).toEqual(['type', 'loc', 'msg'])
+    expect(spec.paths['/api/echo']?.post?.responses['422']).toBeDefined()
+    expect(spec.paths['/api/search']?.get?.responses['422']).toBeDefined()
+    expect(spec.paths['/api/auth/me']?.get?.responses['422']).toBeUndefined()
+    expect(spec.paths['/api/health']?.get?.responses['422']).toBeUndefined()
   })
 
   it('невалидный запрос (query) — loc начинается с query', async () => {
