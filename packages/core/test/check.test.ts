@@ -1,0 +1,95 @@
+// Проверка рецепта при сохранении (service/app/recipes/program.py, calc.py): без мощности, показатели, закладки, программа.
+import { describe, expect, it } from 'vitest'
+import { checkBoilItems, checkProgram, checkRecipe, recipeSchema, targetsOf, withoutWatts } from '../src'
+import { LIMITS } from './fixtures'
+
+const recipe = (over: Record<string, unknown> = {}) => recipeSchema.parse({ name: 'Тест', ...over })
+
+describe('withoutWatts', () => {
+  it('мощность убрана с пауз, кипячения и нагрева; остальное как было', () => {
+    const r = recipe({
+      mash: [{ temp: 65, minutes: 60, watts: 2000 }],
+      boil: { minutes: 60, watts: 2500 },
+      heat: { watts: 1500 },
+    })
+    const plain = withoutWatts(r)
+    expect(plain.mash).toEqual([{ name: null, temp: 65, minutes: 60, watts: null }])
+    expect(plain.boil).toEqual({ minutes: 60, watts: null })
+    expect(plain.heat).toBeNull()
+    expect(r.mash[0]?.watts).toBe(2000) // исходный не тронут
+    expect(withoutWatts(recipe()).boil).toBeNull()
+  })
+})
+
+describe('targetsOf', () => {
+  it('считает по ингредиентам; без объёма — пусто', () => {
+    const r = recipe({
+      batch: { volume: 30, efficiency: 75 },
+      fermentables: [{ name: 'Pilsner', amount: 6, ebc: 3.5 }],
+      yeasts: [{ name: 'W-34/70', attenuation: 80 }],
+    })
+    const t = targetsOf(r)
+    expect(t.og).toBeGreaterThan(1.045)
+    expect(t.og).toBeLessThan(1.05)
+    expect(Object.keys(t).sort()).toEqual(['abv', 'ebc', 'fg', 'og'])
+    expect(targetsOf(recipe())).toEqual({})
+  })
+
+  it('бесконечность не сохраняется', () => {
+    const r = recipe({ batch: { volume: 1e-320 }, boil: { minutes: 60 }, hops: [{ name: 'Citra', alpha: 12, amount: 30, minutes: 60 }] })
+    expect(targetsOf(r)).toEqual({})
+  })
+})
+
+describe('checkBoilItems', () => {
+  it('закладка без кипячения, без времени и за пределами кипячения — отказ с текстом', () => {
+    const hop = { name: 'Citra', use: 'boil' as const, minutes: 30 }
+    expect(checkBoilItems(recipe({ hops: [hop] }))).toBe('«Citra» — на кипячении, а кипячения в программе нет')
+    expect(checkBoilItems(recipe({ boil: { minutes: 60 }, hops: [{ ...hop, minutes: null }] })))
+      .toBe('«Citra»: укажите, за сколько минут до конца кипячения')
+    expect(checkBoilItems(recipe({ boil: { minutes: 60 }, hops: [{ ...hop, minutes: 90 }] })))
+      .toBe('«Citra» за 90 мин — кипячение длится 60 мин')
+    expect(checkBoilItems(recipe({ boil: { minutes: 60 }, miscs: [{ use: 'boil', minutes: -1 }] })))
+      .toBe('«закладка» за -1 мин — кипячение длится 60 мин')
+  })
+
+  it('хмель и добавки без use — на кипячении, засыпь — в заторе; вирпул и сухое охмеление не проверяются', () => {
+    expect(checkBoilItems({ hops: [{ name: 'A' }] })).toBe('«A» — на кипячении, а кипячения в программе нет')
+    expect(checkBoilItems({ fermentables: [{ name: 'Солод' }] })).toBeNull()
+    expect(checkBoilItems({ fermentables: [{ name: 'Сахар', use: 'boil', minutes: 10 }], boil: { minutes: 60 } })).toBeNull()
+    expect(checkBoilItems(recipe({ hops: [{ use: 'whirlpool' }, { use: 'dry_hop' }] }))).toBeNull()
+  })
+})
+
+describe('checkProgram', () => {
+  it('нет программы', () => {
+    expect(checkProgram(recipe(), LIMITS)).toBe('в рецепте нет программы: ни пауз, ни кипячения')
+  })
+
+  it('число шагов, температура, длительность, мощность, число таймеров', () => {
+    const mash = (n: number) => Array.from({ length: n }, () => ({ temp: 65, minutes: 10 }))
+    expect(checkProgram(recipe({ mash: mash(9), boil: { minutes: 60 } }), LIMITS)).toBe('шагов должно быть 1…9, а не 10')
+    expect(checkProgram(recipe({ mash: [{ temp: 120, minutes: 10 }] }), LIMITS)).toBe('шаг 1: температура 120 вне 20…100 °C')
+    expect(checkProgram(recipe({ mash: [{ temp: 65, minutes: 0 }] }), LIMITS)).toBe('шаг 1: длительность 0 мин')
+    expect(checkProgram(recipe({ mash: [{ temp: 65, minutes: 10, watts: 150 }] }), LIMITS))
+      .toBe('шаг 1: мощность 150 W — нужно 100…2500 кратно 100')
+    expect(checkProgram(recipe({ mash: [{ temp: 65, minutes: 10, watts: 3000 }] }), LIMITS)).toContain('мощность 3000 W')
+    expect(checkProgram(recipe({ mash: [{ temp: 65, minutes: 10, watts: 50 }] }), { ...LIMITS, maxWatts: null }))
+      .toBe('шаг 1: мощность 50 W — нужно 100…∞ кратно 100')
+    expect(checkProgram(recipe({ mash: [{ temp: 65, minutes: 10, watts: 1500 }], boil: { minutes: 60 } }), LIMITS)).toBeNull()
+    const hops = [5, 10, 15].map(minutes => ({ use: 'boil' as const, minutes }))
+    expect(checkProgram(recipe({ boil: { minutes: 60 }, hops }), { ...LIMITS, maxAdditions: 2 })).toBe('больше 2 времён закладок на кипячении')
+  })
+
+  it('температура кипячения не проверяется', () => {
+    expect(checkProgram(recipe({ boil: { minutes: 60 } }), { ...LIMITS, maxTemp: 90 })).toBeNull()
+  })
+})
+
+describe('checkRecipe', () => {
+  it('сначала закладки, потом программа; без программы — можно', () => {
+    expect(checkRecipe(recipe(), LIMITS)).toBeNull()
+    expect(checkRecipe(recipe({ hops: [{ name: 'A' }] }), LIMITS)).toContain('«A»')
+    expect(checkRecipe(recipe({ mash: [{ temp: 120, minutes: 10 }] }), LIMITS)).toContain('температура 120')
+  })
+})

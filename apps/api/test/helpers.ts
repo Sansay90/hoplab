@@ -1,10 +1,14 @@
 import { z } from 'zod'
 import { buildApp } from '../src/app'
+import type { BuildOptions } from '../src/app'
 import { loadConfig } from '../src/config'
 import { createDb } from '../src/db'
+import { createEventBus } from '../src/events'
 import { createAuthLimits } from '../src/throttle'
 import type { Deps } from '../src/deps'
 import type { Mailer } from '../src/mail'
+import { createImageGate } from '../src/photos'
+import type { PushNote, Pusher } from '../src/push'
 import type { Config } from '../src/config'
 
 const testConfig = (env: Record<string, string> = {}): Config => loadConfig(env)
@@ -27,6 +31,21 @@ export function createOutbox() {
   }
 }
 
+/** Push для тестов: ничего не отправляется, а «отправленное» копится здесь (без ключа VAPID — enabled: false). */
+export function createPushOutbox(enabled = true) {
+  const sent: { userId: string; note: PushNote }[] = []
+  const pusher: Pusher = {
+    enabled,
+    publicKey: enabled ? 'test-public-key' : null,
+    notify: (userId, note) => {
+      if (enabled) sent.push({ userId, note })
+      return enabled
+    },
+    close: () => Promise.resolve(),
+  }
+  return { pusher, sent }
+}
+
 export type TestApp = Awaited<ReturnType<typeof makeApp>>
 
 /** Приложение для теста: журнал выключен; пробные маршруты регистрируются до первого запроса. База — пул без
@@ -34,11 +53,13 @@ export type TestApp = Awaited<ReturnType<typeof makeApp>>
 export async function makeApp(
   env: Record<string, string> = {},
   db = createDb('postgresql://hoplab@127.0.0.1:1/none'),
-  extra: Partial<Pick<Deps, 'mailer' | 'limits'>> = {},
+  extra: Partial<Pick<Deps, 'mailer' | 'limits' | 'pusher' | 'events' | 'images'>> = {},
+  options: BuildOptions = {},
 ) {
   const app = await buildApp({
-    config: testConfig(env), db, mailer: createOutbox().mailer, limits: createAuthLimits(), ...extra,
-  }, { logger: false })
+    config: testConfig(env), db, mailer: createOutbox().mailer, limits: createAuthLimits(),
+    events: createEventBus(), pusher: createPushOutbox().pusher, images: createImageGate(), ...extra,
+  }, { logger: false, ...options })
   app.post('/api/echo', {
     schema: { body: z.object({ name: z.string().min(2), count: z.number().int().optional() }) },
   }, request => request.body)

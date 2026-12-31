@@ -8,6 +8,7 @@ import { recipes, sessions, users } from '../src/db/schema'
 import { createAuthLimits } from '../src/throttle'
 import { describeDb, useTestDb } from './db'
 import { createClient, createOutbox, makeApp } from './helpers'
+import { shortRecipe } from './recipe'
 
 describeDb('вход по почте', () => {
   const db = useTestDb()
@@ -55,6 +56,14 @@ describeDb('вход по почте', () => {
     expect(second.id).not.toBe(legacyId)
     expect(second.role).toBe('user')
     expect(await db().select().from(recipes).where(eq(recipes.userId, me.id))).toHaveLength(1)
+    // и через API рецептов: забравший видит свой старый рецепт, второй — нет
+    const owner = client()
+    await owner.post('/auth/login', { email: 'owner@test.local', password: 'password123' })
+    expect((await owner.get('/recipes')).body.map((r: { name: string; mine: boolean }) => [r.name, r.mine])).toEqual([['Старый рецепт', true]])
+    expect((await owner.get('/recipes?mine=true')).body).toHaveLength(1)
+    const other = client()
+    await other.post('/auth/login', { email: 'second@test.local', password: 'password123' })
+    expect((await other.get('/recipes')).body).toEqual([])
   })
 
   it('ADMIN_EMAILS: администратор забирает данные до входа', async () => {
@@ -276,6 +285,17 @@ describeDb('вход по почте', () => {
     await c.signup('owner@test.local')
     expect((await c.post('/auth/logout', undefined, { origin: 'https://evil.example' })).status).toBe(403)
     expect((await c.post('/auth/logout', undefined, { origin: 'http://localhost:3001' })).status).toBe(200)
+  })
+
+  it('чужой сайт: создать рецепт с чужим Origin — 403 и ничего не записано', async () => {
+    const { client } = await setup()
+    const c = client()
+    await c.signup('owner@test.local')
+    const refused = await c.post('/recipes', shortRecipe, { origin: 'https://evil.example' })
+    expect(refused.status).toBe(403)
+    expect(refused.body.detail).toBe('запрос с чужого сайта')
+    expect((await c.get('/recipes?mine=true')).body).toEqual([])
+    expect((await c.post('/recipes', shortRecipe, { origin: 'http://localhost:3001' })).status).toBe(200) // dev-сервер на этом ПК
   })
 
   it('секреты в базе — хэшами', async () => {

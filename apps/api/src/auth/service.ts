@@ -54,7 +54,7 @@ export function toMe(user: Account): Me {
   }
 }
 
-const avatarUrl = (id: string, version: number, has: boolean) => has ? `/api/avatars/${id}?v=${version}` : null
+export const avatarUrl = (id: string, version: number, has: boolean) => has ? `/api/avatars/${id}?v=${version}` : null
 const unix = (date: Date) => date.getTime() / 1000
 
 // ── лимиты и адрес сайта ──────────────────────────────────────────────────────
@@ -269,8 +269,8 @@ export async function setName(deps: Pick<Deps, 'db'>, user: Account, name: strin
 }
 
 /** Поставить аватар из присланной картинки; Unsupported — не картинка. */
-export async function setAvatar(deps: Pick<Deps, 'db'>, user: Account, image: Buffer) {
-  return saved(await q.saveAvatar(deps.db, user.id, await prepareAvatar(image)))
+export async function setAvatar(deps: Pick<Deps, 'db' | 'images'>, user: Account, image: Buffer) {
+  return saved(await q.saveAvatar(deps.db, user.id, await deps.images.run(() => prepareAvatar(image))))
 }
 
 export async function removeAvatar(deps: Pick<Deps, 'db'>, user: Account) {
