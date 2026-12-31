@@ -12,7 +12,7 @@ import {
   checkEntry, DAY_ENDS, endDay, ENTRIES_MAX, fermentStart, isSystem, isTransition, MANUAL, planOf, progress, recipeSchema,
   stageName, stepName, stepsOf, SUMMARY_KINDS, summaryOf,
 } from '@hoplab/core'
-import type { BrewTotals, DayPatch, DayState, Limits, Recipe } from '@hoplab/core'
+import type { BrewPlan, BrewTotals, DayPatch, DayState, Limits, Recipe } from '@hoplab/core'
 import { canManageBrew } from '../../access'
 import type { Viewer } from '../../auth'
 import { limitsOf } from '../../brewery'
@@ -24,7 +24,7 @@ import { dropNulls, recipeForBrew } from '../../recipes'
 import * as q from './queries'
 import type { BrewPatch, BrewRow, BrewSummaryRow, EntryRow } from './queries'
 import { brewPlanSchema, deviceRecipeSchema } from './schemas'
-import type { BrewDetail, BrewIn, BrewPlanView, BrewSummary, EntryEdit, EntryIn, EntryOut, ListQuery } from './schemas'
+import type { BrewDetail, BrewIn, BrewSummary, EntryEdit, EntryIn, EntryOut, ListQuery } from './schemas'
 
 type Store = Pick<Deps, 'db'>
 
@@ -53,13 +53,14 @@ function checked<T>(fn: () => T): T {
 
 /** План из базы — по схеме (у старых планов этапы без условия — по дням), все поля на месте (пустые — null, как у
  *  Python); не разобрался — плана нет. */
-function planFrom(row: Pick<BrewRow, 'plan'>): BrewPlanView | null {
+function planFrom(row: Pick<BrewRow, 'plan'>): BrewPlan | null {
   const parsed = brewPlanSchema.safeParse(row.plan)
   if (!row.plan || !parsed.success) return null
   const p = parsed.data
   return {
     og: p.og ?? null, fg: p.fg ?? null, abv: p.abv ?? null, volume: p.volume ?? null, efficiency: p.efficiency ?? null,
-    fermentation: p.fermentation ?? null, dryHops: p.dryHops ?? null,
+    fermentation: p.fermentation?.map(st => ({ ...st, name: st.name ?? null, gravity: st.gravity ?? null })) ?? null,
+    dryHops: p.dryHops?.map(d => ({ ...d, day: d.day ?? null, gravity: d.gravity ?? null })) ?? null,
   }
 }
 
@@ -148,7 +149,7 @@ export async function listBrews(deps: Store, viewer: Viewer, query: ListQuery): 
     if (!id) return []
     recipeId = id
   }
-  const { rows, counts, entries } = await q.listBrews(deps.db, viewer.id, { recipeId, phase: query.phase, limit: query.limit }, SUMMARY_KINDS)
+  const { rows, counts, entries } = await q.listBrews(deps.db, viewer.id, { recipeId, phase: query.phase ?? undefined, limit: query.limit }, SUMMARY_KINDS)
   const names = await equipmentNames(deps, viewer.id, rows.map(b => b.equipmentId))
   const count = new Map(counts.map(c => [c.id, c.n]))
   const byBrew = new Map<string, { kind: string; value: number | null; at: number }[]>()

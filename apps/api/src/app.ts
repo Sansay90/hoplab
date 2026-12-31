@@ -12,19 +12,27 @@ import {
 } from 'fastify-type-provider-zod'
 import type { ZodTypeProvider } from 'fastify-type-provider-zod'
 import type { Config } from './config'
+import { mergeInputOutput } from './components'
 import type { Deps } from './deps'
 import { adminRoutes, authRoutes, brewerRoutes, installSession } from './auth'
 import { brewRoutes } from './brews'
 import { breweryRoutes } from './brewery'
+import { discussionRoutes } from './discussion'
 import { equipmentRoutes } from './equipment'
 import { AppError } from './errors'
 import { healthRoutes } from './health'
+import { notificationRoutes } from './notifications'
+import { configureImages } from './photos'
+import { pushRoutes } from './push'
 import { recipeRoutes } from './recipes'
+import { streamRoutes } from './streams'
 import { declareValidationResponse, requestValidator, validationDetail } from './validation'
 
 export interface BuildOptions {
   /** Журнал pino: true/false или настройки; по умолчанию — уровень из настроек. */
   logger?: boolean | object
+  /** Как часто пинговать поток SSE, мс; по умолчанию 15 с (в тестах — короче). */
+  ssePingMs?: number
 }
 
 const SAFE_METHODS: readonly string[] = ['GET', 'HEAD', 'OPTIONS']
@@ -56,9 +64,18 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   }).withTypeProvider<ZodTypeProvider>()
 
   app.decorate('deps', deps)
+  configureImages() // sharp: без кеша и в один поток — память контейнера мала
   // закрытие приложения закрывает и пул базы
   app.addHook('onClose', async () => {
     await deps.db.$client.end()
+  })
+  // потоки SSE обрываются до закрытия сервера (preClose): иначе он ждёт их вечно
+  app.addHook('preClose', () => {
+    deps.events.close()
+  })
+  // хуки onClose идут в обратном порядке: сначала досылается очередь push (ей нужна база), затем закрывается пул
+  app.addHook('onClose', async () => {
+    await deps.pusher.close()
   })
   app.setValidatorCompiler(requestValidator)
   declareValidationResponse(app) // 422 — в OpenAPI всех маршрутов с запросом
@@ -100,8 +117,9 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
 
   // OpenAPI и страница документации — по тем же адресам, что у FastAPI: /docs и /openapi.json
   await app.register(swagger, {
-    openapi: { info: { title: 'Hoplab', version: '0.4' } },
+    openapi: { openapi: '3.1.0', info: { title: 'Hoplab', version: '0.4' } },
     transform: jsonSchemaTransform,
+    transformObject: mergeInputOutput,
   })
   await app.register(swaggerUi, { routePrefix: '/docs' })
   app.get('/openapi.json', { schema: { hide: true } }, () => app.swagger())
@@ -112,6 +130,10 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   await app.register(adminRoutes, { prefix: '/api' })
   await app.register(brewerRoutes, { prefix: '/api' })
   await app.register(recipeRoutes, { prefix: '/api' })
+  await app.register(discussionRoutes, { prefix: '/api' })
+  await app.register(notificationRoutes, { prefix: '/api' })
+  await app.register(pushRoutes, { prefix: '/api' })
+  await app.register(streamRoutes, { prefix: '/api', pingMs: options.ssePingMs })
   await app.register(equipmentRoutes, { prefix: '/api' })
   await app.register(brewRoutes, { prefix: '/api' })
   await app.register(breweryRoutes, { prefix: '/api' })

@@ -1,5 +1,6 @@
 // Тело запроса — сама картинка: свой разбор любого Content-Type с лимитом (тип проверяется по сигнатуре файла, а не
-// по заголовку). Больше лимита — 413 с русским текстом ещё при чтении тела: по Content-Length и по ходу чтения.
+// по заголовку). Больше лимита — 413 с русским текстом ещё при чтении тела: по Content-Length и по ходу чтения;
+// накопленное при отказе освобождается сразу, остаток тела дочитывается без накопления.
 import type { FastifyInstance } from 'fastify'
 import { AppError } from './errors'
 
@@ -18,11 +19,20 @@ export function acceptRawBody(scope: Pick<FastifyInstance, 'addContentTypeParser
     const chunks: Buffer[] = []
     let size = 0
     payload.on('data', (chunk: Buffer) => {
+      if (finished) return // отказали или ошибка: остаток тела читаем и выбрасываем, в памяти не копим
       size += chunk.length
-      if (size > maxBytes) finish(new AppError(tooBig, 413))
-      else chunks.push(chunk)
+      if (size > maxBytes) {
+        chunks.length = 0 // накопленное — сразу прочь, не ждём конца тела
+        return finish(new AppError(tooBig, 413))
+      }
+      chunks.push(chunk)
     })
-    payload.on('end', () => finish(null, Buffer.concat(chunks)))
-    payload.on('error', (error: Error) => finish(error))
+    payload.on('end', () => {
+      if (!finished) finish(null, Buffer.concat(chunks))
+    })
+    payload.on('error', (error: Error) => {
+      chunks.length = 0
+      finish(error)
+    })
   })
 }

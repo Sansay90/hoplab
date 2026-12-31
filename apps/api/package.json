@@ -16,7 +16,10 @@
     "db:generate": "drizzle-kit generate",
     "db:check": "tsx scripts/db-check.ts",
     "import-legacy": "tsx src/cli/import-legacy.ts",
+    "vapid": "tsx src/cli/vapid.ts",
+    "openapi": "tsx src/cli/openapi.ts",
     "new:module": "tsx scripts/new-module.ts",
+    "check:web-types": "tsx scripts/web-types.ts",
     "agents": "tsx src/cli/agents.ts"
   },
   "dependencies": {
@@ -32,12 +35,14 @@
     "nodemailer": "11.4.1",
     "pg": "8.23.1",
     "sharp": "0.35.6",
+    "web-push": "4.0.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@hoplab/core": "workspace:*",
     "@types/node": "24.19.2",
     "@types/pg": "8.23.1",
+    "@types/web-push": "3.6.4",
     "@types/ws": "8.18.2",
     "drizzle-kit": "1.0.0-rc.5",
     "eslint": "10.13.0",

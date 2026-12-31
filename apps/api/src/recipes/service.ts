@@ -14,7 +14,8 @@ import { PHOTOS_PER_RECIPE, preparePhoto } from '../photos'
 import * as q from './queries'
 import type { Photo, RecipeMeta, RecipeSummary, Visibility, Votes } from './schemas'
 
-type Context = Pick<Deps, 'db'>
+/** Чтение — из пула или из транзакции вызывающего раздела. */
+type Context = { db: DbOrTx }
 
 const unix = (date: Date) => date.getTime() / 1000
 const unixOrNull = (date: Date | null) => date ? unix(date) : null
@@ -78,8 +79,10 @@ export async function listRecipes(deps: Context, viewer: Viewer | null, options:
     q.photoIdsOf(deps.db, ids), q.tallyOf(deps.db, ids), q.commentCountsOf(deps.db, ids), q.brewsTotalOf(deps.db, ids),
   ])
   return rows.map(({ recipe, author: who }) => {
-    const doc = docOf(recipe)
-    const steps = programOf(doc)
+    // сводка — по документу как он хранится (с мощностью и нагревом), как у прежнего сервиса; в ответе мощности нет
+    const stored = recipeSchema.parse(recipe.doc)
+    const doc = withoutWatts(stored)
+    const steps = programOf(stored)
     const mine = brewed.get(recipe.id)
     const votes = tally.get(recipe.id)
     return {
@@ -141,6 +144,27 @@ export async function recipeForBrew(deps: Context, viewer: Viewer, rid: string) 
 }
 
 // ── запись ────────────────────────────────────────────────────────────────────
+// Права проверяются по свежей строке рецепта под её блокировкой (queries.ts): между чтением и записью рецепт могли
+// сделать личным или удалить. Решение — здесь, запрос зовёт его внутри транзакции. Нет рецепта — NotFound.
+
+const NO_RECIPE = 'рецепт не найден'
+
+/** Правило для записи: рецепт виден viewer (иначе NotFound), затем rule — Forbidden, если этого нельзя. */
+const rule = (viewer: Viewer, check: (recipe: q.LockedRecipe) => void) => (recipe: q.LockedRecipe) => {
+  if (!canView(viewer, recipe)) throw new NotFound(NO_RECIPE)
+  check(recipe)
+}
+
+const mustEdit = (viewer: Viewer, message: string) => rule(viewer, (recipe) => {
+  if (!canEdit(viewer, recipe)) throw new Forbidden(message)
+})
+
+/** Рецепт id из адреса; мусор — NotFound, как «такого нет». */
+function recipeId(rid: string) {
+  const id = parseId(rid)
+  if (!id) throw new NotFound(NO_RECIPE)
+  return id
+}
 
 /** Убрать null: в базе документ хранится без пустых полей — как сохранял прежний сервис; при чтении схема вернёт их. */
 export function dropNulls(value: unknown): unknown {
@@ -162,34 +186,36 @@ export async function saveRecipe(
   if (problem) throw new Invalid(problem)
   const stored = dropNulls(doc) as Record<string, unknown>
   if (rid === null) return q.insertRecipe(deps.db, viewer.id, doc.name, stored)
-  const { recipe } = await visible(deps, viewer, rid)
-  if (!canEdit(viewer, recipe)) throw new Forbidden('это чужой рецепт — сохраните себе копию')
-  await q.updateRecipe(deps.db, recipe.id, doc.name, stored)
-  return recipe.id
+  const id = recipeId(rid)
+  const saved = await q.updateRecipe(deps.db, id, doc.name, stored, mustEdit(viewer, 'это чужой рецепт — сохраните себе копию'))
+  if (!saved) throw new NotFound(NO_RECIPE)
+  return id
 }
 
 export async function deleteRecipe(deps: Context, viewer: Viewer, rid: string) {
-  const { recipe } = await visible(deps, viewer, rid)
-  if (!canEdit(viewer, recipe) && !canModerate(viewer, recipe)) throw new Forbidden('удалить можно только свой рецепт')
-  await q.deleteRecipe(deps.db, recipe.id)
+  const deleted = await q.deleteRecipe(deps.db, recipeId(rid), rule(viewer, (recipe) => {
+    if (!canEdit(viewer, recipe) && !canModerate(viewer, recipe)) throw new Forbidden('удалить можно только свой рецепт')
+  }))
+  if (!deleted) throw new NotFound(NO_RECIPE)
 }
 
 /** Опубликовать или снять с публикации. Автор — в обе стороны (публиковать — с подтверждённой почтой),
  *  администратор — только снять чужой рецепт с публикации. */
 export async function setVisibility(deps: Context, viewer: Viewer, rid: string, visibility: Visibility) {
-  const { recipe } = await visible(deps, viewer, rid)
-  if (canEdit(viewer, recipe)) {
-    if (visibility === PUBLIC && !canPublish(viewer)) throw new Forbidden('подтвердите почту, чтобы публиковать рецепты')
-  } else if (!(canModerate(viewer, recipe) && visibility === PRIVATE)) {
-    throw new Forbidden('это чужой рецепт')
-  }
-  await q.setVisibility(deps.db, recipe.id, visibility, visibility === PUBLIC && recipe.visibility !== PUBLIC ? new Date() : undefined)
+  const changed = await q.setVisibility(deps.db, recipeId(rid), visibility, rule(viewer, (recipe) => {
+    if (canEdit(viewer, recipe)) {
+      if (visibility === PUBLIC && !canPublish(viewer)) throw new Forbidden('подтвердите почту, чтобы публиковать рецепты')
+    } else if (!(canModerate(viewer, recipe) && visibility === PRIVATE)) {
+      throw new Forbidden('это чужой рецепт')
+    }
+  }))
+  if (!changed) throw new NotFound(NO_RECIPE)
 }
 
 /** В избранное или из него — любой видимый рецепт, свой тоже. Повторное действие ничего не меняет. */
 export async function setFavorite(deps: Context, viewer: Viewer, rid: string, on: boolean) {
-  const { recipe } = await visible(deps, viewer, rid)
-  await (on ? q.addFavorite : q.removeFavorite)(deps.db, viewer.id, recipe.id)
+  const done = await (on ? q.addFavorite : q.removeFavorite)(deps.db, viewer.id, recipeId(rid), rule(viewer, () => undefined))
+  if (!done) throw new NotFound(NO_RECIPE)
 }
 
 const VOTES = [-1, 0, 1]
@@ -197,12 +223,16 @@ const VOTES = [-1, 0, 1]
 /** Голос за рецепт: 1 — нравится, −1 — не нравится, 0 — снять. За свой рецепт не голосуют. */
 export async function voteRecipe(deps: Context, viewer: Viewer, rid: string, value: number): Promise<Votes> {
   if (!VOTES.includes(value)) throw new Invalid('голос — 1, −1 или 0')
-  const { recipe } = await visible(deps, viewer, rid)
-  if (recipe.userId === viewer.id) throw new Forbidden('за свой рецепт голосовать нельзя')
-  return { ...await q.saveVote(deps.db, viewer.id, recipe.id, value), vote: value }
+  const tally = await q.saveVote(deps.db, viewer.id, recipeId(rid), value, rule(viewer, (recipe) => {
+    if (recipe.userId === viewer.id) throw new Forbidden('за свой рецепт голосовать нельзя')
+  }))
+  if (!tally) throw new NotFound(NO_RECIPE)
+  return { ...tally, vote: value }
 }
 
 // ── фото пива ─────────────────────────────────────────────────────────────────
+
+const PHOTOS_FULL = `у рецепта уже ${PHOTOS_PER_RECIPE} фото`
 
 const photoView = (p: { id: string; credit: string | null; createdAt: Date }): Photo => ({ id: p.id, credit: p.credit, createdAt: unix(p.createdAt) })
 
@@ -211,29 +241,42 @@ export async function listPhotos(deps: Context, viewer: Viewer | null, rid: stri
   return (await q.photosOfRecipe(deps.db, recipe.id)).map(photoView)
 }
 
-/** Добавить фото к своему рецепту. Unsupported — не JPEG, PNG или WebP; Conflict — у рецепта уже 12 фото.
- *  Картинку проверяют раньше прав: как в прежнем сервисе, нечего разбирать зря — и нечего подсказывать чужим. */
-export async function addPhoto(deps: Context, viewer: Viewer, rid: string, data: Buffer, credit: string | undefined) {
-  const { kind, thumb } = await preparePhoto(data)
-  const { recipe } = await visible(deps, viewer, rid)
-  if (!canEdit(viewer, recipe)) throw new Forbidden('добавить фото можно только к своему рецепту')
-  const saved = await q.insertPhoto(deps.db, { recipeId: recipe.id, userId: viewer.id, contentType: kind, data, thumb, credit }, PHOTOS_PER_RECIPE)
-  if (saved === 'limit') throw new Conflict(`у рецепта уже ${PHOTOS_PER_RECIPE} фото`)
+/** Добавить фото к своему рецепту. Unsupported — не JPEG, PNG или WebP или слишком большая; Conflict — у рецепта уже
+ *  12 фото. Права и лимит проверяются до разбора картинки (разбор дорогой по памяти и времени и идёт по одному, через
+ *  deps.images), а при записи — ещё раз, под блокировкой рецепта. */
+export async function addPhoto(deps: Pick<Deps, 'db' | 'images'>, viewer: Viewer, rid: string, data: Buffer, credit: string | undefined) {
+  const id = recipeId(rid)
+  const allow = mustEdit(viewer, 'добавить фото можно только к своему рецепту')
+  const known = await q.recipeAccess(deps.db, id)
+  if (!known) throw new NotFound(NO_RECIPE)
+  allow(known)
+  if (await q.photoCount(deps.db, id) >= PHOTOS_PER_RECIPE) throw new Conflict(PHOTOS_FULL)
+  const { kind, thumb } = await deps.images.run(() => preparePhoto(data))
+  const saved = await q.insertPhoto(deps.db, { recipeId: id, userId: viewer.id, contentType: kind, data, thumb, credit }, PHOTOS_PER_RECIPE, allow)
+  if (saved === null) throw new NotFound(NO_RECIPE)
+  if (saved === 'limit') throw new Conflict(PHOTOS_FULL)
   return photoView(saved)
 }
 
-/** Сама картинка: превью (JPEG), если просили и оно есть, иначе снимок как загружен. */
+/** Сама картинка: превью (JPEG), если просили и оно есть, иначе снимок как загружен. Права — до чтения байтов, из базы
+ *  берётся только нужное представление. */
 export async function photoImage(deps: Context, viewer: Viewer | null, pid: string, thumb: boolean) {
   const id = parseId(pid)
   const found = id ? await q.photoWithOwner(deps.db, id) : null
   if (!found || !canView(viewer, found.recipe)) throw new NotFound('фото не найдено')
-  return thumb && found.thumb ? { type: 'image/jpeg', data: found.thumb } : { type: found.contentType, data: found.data }
+  const asThumb = thumb && found.hasThumb
+  const data = await q.photoBytes(deps.db, found.id, asThumb)
+  if (!data) throw new NotFound('фото не найдено')
+  return { type: asThumb ? 'image/jpeg' : found.contentType, data }
 }
 
 export async function deletePhoto(deps: Context, viewer: Viewer, pid: string) {
   const id = parseId(pid)
-  const found = id ? await q.photoOwner(deps.db, id) : null
-  if (!found || !canView(viewer, found.recipe)) throw new NotFound('фото не найдено')
-  if (!canEdit(viewer, found.recipe) && !canModerate(viewer, found.recipe)) throw new Forbidden('удалить можно только фото своего рецепта')
-  await q.deletePhoto(deps.db, found.id)
+  const gone = new NotFound('фото не найдено')
+  if (!id) throw gone
+  const deleted = await q.deletePhoto(deps.db, id, (recipe) => {
+    if (!canView(viewer, recipe)) throw gone
+    if (!canEdit(viewer, recipe) && !canModerate(viewer, recipe)) throw new Forbidden('удалить можно только фото своего рецепта')
+  })
+  if (!deleted) throw gone
 }

@@ -3,7 +3,10 @@
 import type { Hub } from './brewery'
 import type { Config } from './config'
 import type { Db } from './db'
+import type { EventBus } from './events'
 import type { Mailer } from './mail'
+import type { ImageGate } from './photos'
+import type { Pusher } from './push'
 import type { AuthLimits } from './throttle'
 
 export interface Deps {
@@ -17,6 +20,12 @@ export interface Deps {
   /** Хаб агентов пивоварен (brewery/hub.ts): соединения, состояние, запись журнала, команды; app.close() его
    *  останавливает раньше, чем закрывается база. */
   hub: Hub
+  /** Шина событий для открытых вкладок (поток SSE); создаёт main.ts, закрывается вместе с приложением. */
+  events: EventBus
+  /** Web Push на устройства; без ключа VAPID выключен (enabled = false); в тестах — подмена со списком отправленного. */
+  pusher: Pusher
+  /** Очередь разбора картинок (фото рецептов и аватары): по одной за раз, память контейнера мала. */
+  images: ImageGate
 }
 
 declare module 'fastify' {

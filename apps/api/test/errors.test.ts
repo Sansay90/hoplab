@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AppError, Conflict, Forbidden, Invalid, Lost, NotFound, Offline, TooMany, Unauthorized, Unsupported } from '../src/errors'
+import { deref } from './contract-lib'
 import { makeApp } from './helpers'
 
 // ошибка предметной области → код ответа и тело {detail}
@@ -71,10 +72,10 @@ describe('422 — формат FastAPI: { detail: [{ type, loc, msg }] }', () =>
   it('OpenAPI: у маршрутов с запросом описан 422 (HTTPValidationError), у остальных — нет', async () => {
     const app = await makeApp()
     await app.ready()
-    const spec = app.swagger() as unknown as { paths: Record<string, Record<string, { responses: Record<string, { description?: string; content?: { 'application/json': { schema: { properties: { detail: { items: { required: string[] } } } } } } }> }>> }
+    const spec = deref(app.swagger() as unknown as Record<string, unknown>) as { paths: Record<string, Record<string, { responses: Record<string, { description?: string; content?: { 'application/json': { schema: { properties: { detail: { items: { required: string[] } } } } } } }> }>> }
     const login = spec.paths['/api/auth/login']?.post?.responses['422']
     expect(login?.description).toBe('Validation Error')
-    expect(login?.content?.['application/json'].schema.properties.detail.items.required).toEqual(['type', 'loc', 'msg'])
+    expect(login?.content?.['application/json'].schema.properties.detail.items.required).toEqual(['loc', 'msg', 'type'])
     expect(spec.paths['/api/echo']?.post?.responses['422']).toBeDefined()
     expect(spec.paths['/api/search']?.get?.responses['422']).toBeDefined()
     expect(spec.paths['/api/auth/me']?.get?.responses['422']).toBeUndefined()

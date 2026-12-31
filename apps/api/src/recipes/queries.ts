@@ -2,7 +2,7 @@
 // списка (избранное, голоса, варки, комментарии) читаются отдельными запросами сразу по всем id страницы.
 import { and, asc, count, desc, eq, exists, inArray, isNotNull, isNull, max, or, sql } from 'drizzle-orm'
 import { brewEntries, brews, comments, favorites, recipePhotos, recipeVotes, recipes, userAvatars, users } from '../db/schema'
-import type { Db, DbOrTx } from '../db/client'
+import type { DbOrTx, Tx } from '../db/client'
 
 export type RecipeRow = typeof recipes.$inferSelect
 
@@ -32,7 +32,7 @@ const authorColumns = {
 // ── рецепты ───────────────────────────────────────────────────────────────────
 
 /** Id зарегистрированного пользователя по ключу ника или null. */
-export async function userIdByNickKey(db: Db, nickKey: string) {
+export async function userIdByNickKey(db: DbOrTx, nickKey: string) {
   const [row] = await db.select({ id: users.id }).from(users).where(and(eq(users.nameKey, nickKey), isNotNull(users.email)))
   return row?.id ?? null
 }
@@ -48,7 +48,7 @@ export interface ListFilter {
 }
 
 /** Рецепты, которые видно viewerId (опубликованные и свои), недавно изменённые первыми. */
-export async function listRecipes(db: Db, f: ListFilter): Promise<RecipeWithAuthor[]> {
+export async function listRecipes(db: DbOrTx, f: ListFilter): Promise<RecipeWithAuthor[]> {
   const visible = f.viewerId === null
     ? eq(recipes.visibility, 'public')
     : or(eq(recipes.visibility, 'public'), eq(recipes.userId, f.viewerId))
@@ -66,7 +66,7 @@ export async function listRecipes(db: Db, f: ListFilter): Promise<RecipeWithAuth
   return rows
 }
 
-export async function recipeWithAuthor(db: Db, id: string): Promise<RecipeWithAuthor | null> {
+export async function recipeWithAuthor(db: DbOrTx, id: string): Promise<RecipeWithAuthor | null> {
   const [row] = await db.select({ recipe: recipes, author: authorColumns }).from(recipes)
     .innerJoin(users, eq(users.id, recipes.userId)).where(eq(recipes.id, id))
   return row ?? null
@@ -81,30 +81,76 @@ export async function recipeForUser(db: DbOrTx, id: string, userId: string) {
   return recipe && user ? { recipe, user } : null
 }
 
-export async function insertRecipe(db: Db, userId: string, name: string, doc: Record<string, unknown>) {
+export async function insertRecipe(db: DbOrTx, userId: string, name: string, doc: Record<string, unknown>) {
   const [row] = await db.insert(recipes).values({ userId, name, doc, docVersion: DOC_VERSION }).returning({ id: recipes.id })
   if (!row) throw new Error('рецепт не записан')
   return row.id
 }
 
-export async function updateRecipe(db: Db, id: string, name: string, doc: Record<string, unknown>) {
-  await db.update(recipes).set({ name, doc, docVersion: DOC_VERSION, updatedAt: new Date() }).where(eq(recipes.id, id))
+// ── запись под блокировкой строки рецепта ─────────────────────────────────────
+
+/** Что о рецепте знают права: чей и кому виден — по свежей строке, прочитанной под блокировкой. */
+export interface LockedRecipe {
+  id: string
+  userId: string
+  visibility: string
 }
 
-/** Фото, избранное и голоса уходят каскадом; у партий ссылка на рецепт обнуляется. */
-export async function deleteRecipe(db: Db, id: string) {
-  await db.delete(recipes).where(eq(recipes.id, id))
+/**
+ * Изменить что-то, что зависит от рецепта, под блокировкой его строки: права проверяются по свежей строке, а не по
+ * прочитанной раньше (рецепт успели сделать личным или удалить). allow решает сервис: бросает ошибку — транзакция
+ * откатывается. null — рецепта уже нет. `share` — права не должны измениться, пока пишем (избранное); `update` —
+ * записи по рецепту идут по очереди (изменение, удаление, голоса, фото).
+ */
+async function underLock<T>(
+  db: DbOrTx, id: string, mode: 'share' | 'update', allow: (recipe: LockedRecipe) => void,
+  write: (tx: Tx, recipe: LockedRecipe) => Promise<T>,
+): Promise<T | null> {
+  return db.transaction(async (tx) => {
+    const [recipe] = await tx.select({ id: recipes.id, userId: recipes.userId, visibility: recipes.visibility }).from(recipes)
+      .where(eq(recipes.id, id)).for(mode)
+    if (!recipe) return null
+    allow(recipe)
+    return write(tx, recipe)
+  })
 }
 
-/** publishedAt — когда рецепт опубликовали впервые после снятия; undefined — не менять. */
-export async function setVisibility(db: Db, id: string, visibility: 'private' | 'public', publishedAt?: Date) {
-  await db.update(recipes).set({ visibility, ...(publishedAt ? { publishedAt } : {}) }).where(eq(recipes.id, id))
+/** Чей рецепт и кому виден — без блокировки и без документа (предварительная проверка до дорогой работы). */
+export async function recipeAccess(db: DbOrTx, id: string): Promise<LockedRecipe | null> {
+  const [row] = await db.select({ id: recipes.id, userId: recipes.userId, visibility: recipes.visibility }).from(recipes).where(eq(recipes.id, id))
+  return row ?? null
+}
+
+/** Сохранить рецепт; false — его уже нет. */
+export async function updateRecipe(db: DbOrTx, id: string, name: string, doc: Record<string, unknown>, allow: (recipe: LockedRecipe) => void) {
+  return underLock(db, id, 'update', allow, async (tx) => {
+    await tx.update(recipes).set({ name, doc, docVersion: DOC_VERSION, updatedAt: new Date() }).where(eq(recipes.id, id))
+    return true
+  })
+}
+
+/** Фото, избранное и голоса уходят каскадом; у партий ссылка на рецепт обнуляется. null — рецепта уже нет. */
+export async function deleteRecipe(db: DbOrTx, id: string, allow: (recipe: LockedRecipe) => void) {
+  return underLock(db, id, 'update', allow, async (tx) => {
+    await tx.delete(recipes).where(eq(recipes.id, id))
+    return true
+  })
+}
+
+/** publishedAt ставится, когда рецепт стал опубликованным из личного — по свежей строке, поэтому два одновременных
+ *  запроса публикации не затрут его друг другу. null — рецепта уже нет. */
+export async function setVisibility(db: DbOrTx, id: string, visibility: 'private' | 'public', allow: (recipe: LockedRecipe) => void) {
+  return underLock(db, id, 'update', allow, async (tx, recipe) => {
+    const publishedAt = visibility === 'public' && recipe.visibility !== 'public' ? new Date() : undefined
+    await tx.update(recipes).set({ visibility, ...(publishedAt ? { publishedAt } : {}) }).where(eq(recipes.id, id))
+    return true
+  })
 }
 
 // ── то, что знает о рецептах тот, кто спрашивает, и все вместе ────────────────
 
 /** {id рецепта: сколько раз и когда последний раз варил его этот пользователь}. */
-export async function brewedBy(db: Db, userId: string, ids: string[]) {
+export async function brewedBy(db: DbOrTx, userId: string, ids: string[]) {
   const out = new Map<string, { count: number; last: Date | null }>()
   if (!ids.length) return out
   const rows = await db.select({ id: brews.recipeId, n: count(), last: max(brews.startedAt) }).from(brews)
@@ -114,7 +160,7 @@ export async function brewedBy(db: Db, userId: string, ids: string[]) {
 }
 
 /** Какие из ids лежат у пользователя в избранном. */
-export async function starredAmong(db: Db, userId: string, ids: string[]) {
+export async function starredAmong(db: DbOrTx, userId: string, ids: string[]) {
   if (!ids.length) return new Set<string>()
   const rows = await db.select({ id: favorites.recipeId }).from(favorites)
     .where(and(eq(favorites.userId, userId), inArray(favorites.recipeId, ids)))
@@ -122,7 +168,7 @@ export async function starredAmong(db: Db, userId: string, ids: string[]) {
 }
 
 /** {id рецепта: id фото}, старые первыми. */
-export async function photoIdsOf(db: Db, ids: string[]) {
+export async function photoIdsOf(db: DbOrTx, ids: string[]) {
   const out = new Map<string, string[]>()
   if (!ids.length) return out
   const rows = await db.select({ recipeId: recipePhotos.recipeId, id: recipePhotos.id }).from(recipePhotos)
@@ -137,7 +183,7 @@ export interface Tally {
 }
 
 /** {id рецепта: голоса «нравится» и «не нравится»}. */
-export async function tallyOf(db: Pick<Db, 'select'>, ids: string[]) {
+export async function tallyOf(db: DbOrTx, ids: string[]) {
   const out = new Map<string, Tally>()
   if (!ids.length) return out
   const rows = await db.select({
@@ -150,7 +196,7 @@ export async function tallyOf(db: Pick<Db, 'select'>, ids: string[]) {
 }
 
 /** {id рецепта: голос этого пользователя}. */
-export async function votesOf(db: Db, userId: string, ids: string[]) {
+export async function votesOf(db: DbOrTx, userId: string, ids: string[]) {
   const out = new Map<string, number>()
   if (!ids.length) return out
   const rows = await db.select({ id: recipeVotes.recipeId, value: recipeVotes.value }).from(recipeVotes)
@@ -160,7 +206,7 @@ export async function votesOf(db: Db, userId: string, ids: string[]) {
 }
 
 /** {id рецепта: комментариев} — без удалённых. */
-export async function commentCountsOf(db: Db, ids: string[]) {
+export async function commentCountsOf(db: DbOrTx, ids: string[]) {
   const out = new Map<string, number>()
   if (!ids.length) return out
   const rows = await db.select({ id: comments.recipeId, n: count() }).from(comments)
@@ -171,7 +217,7 @@ export async function commentCountsOf(db: Db, ids: string[]) {
 
 /** {id рецепта: сколько раз его сварили все пивовары}: сваренная — разлитая и не вылитая партия; от одного пивовара —
  *  не больше одной в день; кто варил, не раскрывается. */
-export async function brewsTotalOf(db: Db, ids: string[]) {
+export async function brewsTotalOf(db: DbOrTx, ids: string[]) {
   const out = new Map<string, number>()
   if (!ids.length) return out
   const entry = (kind: string, brewId: typeof brews.id) =>
@@ -192,17 +238,24 @@ export async function brewsTotalOf(db: Db, ids: string[]) {
 
 // ── избранное и голоса ────────────────────────────────────────────────────────
 
-export async function addFavorite(db: Db, userId: string, recipeId: string) {
-  await db.insert(favorites).values({ userId, recipeId }).onConflictDoNothing()
+export async function addFavorite(db: DbOrTx, userId: string, recipeId: string, allow: (recipe: LockedRecipe) => void) {
+  return underLock(db, recipeId, 'share', allow, async (tx) => {
+    await tx.insert(favorites).values({ userId, recipeId }).onConflictDoNothing()
+    return true
+  })
 }
 
-export async function removeFavorite(db: Db, userId: string, recipeId: string) {
-  await db.delete(favorites).where(and(eq(favorites.userId, userId), eq(favorites.recipeId, recipeId)))
+export async function removeFavorite(db: DbOrTx, userId: string, recipeId: string, allow: (recipe: LockedRecipe) => void) {
+  return underLock(db, recipeId, 'share', allow, async (tx) => {
+    await tx.delete(favorites).where(and(eq(favorites.userId, userId), eq(favorites.recipeId, recipeId)))
+    return true
+  })
 }
 
-/** Поставить, сменить (1 / −1) или снять (0) голос; одним действием — и записать, и пересчитать → голоса рецепта. */
-export async function saveVote(db: Db, userId: string, recipeId: string, value: number): Promise<Tally> {
-  return db.transaction(async (tx) => {
+/** Поставить, сменить (1 / −1) или снять (0) голос → голоса рецепта. Запись и подсчёт — под блокировкой рецепта: голоса
+ *  идут по очереди, и каждый ответ считает уже все предыдущие. null — рецепта уже нет. */
+export async function saveVote(db: DbOrTx, userId: string, recipeId: string, value: number, allow: (recipe: LockedRecipe) => void): Promise<Tally | null> {
+  return underLock(db, recipeId, 'update', allow, async (tx) => {
     if (value === 0) {
       await tx.delete(recipeVotes).where(and(eq(recipeVotes.userId, userId), eq(recipeVotes.recipeId, recipeId)))
     } else {
@@ -215,7 +268,7 @@ export async function saveVote(db: Db, userId: string, recipeId: string, value: 
 
 // ── фото ──────────────────────────────────────────────────────────────────────
 
-export async function photosOfRecipe(db: Db, recipeId: string) {
+export async function photosOfRecipe(db: DbOrTx, recipeId: string) {
   return db.select({ id: recipePhotos.id, credit: recipePhotos.credit, createdAt: recipePhotos.createdAt }).from(recipePhotos)
     .where(eq(recipePhotos.recipeId, recipeId)).orderBy(asc(recipePhotos.createdAt), asc(recipePhotos.id))
 }
@@ -231,9 +284,8 @@ export interface NewPhoto {
 
 /** Добавить фото; у рецепта уже limit фото — 'limit'. Проверка и запись под блокировкой рецепта: две загрузки разом
  *  не обойдут предел. */
-export async function insertPhoto(db: Db, photo: NewPhoto, limit: number) {
-  return db.transaction(async (tx) => {
-    await tx.select({ id: recipes.id }).from(recipes).where(eq(recipes.id, photo.recipeId)).for('update')
+export async function insertPhoto(db: DbOrTx, photo: NewPhoto, limit: number, allow: (recipe: LockedRecipe) => void) {
+  return underLock(db, photo.recipeId, 'update', allow, async (tx) => {
     const [have] = await tx.select({ n: count() }).from(recipePhotos).where(eq(recipePhotos.recipeId, photo.recipeId))
     if ((have?.n ?? 0) >= limit) return 'limit' as const
     const [row] = await tx.insert(recipePhotos).values({ ...photo, credit: photo.credit ?? null })
@@ -243,25 +295,41 @@ export async function insertPhoto(db: Db, photo: NewPhoto, limit: number) {
   })
 }
 
-/** Фото вместе с тем, что нужно для прав: чьё и кому виден рецепт. */
-export async function photoWithOwner(db: Db, id: string) {
+/** Сколько фото у рецепта. */
+export async function photoCount(db: DbOrTx, recipeId: string) {
+  const [row] = await db.select({ n: count() }).from(recipePhotos).where(eq(recipePhotos.recipeId, recipeId))
+  return row?.n ?? 0
+}
+
+/** Фото вместе с тем, что нужно для прав: чьё и кому виден рецепт. Самой картинки здесь нет — её читает photoBytes
+ *  уже после проверки прав. */
+export async function photoWithOwner(db: DbOrTx, id: string) {
   const [row] = await db.select({
     id: recipePhotos.id,
+    recipeId: recipePhotos.recipeId,
     contentType: recipePhotos.contentType,
-    data: recipePhotos.data,
-    thumb: recipePhotos.thumb,
+    hasThumb: sql<boolean>`${recipePhotos.thumb} is not null`,
     recipe: { userId: recipes.userId, visibility: recipes.visibility },
   }).from(recipePhotos).innerJoin(recipes, eq(recipes.id, recipePhotos.recipeId)).where(eq(recipePhotos.id, id))
   return row ?? null
 }
 
-/** Чьё фото и кому виден рецепт — без самой картинки (для удаления). */
-export async function photoOwner(db: Db, id: string) {
-  const [row] = await db.select({ id: recipePhotos.id, recipe: { userId: recipes.userId, visibility: recipes.visibility } })
-    .from(recipePhotos).innerJoin(recipes, eq(recipes.id, recipePhotos.recipeId)).where(eq(recipePhotos.id, id))
-  return row ?? null
+/** Байты одного представления: превью или снимок как загружен; из базы приходит только оно. null — фото уже нет. */
+export async function photoBytes(db: DbOrTx, id: string, thumb: boolean): Promise<Buffer | null> {
+  if (thumb) {
+    const [row] = await db.select({ bytes: recipePhotos.thumb }).from(recipePhotos).where(eq(recipePhotos.id, id))
+    return row?.bytes ?? null
+  }
+  const [row] = await db.select({ bytes: recipePhotos.data }).from(recipePhotos).where(eq(recipePhotos.id, id))
+  return row?.bytes ?? null
 }
 
-export async function deletePhoto(db: Db, id: string) {
-  await db.delete(recipePhotos).where(eq(recipePhotos.id, id))
+/** Удалить фото под блокировкой его рецепта; null — фото или рецепта уже нет. */
+export async function deletePhoto(db: DbOrTx, id: string, allow: (recipe: LockedRecipe) => void) {
+  const [photo] = await db.select({ recipeId: recipePhotos.recipeId }).from(recipePhotos).where(eq(recipePhotos.id, id))
+  if (!photo) return null
+  return underLock(db, photo.recipeId, 'update', allow, async (tx) => {
+    const removed = await tx.delete(recipePhotos).where(eq(recipePhotos.id, id)).returning({ id: recipePhotos.id })
+    return removed.length ? true : null
+  })
 }

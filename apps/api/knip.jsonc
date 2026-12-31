@@ -9,6 +9,10 @@
     "src/auth/index.ts": ["exports", "types"],
     // публичный вход раздела рецептов: getVisibleRecipe / recipeForBrew и RecipeRecord используют обсуждение, уведомления и партии — с шага 4 (вторая часть) и 5 плана
     "src/recipes/index.ts": ["exports", "types"],
+    // публичные функции шины и уведомлений для шагов 5–6 (напоминания о брожении, журнал, хаб пивоварни); push/index.ts — PushNote, Pusher и PushLog для тестов и хаба
+    "src/events.ts": ["exports", "types"],
+    "src/notifications/index.ts": ["exports", "types"],
+    "src/push/index.ts": ["exports", "types"],
     // публичный вход раздела: ownEquipment, mainEquipment, attachDevice, controlledDevice берут партии и хаб — с шагов 5 и 6 плана
     "src/equipment/index.ts": ["exports", "types"],
     // шов «журнал пивоварни ↔ партии» (BrewChange, DeviceRef — типы для реализации BrewJournal в разделе партий);

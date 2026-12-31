@@ -1,7 +1,7 @@
 // Заготовки рецептов для тестов раздела (service/tests/data/recipe_short.json и помощники service/tests/conftest.py).
 import sharp from 'sharp'
 import type { TestApp } from './helpers'
-import { createClient, createOutbox, makeApp } from './helpers'
+import { createClient, createOutbox, createPushOutbox, makeApp } from './helpers'
 import type { Client } from './helpers'
 import type { Db } from '../src/db'
 
@@ -36,11 +36,19 @@ export const picture = (width = 1200, height = 800, format: 'png' | 'jpeg' | 'we
 export const upload = (client: Client, rid: string, data: Buffer, type = 'image/png', query = '') =>
   client.post(`/recipes/${rid}/photos${query}`, data, { 'content-type': type })
 
+/** Опубликованный рецепт: создаёт owner (почта подтверждена) и публикует → id. */
+export async function publishedRecipe(owner: Client) {
+  const rid = (await owner.post('/recipes', shortRecipe)).body.id as string
+  await owner.put(`/recipes/${rid}/visibility`, { visibility: 'public' })
+  return rid
+}
+
 /** Люди и приложение: owner — администратор с подтверждённой почтой, second — пользователь без подтверждения,
  *  guest — гость. Ящик писем и своя база — как в тестах роли. */
-export async function people(db: Db) {
+export async function people(db: Db, extra: Parameters<typeof makeApp>[2] = {}, options: Parameters<typeof makeApp>[3] = {}) {
   const outbox = createOutbox()
-  const app: TestApp = await makeApp({}, db, { mailer: outbox.mailer })
+  const push = createPushOutbox()
+  const app: TestApp = await makeApp({}, db, { mailer: outbox.mailer, pusher: push.pusher, ...extra }, options)
   const [owner, second, guest] = [createClient(app), createClient(app), createClient(app)]
   await owner.signup('owner@test.local', 'password123', 'owner')
   await owner.post('/auth/verify', { token: outbox.link('verify') })
@@ -49,5 +57,5 @@ export async function people(db: Db) {
     await client.post('/auth/verify/resend')
     await client.post('/auth/verify', { token: outbox.link('verify') })
   }
-  return { app, outbox, owner, second, guest, verify, client: () => createClient(app) }
+  return { app, outbox, pushes: push.sent, owner, second, guest, verify, client: () => createClient(app) }
 }

@@ -8,3 +8,7 @@ coverage
 .nuxt
 .output
 .data
+
+# выгрузка OpenAPI нового API (pnpm --filter @hoplab/api openapi) и временная копия интерфейса для check:web-types
+apps/api/openapi.json
+apps/.web-types
