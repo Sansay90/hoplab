@@ -7,6 +7,7 @@ import type { EventBus } from './events'
 import type { Mailer } from './mail'
 import type { ImageGate } from './photos'
 import type { Pusher } from './push'
+import type { Jobs } from './scheduler'
 import type { AuthLimits } from './throttle'
 
 export interface Deps {
@@ -26,6 +27,9 @@ export interface Deps {
   pusher: Pusher
   /** Очередь разбора картинок (фото рецептов и аватары): по одной за раз, память контейнера мала. */
   images: ImageGate
+  /** Фоновые задачи (src/scheduler.ts): напоминания, таймеры варочного дня, чистки. Создаёт и запускает main.ts,
+   *  задачи ставит buildApp; app.close() останавливает раньше, чем закрываются push и база. В тестах не запущен. */
+  jobs: Jobs
 }
 
 declare module 'fastify' {

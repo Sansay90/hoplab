@@ -11,6 +11,8 @@ import type { Deps } from '../src/deps'
 import type { Mailer } from '../src/mail'
 import { createImageGate } from '../src/photos'
 import type { PushNote, Pusher } from '../src/push'
+import { createScheduler } from '../src/scheduler'
+import type { SchedulerLog } from '../src/scheduler'
 import type { Config } from '../src/config'
 
 const testConfig = (env: Record<string, string> = {}): Config => loadConfig(env)
@@ -48,6 +50,16 @@ export function createPushOutbox(enabled = true) {
   return { pusher, sent }
 }
 
+/** Планировщик для тестов: не запущен — задачи выполняются явно (jobs.run), гонок с тестом нет; журнал копится здесь. */
+export function createTestJobs(options: { everyMs?: Parameters<typeof createScheduler>[0]['everyMs']; closeTimeoutMs?: number } = {}) {
+  const logged: { level: 'info' | 'error'; message: string; error?: unknown }[] = []
+  const log: SchedulerLog = {
+    info: message => void logged.push({ level: 'info', message }),
+    error: (message, error) => void logged.push({ level: 'error', message, error }),
+  }
+  return { jobs: createScheduler({ log, ...options }), logged }
+}
+
 export type TestApp = Awaited<ReturnType<typeof makeApp>>
 
 /** Приложение для теста: журнал выключен; пробные маршруты регистрируются до первого запроса. База — пул без
@@ -55,13 +67,13 @@ export type TestApp = Awaited<ReturnType<typeof makeApp>>
 export async function makeApp(
   env: Record<string, string> = {},
   db = createDb('postgresql://hoplab@127.0.0.1:1/none'),
-  extra: Partial<Pick<Deps, 'mailer' | 'limits' | 'pusher' | 'events' | 'images' | 'hub'>> = {},
+  extra: Partial<Pick<Deps, 'mailer' | 'limits' | 'pusher' | 'events' | 'images' | 'hub' | 'jobs'>> = {},
   options: BuildOptions = {},
 ) {
   const app = await buildApp({
     config: testConfig(env), db, mailer: createOutbox().mailer, limits: createAuthLimits(),
     events: createEventBus(), pusher: createPushOutbox().pusher, images: createImageGate(),
-    hub: createHub({ db, brews: deviceBrews }), ...extra,
+    hub: createHub({ db, brews: deviceBrews }), jobs: createTestJobs().jobs, ...extra,
   }, { logger: false, ...options })
   app.post('/api/echo', {
     schema: { body: z.object({ name: z.string().min(2), count: z.number().int().optional() }) },

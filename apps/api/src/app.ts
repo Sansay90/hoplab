@@ -25,6 +25,7 @@ import { notificationRoutes } from './notifications'
 import { configureImages } from './photos'
 import { pushRoutes } from './push'
 import { recipeRoutes } from './recipes'
+import { scheduleJobs } from './scheduler'
 import { streamRoutes } from './streams'
 import { declareValidationResponse, requestValidator, validationDetail } from './validation'
 
@@ -76,6 +77,12 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   // хуки onClose идут в обратном порядке: сначала досылается очередь push (ей нужна база), затем закрывается пул
   app.addHook('onClose', async () => {
     await deps.pusher.close()
+  })
+  // фоновые задачи: ставятся здесь (main.ts их запускает), останавливаются первыми — до push и пула: идущая задача
+  // ещё пишет в базу и шлёт push
+  scheduleJobs(deps)
+  app.addHook('onClose', async () => {
+    await deps.jobs.close()
   })
   app.setValidatorCompiler(requestValidator)
   declareValidationResponse(app) // 422 — в OpenAPI всех маршрутов с запросом

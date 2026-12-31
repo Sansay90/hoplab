@@ -79,8 +79,9 @@ export async function closeStale(db: Db, before: Date, decide: (b: StaleState) =
 
 /** Занять ключ напоминания партии — один раз: партия под замком (переход к шагу или конец дня тем временем не
  *  проскочат), allowed(партия, её переходы и события) — напоминание всё ещё актуально, вставка в brew_reminders
- *  on conflict do nothing — ключ ещё свободен; занят — inside(tx) в той же транзакции (уведомление). false — не занят. */
-export async function claimReminder(db: Db, brewId: string, key: string, row: { sentAt: Date; silent: boolean },
+ *  on conflict do nothing — ключ ещё свободен (row — когда и молча ли, спрашивается после allowed); занят —
+ *  inside(tx) в той же транзакции (уведомление). false — не занят. */
+export async function claimReminder(db: Db, brewId: string, key: string, row: () => { sentAt: Date; silent: boolean },
   allowed: (brew: BrewRow, entries: StepEntry[], happened: ProgressEvent[]) => boolean, kinds: readonly string[],
   inside?: (tx: Tx) => Promise<void>) {
   return db.transaction(async (tx) => {
@@ -92,7 +93,7 @@ export async function claimReminder(db: Db, brewId: string, key: string, row: { 
     const happened = await tx.select({ brewId: events.brewId, at: events.at, kind: events.kind, data: events.data }).from(events)
       .where(and(eq(events.brewId, brewId), inArray(events.kind, [...kinds]))).orderBy(asc(events.at), asc(events.id))
     if (!allowed(brew, entries, happened)) return false
-    const [taken] = await tx.insert(brewReminders).values({ brewId, key, ...row }).onConflictDoNothing().returning({ key: brewReminders.key })
+    const [taken] = await tx.insert(brewReminders).values({ brewId, key, ...row() }).onConflictDoNothing().returning({ key: brewReminders.key })
     if (!taken) return false
     await inside?.(tx)
     return true

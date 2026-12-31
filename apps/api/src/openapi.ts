@@ -6,6 +6,7 @@ import { createHub } from './brewery'
 import { createDb } from './db'
 import { createEventBus } from './events'
 import { createImageGate } from './photos'
+import { createScheduler } from './scheduler'
 import { createAuthLimits } from './throttle'
 
 /** Документ OpenAPI всех маршрутов; пул базы создаётся, но не подключается (pg открывает соединение по первому запросу). */
@@ -20,6 +21,7 @@ export async function buildOpenApi() {
     pusher: { enabled: false, publicKey: null, notify: () => false, close: () => Promise.resolve() },
     images: createImageGate(),
     hub: createHub({ db }),
+    jobs: createScheduler({ log: { info: () => undefined, error: () => undefined } }),
   }, { logger: false })
   try {
     await app.ready()

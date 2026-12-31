@@ -10,7 +10,7 @@ import { createDb } from '../../src/db'
 import { createEventBus } from '../../src/events'
 import { createImageGate } from '../../src/photos'
 import { createAuthLimits } from '../../src/throttle'
-import { createOutbox, createPushOutbox } from '../helpers'
+import { createOutbox, createPushOutbox, createTestJobs } from '../helpers'
 
 type App = Awaited<ReturnType<typeof buildApp>>
 
@@ -30,6 +30,7 @@ export class TestServer {
     try {
       // журнал — по HUB_TEST_LOG=1, когда разбираешь падение
       app = await buildApp({ config: loadConfig({}), db, hub, mailer: createOutbox().mailer, limits: createAuthLimits(),
+        jobs: createTestJobs().jobs,
         events: createEventBus(), pusher: createPushOutbox().pusher, images: createImageGate() }, { logger: process.env.HUB_TEST_LOG ? { level: 'debug' } : false })
     } catch (e) {
       await db.$client.end()                       // приложения нет — пул закрываем сами
