@@ -132,7 +132,7 @@ export async function recipeForBrew(deps: Context, viewer: Viewer, rid: string) 
 // ── запись ────────────────────────────────────────────────────────────────────
 
 /** Убрать null: в базе документ хранится без пустых полей — как сохранял прежний сервис; при чтении схема вернёт их. */
-function dropNulls(value: unknown): unknown {
+export function dropNulls(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(dropNulls)
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => [k, dropNulls(v)]))

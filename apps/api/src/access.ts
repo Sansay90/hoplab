@@ -59,3 +59,8 @@ export function canPublish(user: Actor) {
 export function canManageEquipment(user: Actor, item: OwnedAccess) {
   return user !== null && item.userId === user.id
 }
+
+/** Своя партия: смотреть, вести журнал, удалить — только её пивовар (администратор тоже нет: это частные данные). */
+export function canManageBrew(user: Actor, brew: OwnedAccess) {
+  return user !== null && brew.userId === user.id
+}
