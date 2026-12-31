@@ -296,15 +296,19 @@ export async function batchForUpload(deps: Store, viewer: Viewer, bid: string) {
   if (b.dayEndedAt !== null) throw new Conflict('варочный день этой партии позади')
   const recipe = batchFrom(b)
   if (!recipe) throw new Invalid('у этой варки нет рецепта партии')
-  return { brewId: b.id, recipeId: b.recipeId, recipe }
+  return { brewId: b.id, recipeId: b.recipeId, equipmentId: b.equipmentId, recipe }
 }
 
 /** Загрузить программу рецепта партии в свою пивоварню (POST /brews/{bid}/upload, upload_brew и Brewery.program у
  *  Python): программа несёт id партии — запущенная, она идёт варкой в эту партию. Шагу без мощности — потолок модели;
- *  пивоварня программу не примет — 400; варочный день позади — 409; агента нет на связи — 503. */
+ *  пивоварня программу не примет — 400; варочный день позади — 409; агента нет на связи — 503. Партия посчитана под
+ *  оборудование, которое привязано к другой пивоварне, чем та, которой сейчас управляет сайт, — 409: программа под одну
+ *  пивоварню не уходит на другую. */
 export async function uploadBatch(deps: Pick<Deps, 'db' | 'hub'>, viewer: Viewer, bid: string) {
-  const { brewId, recipeId, recipe } = await batchForUpload(deps, viewer, bid)
+  const { brewId, recipeId, equipmentId, recipe } = await batchForUpload(deps, viewer, bid)
   const device = await controlledDevice(deps, viewer.id)
+  const planned = equipmentId ? (await equipmentOfUser(deps, viewer.id, [equipmentId]))[0]?.deviceId ?? null : null
+  if (planned && planned !== device) throw new Conflict('партия рассчитана на другую пивоварню — загрузить можно только в неё')
   const built = deviceProgram(recipeId ?? '', recipe, brewId, await limitsOf(deps, device))
   if ('error' in built) throw new Invalid(built.error)
   return runCommand(deps.hub, device, 'upload', { program: { ...built.program } })

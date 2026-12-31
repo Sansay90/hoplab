@@ -75,6 +75,16 @@ export const historyQuery = z.object({
   minutes: z.preprocess(v => (typeof v === 'string' && /^\s*[+-]?\d+\s*$/.test(v) ? Number(v) : v),
     z.int().min(1).max(7 * 24 * 60).default(360)),
 })
+/** Привязка кнопки из push (необязательно: интерфейс зовёт без неё): пивоварня, код подсказки, варка закладки. */
+export const confirmQuery = z.object({
+  device: z.string().max(64).optional().describe('пивоварня, от которой подсказка (кнопка в push)'),
+  alert: z.string().max(64).optional().describe('какую подсказку подтверждаем (кнопка в push)'),
+})
+export const ackQuery = z.object({
+  device: z.string().max(64).optional().describe('пивоварня, от которой закладка (кнопка в push)'),
+  brew: z.string().max(64).optional().describe('варка, в которой закладка (кнопка в push)'),
+})
+
 export const additionParams = z.object({
   minutes: z.preprocess(v => (typeof v === 'string' && /^\s*[+-]?\d+\s*$/.test(v) ? Number(v) : v), z.int()),
 })

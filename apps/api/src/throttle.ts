@@ -2,6 +2,8 @@
 // (service/app/auth/throttle.py). Состояние живёт в объекте, который создаёт main.ts и кладёт в deps.
 
 const SWEEP_AT = 10_000
+/** Больше ключей не держим: при наплыве с новых адресов вытесняются самые давние (память процесса ограничена). */
+const MAX_KEYS = 4 * SWEEP_AT
 const defaultNow = () => performance.now() / 1000
 
 export interface Throttle {
@@ -16,6 +18,7 @@ export interface Throttle {
 /** Не больше limit попыток за windowS секунд на ключ (адрес или почта). now — секунды, монотонные; подменяется тестом. */
 export function createThrottle(limit: number, windowS: number, now: () => number = defaultNow): Throttle {
   const hits = new Map<string, number[]>()
+  const sweep = { at: -Infinity }
 
   /** Выбросить попытки старше окна; пустой ключ забыть. */
   function fresh(key: string, at: number) {
@@ -37,8 +40,16 @@ export function createThrottle(limit: number, windowS: number, now: () => number
     },
     add(key) {
       const at = now()
-      // ключи, к которым больше не приходят, иначе копились бы вечно
-      if (hits.size >= SWEEP_AT) for (const stale of [...hits.keys()]) fresh(stale, at)
+      // ключи, к которым больше не приходят, иначе копились бы вечно; обход всей таблицы — не на каждое добавление,
+      // а не чаще раза в десятую долю окна; сверх MAX_KEYS — вытеснить самые давние
+      if (hits.size >= SWEEP_AT && at - sweep.at >= windowS / 10) {
+        sweep.at = at
+        for (const stale of [...hits.keys()]) fresh(stale, at)
+      }
+      for (const oldest of hits.keys()) {
+        if (hits.size < MAX_KEYS) break
+        hits.delete(oldest)
+      }
       const queue = fresh(key, at) ?? []
       queue.push(at)
       hits.set(key, queue)
@@ -76,6 +87,33 @@ export function createGate(limit: number): Gate {
   }
 }
 
+/** Не больше limit дел одновременно на весь процесс; остальные ждут своей очереди (не больше waiting), сверх — отказ.
+ *  acquire → true (место занято, потом release) или false (очередь полна). */
+export interface Semaphore {
+  acquire: () => Promise<boolean>
+  release: () => void
+}
+
+export function createSemaphore(limit: number, waiting: number): Semaphore {
+  const state = { busy: 0 }
+  const queue: (() => void)[] = []
+  return {
+    acquire() {
+      if (state.busy < limit) {
+        state.busy += 1
+        return Promise.resolve(true)
+      }
+      if (queue.length >= waiting) return Promise.resolve(false)
+      return new Promise<boolean>(resolve => queue.push(() => resolve(true)))
+    },
+    release() {
+      const next = queue.shift()
+      if (next) next()                                     // место переходит ждущему, busy не меняется
+      else state.busy = Math.max(0, state.busy - 1)
+    },
+  }
+}
+
 /** Лимиты входа. По адресу — мягче: за NAT провайдера или шлюзом Docker с одного адреса приходят многие люди. */
 export function createAuthLimits(now?: () => number) {
   return {
@@ -88,9 +126,12 @@ export function createAuthLimits(now?: () => number) {
     commentsByUser: createThrottle(60, 60 * 60, now), // и в час
     // вход агентов пивоварен (WebSocket /api/agent): настоящий агент с неверным токеном переподключается не чаще раза
     // в несколько секунд и после 403 ждёт (link.py) — 30 неудач за 15 мин с адреса хватает с запасом и пресекает
-    // подбор; проверок токена одновременно с адреса — не больше 10 (агентов за одним адресом — единицы)
+    // подбор; проверок токена одновременно с адреса — не больше 10 (агентов за одним адресом — единицы), а всего — не
+    // больше 3: проверка — запрос в базу, а в пуле 5 соединений (db/client.ts), два остаются обычным запросам; остальные
+    // ждут очереди (после перезапуска сервиса агенты переподключаются разом), в очереди — не больше 100, сверх — 429
     agentFailsByIp: createThrottle(30, 15 * 60, now),
     agentHandshakes: createGate(10),
+    agentHandshakesAll: createSemaphore(3, 100),
   }
 }
 
