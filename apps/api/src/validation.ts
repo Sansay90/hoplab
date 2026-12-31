@@ -4,13 +4,16 @@ import { validatorCompiler } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 
 /** Тело 422: HTTPValidationError из контракта FastAPI. Подключается к маршрутам с запросом сама (declareValidationResponse). */
-const validationErrorSchema = z.object({
-  detail: z.array(z.object({
-    type: z.string(),
-    loc: z.array(z.union([z.string(), z.number()])),
-    msg: z.string(),
-  })),
-}).describe('Validation Error')
+const validationItemSchema = z.object({
+  loc: z.array(z.union([z.string(), z.int()])),
+  msg: z.string(),
+  type: z.string(),
+  input: z.unknown().optional(),
+  ctx: z.unknown().meta({ type: 'object' }).optional(),
+}).meta({ id: 'ValidationError' })
+
+const validationErrorSchema = z.object({ detail: z.array(validationItemSchema).optional() })
+  .meta({ id: 'HTTPValidationError' })
 
 const indexOf = (part: string) => /^\d+$/.test(part) ? Number(part) : part
 
@@ -59,9 +62,10 @@ export function declareValidationResponse(app: FastifyInstance) {
   app.addHook('onRoute', (route) => {
     const { schema } = route
     if (!schema || schema.hide) return
-    if (!(schema.body || schema.querystring || schema.params || schema.headers)) return
+    // тело-картинка (consumes) разбирается своим кодом и 422 не даёт — как у FastAPI, где такое тело не описано схемой
+    if (!((schema.body && !schema.consumes) || schema.querystring || schema.params || schema.headers)) return
     const response = (schema.response ?? {}) as Record<string, unknown>
     if (422 in response) return
-    route.schema = { ...schema, response: { ...response, 422: validationErrorSchema } }
+    route.schema = { ...schema, response: { ...response, 422: { description: 'Validation Error', content: { 'application/json': { schema: validationErrorSchema } } } } }
   })
 }

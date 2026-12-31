@@ -1,25 +1,20 @@
 // Схемы API обсуждения рецептов (service/app/recipes/schemas.py: CommentIn, CommentEdit, CommentOut) → OpenAPI.
 // Время — unix-секунды.
 import { z } from 'zod'
-import { text } from '../schemas'
-
-const authorSchema = z.object({
-  id: z.string().describe('по нему интерфейс рисует бокал, если аватара нет'),
-  name: z.string().nullable().describe('ник; нет — «Неизвестный пивовар», страницы у такого нет'),
-  avatar: z.string().nullable(),
-})
+import type { votesSchema } from '../schemas'
+import { authorSchema, text } from '../schemas'
 
 export const commentBody = z.object({
   text: text(4000),
   parentId: z.string().nullish().describe('ответ на комментарий; ответ на ответ встаёт в ту же ветку'),
-})
-export const commentEditBody = z.object({ text: text(4000) })
+}).meta({ id: 'CommentIn' })
+export const commentEditBody = z.object({ text: text(4000) }).meta({ id: 'CommentEdit' })
 
 /** Комментарий; удалённый с ответами — пустой (deleted), без автора. */
 export const commentSchema = z.object({
   id: z.string(),
-  parentId: z.string().nullable(),
-  author: authorSchema.nullable(),
+  parentId: z.string().nullish(),
+  author: authorSchema.nullish(),
   text: z.string(),
   createdAt: z.number(),
   edited: z.boolean(),
@@ -29,10 +24,8 @@ export const commentSchema = z.object({
   vote: z.int().describe('голос того, кто спрашивает'),
   canEdit: z.boolean(),
   canDelete: z.boolean(),
-})
+}).meta({ id: 'CommentOut' })
 
-export const voteBody = z.object({ value: z.int().describe('1 — нравится, −1 — не нравится, 0 — снять голос') })
-export const votesSchema = z.object({ likes: z.int(), dislikes: z.int(), vote: z.int() })
 export const ridParams = z.object({ rid: z.string() })
 export const cidParams = z.object({ cid: z.string() })
 

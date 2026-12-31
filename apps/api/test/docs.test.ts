@@ -1,6 +1,6 @@
 // /docs и /openapi.json показывают эндпоинты входа, рецептов и оборудования с тегами и описаниями, как у Python-сервиса.
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { deref } from './contract-lib'
 import { makeApp } from './helpers'
 
 const EXPECTED: [method: string, path: string, tag: string, summary: string][] = [
@@ -73,18 +73,18 @@ describe('документация API', () => {
 
   it('фото: тело — картинки трёх типов; флаги адреса — boolean; ответ — картинка', async () => {
     const app = await makeApp()
-    const spec = (await app.inject('/openapi.json')).json()
+    const spec = deref((await app.inject('/openapi.json')).json())
     const upload = spec.paths['/api/recipes/{rid}/photos'].post
     expect(Object.keys(upload.requestBody.content)).toEqual(['image/jpeg', 'image/png', 'image/webp'])
-    expect(upload.parameters.find((p: { name: string }) => p.name === 'credit').schema.maxLength).toBe(300)
+    expect(upload.parameters.find((p: { name: string }) => p.name === 'credit').schema.anyOf[0].maxLength).toBe(300)
     expect(Object.keys(spec.paths['/api/photos/{pid}'].get.responses['200'].content)).toEqual(['image/jpeg', 'image/png', 'image/webp'])
-    const flags = spec.paths['/api/recipes'].get.parameters.map((p: { name: string; schema: { type: string } }) => [p.name, p.schema.type])
-    expect(flags).toEqual([['mine', 'boolean'], ['favorites', 'boolean'], ['author', 'string']])
+    const flags = spec.paths['/api/recipes'].get.parameters.map((p: { name: string; schema: { type: string; default?: boolean } }) => [p.name, p.schema.type, p.schema.default])
+    expect(flags).toEqual([['mine', 'boolean', false], ['favorites', 'boolean', false], ['author', undefined, undefined]])
   })
 
   it('обсуждение: тело комментария — до 4000 знаков; поток — text/event-stream; чтение комментариев — без входа', async () => {
     const app = await makeApp()
-    const spec = (await app.inject('/openapi.json')).json()
+    const spec = deref((await app.inject('/openapi.json')).json())
     const body = spec.paths['/api/recipes/{rid}/comments'].post.requestBody.content['application/json'].schema
     expect(body.properties.text.maxLength).toBe(4000)
     expect(body.required).toEqual(['text'])
@@ -95,107 +95,5 @@ describe('документация API', () => {
     const app = await makeApp()
     expect((await app.inject('/docs')).statusCode).toBeGreaterThanOrEqual(200)
     expect((await app.inject('/docs/')).statusCode).toBe(200)
-  })
-})
-
-// ── схемы оборудования против контракта Python-сервиса (apps/web/openapi.json) ───────────────────────────────
-
-type Json = Record<string, unknown>
-const WEB = JSON.parse(readFileSync(new URL('../../web/openapi.json', import.meta.url), 'utf8')) as Json
-
-/** Схема в сравнимом виде: $ref раскрыт, `nullable` и anyOf с null — один и тот же «может быть null», anyOf из простых
- *  типов — набор типов. Сравниваются форма (types, enum, items, additionalProperties, properties, required) и default;
- *  описания, заголовки и maxLength — нет. */
-function shape(schema: unknown, spec: Json): Json {
-  let node = (schema ?? {}) as Json
-  while (typeof node.$ref === 'string') {
-    node = node.$ref.slice(2).split('/').reduce((o, k) => (o as Json)[k] as Json, spec) as Json
-  }
-  const types = new Set<string>()
-  if (node.nullable === true) types.add('null')
-  if (typeof node.type === 'string') types.add(node.type)
-  const complex: Json[] = []
-  for (const variant of (node.anyOf ?? node.oneOf ?? []) as unknown[]) {
-    const v = shape(variant, spec)
-    if (Object.keys(v).every(k => k === 'types')) (v.types as string[]).forEach(t => types.add(t))
-    else complex.push(v)
-  }
-  // «null или X» (anyOf у Python) и «X, nullable» (у Node) — одно и то же
-  const single = complex.length === 1 ? complex.pop()! : {}
-  for (const t of (single.types ?? []) as string[]) types.add(t)
-  const out: Json = { ...single }
-  if (types.size) out.types = [...types].sort()
-  if (complex.length) out.variants = complex
-  if (node.enum) out.enum = node.enum
-  if ('default' in node) out.default = node.default
-  if (node.items) out.items = shape(node.items, spec)
-  if (node.additionalProperties && typeof node.additionalProperties === 'object') out.additional = shape(node.additionalProperties, spec)
-  if (node.properties) {
-    out.properties = Object.fromEntries(Object.entries(node.properties as Json).map(([k, v]) => [k, shape(v, spec)]))
-    out.required = [...((node.required as string[] | undefined) ?? [])].sort()
-  }
-  return out
-}
-
-/** Расхождения двух сравнимых схем — по одной строке на путь. */
-function diff(a: Json | undefined, b: Json | undefined, path: string, out: string[]) {
-  if (JSON.stringify(a) === JSON.stringify(b)) return
-  if (a?.properties && b?.properties) {
-    const [pa, pb] = [a.properties as Json, b.properties as Json]
-    for (const key of new Set([...Object.keys(pa), ...Object.keys(pb)])) diff(pa[key] as Json | undefined, pb[key] as Json | undefined, `${path}.${key}`, out)
-    if (JSON.stringify(a.required) !== JSON.stringify(b.required)) out.push(`${path}: required ${JSON.stringify(a.required)} ≠ ${JSON.stringify(b.required)}`)
-    const rest = (o: Json) => JSON.stringify({ ...o, properties: undefined, required: undefined })
-    if (rest(a) !== rest(b)) out.push(`${path}: ${rest(a)} ≠ ${rest(b)}`)
-    return
-  }
-  if (a?.items && b?.items) {
-    diff(a.items as Json, b.items as Json, `${path}[]`, out)
-    const rest = (o: Json) => JSON.stringify({ ...o, items: undefined })
-    if (rest(a) !== rest(b)) out.push(`${path}: ${rest(a)} ≠ ${rest(b)}`)
-    return
-  }
-  out.push(`${path}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)
-}
-
-/** Осознанные расхождения с Python: «метод путь запрос|ответ.путь.в.схеме» → причина. Пока их нет. */
-const KNOWN_DIFFERENCES: Record<string, string> = {}
-
-describe('схемы оборудования совпадают с apps/web/openapi.json (Python-сервис)', () => {
-  const OPERATIONS: [method: string, path: string][] = [
-    ['get', '/api/equipment/kinds'], ['get', '/api/equipment'], ['post', '/api/equipment'],
-    ['put', '/api/equipment/{eid}'], ['put', '/api/equipment/{eid}/main'],
-  ]
-
-  /** Тело запроса и ответ 200 операции. */
-  function schemasOf(spec: Json, method: string, path: string) {
-    const operation = ((spec.paths as Json)[path] as Json)[method] as Json
-    const body = ((operation.requestBody as Json | undefined)?.content as Json | undefined)?.['application/json'] as Json | undefined
-    const ok = (((operation.responses as Json)['200'] as Json).content as Json)['application/json'] as Json
-    return { запрос: body ? shape(body.schema, spec) : undefined, ответ: shape(ok.schema, spec) }
-  }
-
-  it.each(OPERATIONS)('%s %s: required, типы, nullable, enum и значения по умолчанию — как у Python', async (method, path) => {
-    const app = await makeApp()
-    const spec = (await app.inject('/openapi.json')).json() as Json
-    const ours = schemasOf(spec, method, path)
-    const theirs = schemasOf(WEB, method, path)
-    const problems: string[] = []
-    for (const part of ['запрос', 'ответ'] as const) diff(ours[part], theirs[part], `${method} ${path} ${part}`, problems)
-    expect(problems.filter(p => !Object.keys(KNOWN_DIFFERENCES).some(k => p.startsWith(k)))).toEqual([])
-  })
-
-  it('сравнение не пустое: оно видит и required, и перечисление, и «может быть null»', () => {
-    const spec = {}
-    const base = { type: 'object', properties: { a: { type: 'string' }, k: { type: 'string', enum: ['x'] } }, required: ['a'] }
-    const check = (other: unknown) => {
-      const out: string[] = []
-      diff(shape(base, spec), shape(other, spec), 'x', out)
-      return out
-    }
-    expect(check(base)).toEqual([])
-    expect(check({ ...base, required: [] })).toHaveLength(1)
-    expect(check({ ...base, properties: { ...base.properties, k: { type: 'string' } } })).toHaveLength(1)
-    expect(check({ ...base, properties: { ...base.properties, a: { anyOf: [{ type: 'string' }, { type: 'null' }] } } })).toHaveLength(1)
-    expect(check({ ...base, properties: { ...base.properties, a: { type: 'string', nullable: true } } })).toHaveLength(1)
   })
 })

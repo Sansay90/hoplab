@@ -7,44 +7,44 @@ const roleSchema = z.enum(['user', 'admin'])
 export const credentialsSchema = z.object({
   email: text(254),
   password: text(128),
-})
+}).meta({ id: 'Credentials' })
 
 export const registerSchema = credentialsSchema.extend({
   name: text(40).nullish().describe('ник, необязателен: 3–24 знака, буквы (русские или латинские), цифры, _ и -'),
-})
+}).meta({ id: 'RegisterIn' })
 
-export const nameSchema = z.object({ name: text(40).describe('новый ник') })
-export const emailSchema = z.object({ email: text(254) })
-export const tokenSchema = z.object({ token: text(200).describe('токен из ссылки в письме') })
-export const resetSchema = z.object({ token: text(200), password: text(128) })
-export const roleBodySchema = z.object({ role: roleSchema })
+export const nameSchema = z.object({ name: text(40).describe('новый ник') }).meta({ id: 'NameIn' })
+export const emailSchema = z.object({ email: text(254) }).meta({ id: 'EmailIn' })
+export const tokenSchema = z.object({ token: text(200).describe('токен из ссылки в письме') }).meta({ id: 'TokenIn' })
+export const resetSchema = z.object({ token: text(200), password: text(128) }).meta({ id: 'ResetIn' })
+export const roleBodySchema = z.object({ role: roleSchema }).meta({ id: 'RoleIn' })
 
 export const meSchema = z.object({
   id: z.string(),
   email: z.string(),
-  name: z.string().nullable().describe('ник — его видят все; нет — «Неизвестный пивовар»'),
-  avatar: z.string().nullable().describe('адрес аватара; нет — интерфейс рисует бокал'),
+  name: z.string().nullish().describe('ник — его видят все; нет — «Неизвестный пивовар»'),
+  avatar: z.string().nullish().describe('адрес аватара; нет — интерфейс рисует бокал'),
   emailVerified: z.boolean(),
   role: roleSchema,
-})
+}).meta({ id: 'Me' })
 
 export const brewerSchema = z.object({
   id: z.string().describe('по нему интерфейс рисует бокал, если аватара нет'),
   name: z.string(),
-  avatar: z.string().nullable(),
+  avatar: z.string().nullish(),
   joinedAt: z.number().describe('когда зарегистрировался'),
-  recipes: z.number().int().describe('опубликованных рецептов'),
-})
+  recipes: z.int().describe('опубликованных рецептов'),
+}).meta({ id: 'Brewer' })
 
 export const adminUserSchema = z.object({
   id: z.string(),
   email: z.string(),
-  name: z.string().nullable(),
+  name: z.string().nullish(),
   role: roleSchema,
   emailVerified: z.boolean(),
   createdAt: z.number(),
-  recipes: z.number().int().describe('рецептов всего, личных и опубликованных'),
-})
+  recipes: z.int().describe('рецептов всего, личных и опубликованных'),
+}).meta({ id: 'AdminUser' })
 
 export const uidParams = z.object({ uid: z.string() })
 export const nickParams = z.object({ nick: z.string() })

@@ -17,7 +17,9 @@
     "db:check": "tsx scripts/db-check.ts",
     "import-legacy": "tsx src/cli/import-legacy.ts",
     "vapid": "tsx src/cli/vapid.ts",
-    "new:module": "tsx scripts/new-module.ts"
+    "openapi": "tsx src/cli/openapi.ts",
+    "new:module": "tsx scripts/new-module.ts",
+    "check:web-types": "tsx scripts/web-types.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.6",
