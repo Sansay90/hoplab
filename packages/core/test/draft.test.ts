@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   blankRecipe, boilGroups, boilItems, calcRecipe, DEFAULT_EFFICIENCY, defaultHeat, defaultWatts, deviceTimers, fermentationStep, mashStep,
-  newMisc, newYeast, programMinutes, programOf, recipeSchema, share, toDraft, toRecipe, totalKg, validateRecipe, wattValues, whenInBoil,
+  newMisc, newYeast, programMinutes, programOf, programWatts, recipeSchema, share, toDraft, toRecipe, totalKg, validateRecipe, wattValues, whenInBoil,
 } from '../src'
 import { draft, hop, LIMITS, malt } from './fixtures'
 
@@ -288,5 +288,15 @@ describe('брожение в форме', () => {
     }))
     expect(r.fermentation!.map(s => [s.until, s.gravity, s.days])).toEqual([['fg', null, 5], ['gravity', 1.018, 0]])
     expect(r.hops!.map(h => h.gravity)).toEqual([null, 1.02])
+  })
+})
+
+describe('мощность партии', () => {
+  it('по паузам, кипячению и нагреву; нигде не задана — null', () => {
+    const watts = { mash: [{ temp: 66, minutes: 60, watts: 1500 }, { temp: 78, minutes: 10 }, { temp: 80, minutes: 5, watts: 1800 }], boil: { minutes: 60, watts: 2400 }, heat: { watts: 2300 } }
+    expect(programWatts(watts)).toEqual({ mash: [1500, 1800], boil: 2400, heat: 2300 })
+    expect(programWatts({ mash: [{ temp: 66, minutes: 60 }], boil: { minutes: 60 } })).toBeNull()
+    expect(programWatts({})).toBeNull()
+    expect(programWatts({ boil: { minutes: 60, watts: 2000 } })).toEqual({ mash: [], boil: 2000, heat: null })
   })
 })

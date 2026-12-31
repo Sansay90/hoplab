@@ -9,13 +9,15 @@ import {
   hasZodFastifySchemaValidationErrors,
   jsonSchemaTransform,
   serializerCompiler,
-  validatorCompiler,
 } from 'fastify-type-provider-zod'
 import type { ZodTypeProvider } from 'fastify-type-provider-zod'
 import type { Config } from './config'
 import type { Deps } from './deps'
+import { adminRoutes, authRoutes, brewerRoutes, installSession } from './auth'
+import { equipmentRoutes } from './equipment'
 import { AppError } from './errors'
 import { healthRoutes } from './health'
+import { declareValidationResponse, requestValidator, validationDetail } from './validation'
 
 export interface BuildOptions {
   /** Журнал pino: true/false или настройки; по умолчанию — уровень из настроек. */
@@ -28,19 +30,6 @@ const FOREIGN_SITE = 'запрос с чужого сайта'
 /** Своя страница: тот же адрес, с которого пришёл запрос, или доверенный адрес из настроек. */
 function isTrusted(origin: string, request: FastifyRequest, config: Config) {
   return origin === `${request.protocol}://${request.headers.host ?? ''}` || config.trustedOrigin.test(origin)
-}
-
-/** Где ошибка — как у FastAPI: body, query, path, header. */
-const PLACES: Record<string, string> = { body: 'body', querystring: 'query', params: 'path', headers: 'header' }
-
-/** Тело 422 — как у FastAPI: { detail: [{ type, loc, msg }] }, интерфейс склеивает msg (utils/api.ts). */
-function validationDetail(error: FastifyError & { validation: { keyword: string; instancePath: string; message?: string }[] }) {
-  const place = PLACES[error.validationContext ?? 'body'] ?? 'body'
-  return error.validation.map(issue => ({
-    type: issue.keyword,
-    loc: [place, ...issue.instancePath.split('/').filter(Boolean).map(part => /^\d+$/.test(part) ? Number(part) : part)],
-    msg: issue.message ?? '',
-  }))
 }
 
 /** Невалидный JSON — 422 json_invalid с позицией ошибки, как у FastAPI; пустое тело — «нет поля». */
@@ -68,7 +57,8 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
   app.addHook('onClose', async () => {
     await deps.db.$client.end()
   })
-  app.setValidatorCompiler(validatorCompiler)
+  app.setValidatorCompiler(requestValidator)
+  declareValidationResponse(app) // 422 — в OpenAPI всех маршрутов с запросом
   app.setSerializerCompiler(serializerCompiler)
 
   // ошибки: всё отдаём как { detail }
@@ -78,6 +68,8 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
     const json = jsonProblem(error)
     if (json) return reply.code(422).send({ detail: json })
     const status = error.statusCode ?? 500
+    // встроенный отказ Fastify по размеру тела — английский текст; разделы с лимитом ставят свой (AppError)
+    if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send({ detail: 'тело запроса слишком большое' })
     if (status < 500) return reply.code(status).send({ detail: error.message })
     // как у FastAPI: тело — простой текст, без detail (интерфейс покажет «Сервис ответил ошибкой 500»)
     request.log.error(error)
@@ -100,6 +92,9 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
     return reply.code(403).send({ detail: FOREIGN_SITE })
   })
 
+  // кто спрашивает: cookie входа → request.viewer (после проверки источника запроса)
+  await installSession(app, deps)
+
   // OpenAPI и страница документации — по тем же адресам, что у FastAPI: /docs и /openapi.json
   await app.register(swagger, {
     openapi: { info: { title: 'Hoplab', version: '0.4' } },
@@ -110,6 +105,10 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
 
   // разделы
   await app.register(healthRoutes, { prefix: '/api' })
+  await app.register(authRoutes, { prefix: '/api' })
+  await app.register(adminRoutes, { prefix: '/api' })
+  await app.register(brewerRoutes, { prefix: '/api' })
+  await app.register(equipmentRoutes, { prefix: '/api' })
 
   return app
 }

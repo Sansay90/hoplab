@@ -23,6 +23,13 @@ export class Invalid extends AppError {
   }
 }
 
+/** Не вошёл. */
+export class Unauthorized extends AppError {
+  constructor(detail: string) {
+    super(detail, 401)
+  }
+}
+
 /** Видно, но этого нельзя. */
 export class Forbidden extends AppError {
   constructor(detail: string) {
@@ -41,6 +48,13 @@ export class NotFound extends AppError {
 export class Conflict extends AppError {
   constructor(detail: string) {
     super(detail, 409)
+  }
+}
+
+/** Слишком много попыток: лимит исчерпан. */
+export class TooMany extends AppError {
+  constructor(detail: string) {
+    super(detail, 429)
   }
 }
 
