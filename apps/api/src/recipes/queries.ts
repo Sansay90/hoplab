@@ -73,6 +73,14 @@ export async function recipeWithAuthor(db: DbOrTx, id: string): Promise<RecipeWi
 }
 
 /** Новый рецепт (личный, пока автор его не опубликует) → id. */
+/** Рецепт и тот, для кого он (id, роль, подтверждена ли почта) — права решает сервис; чего-то нет — null. */
+export async function recipeForUser(db: DbOrTx, id: string, userId: string) {
+  const [recipe] = await db.select().from(recipes).where(eq(recipes.id, id))
+  const [user] = await db.select({ id: users.id, role: users.role, emailVerifiedAt: users.emailVerifiedAt }).from(users)
+    .where(eq(users.id, userId))
+  return recipe && user ? { recipe, user } : null
+}
+
 export async function insertRecipe(db: DbOrTx, userId: string, name: string, doc: Record<string, unknown>) {
   const [row] = await db.insert(recipes).values({ userId, name, doc, docVersion: DOC_VERSION }).returning({ id: recipes.id })
   if (!row) throw new Error('рецепт не записан')

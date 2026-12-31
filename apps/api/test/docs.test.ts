@@ -1,4 +1,4 @@
-// /docs и /openapi.json показывают эндпоинты входа, рецептов и оборудования с тегами и описаниями, как у Python-сервиса.
+// /docs и /openapi.json показывают эндпоинты входа, рецептов, обсуждения, уведомлений, оборудования и журнала варок с тегами и описаниями, как у Python-сервиса.
 import { describe, expect, it } from 'vitest'
 import { deref } from './contract-lib'
 import { makeApp } from './helpers'
@@ -53,6 +53,15 @@ const EXPECTED: [method: string, path: string, tag: string, summary: string][] =
   ['put', '/api/equipment/{eid}', 'оборудование', 'Изменить оборудование'],
   ['put', '/api/equipment/{eid}/main', 'оборудование', 'Сделать основным'],
   ['delete', '/api/equipment/{eid}', 'оборудование', 'Удалить оборудование'],
+  ['get', '/api/brews', 'варки', 'Свои варки, новые первыми'],
+  ['post', '/api/brews', 'варки', 'Сварить — новая партия по рецепту'],
+  ['get', '/api/brews/{bid}', 'варки', 'Варка: рецепт партии, план, шаги варочного дня, записи журнала и события пивоварни'],
+  ['get', '/api/brews/{bid}/readings', 'варки', 'Температура варки с пивоварни: [unix-время, °C, цель °C]'],
+  ['post', '/api/brews/{bid}/finish', 'варки', 'Закончить варочный день'],
+  ['delete', '/api/brews/{bid}', 'варки', 'Удалить варку'],
+  ['post', '/api/brews/{bid}/entries', 'варки', 'Запись в журнал варки'],
+  ['patch', '/api/brews/{bid}/entries/{eid}', 'варки', 'Изменить запись'],
+  ['delete', '/api/brews/{bid}/entries/{eid}', 'варки', 'Удалить запись'],
 ]
 
 describe('документация API', () => {
@@ -89,6 +98,15 @@ describe('документация API', () => {
     expect(body.properties.text.maxLength).toBe(4000)
     expect(body.required).toEqual(['text'])
     expect(Object.keys(spec.paths['/api/stream'].get.responses['200'].content)).toEqual(['text/event-stream'])
+  })
+
+  it('варки: фильтры списка — как у Python (recipe, phase, limit 1…200 по умолчанию 200)', async () => {
+    const app = await makeApp()
+    const spec = (await app.inject('/openapi.json')).json()
+    const params = spec.paths['/api/brews'].get.parameters
+    expect(params.map((p: { name: string }) => p.name)).toEqual(['recipe', 'phase', 'limit'])
+    expect(params.find((p: { name: string }) => p.name === 'phase').schema.anyOf[0].enum).toEqual(['brewday', 'fermenting', 'packaged', 'dumped'])   // как у Python: перечисление или null
+    expect(params.find((p: { name: string }) => p.name === 'limit').schema).toMatchObject({ minimum: 1, maximum: 200, default: 200 })
   })
 
   it('страница /docs открывается', async () => {

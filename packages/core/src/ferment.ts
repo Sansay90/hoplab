@@ -1,6 +1,7 @@
 // Расписание брожения партии: этапы с датами и состоянием, «пора переходить», «брожение закончилось». Чистые функции
 // от плана партии, замеров и времени. Так же считает напоминания сервис (service/app/brewery/reminders.py, Ferment);
 // общие примеры — shared/ferment-cases.json.
+import { ruNum } from './format'
 
 export const DAY = 86400
 
@@ -202,7 +203,7 @@ export function dryHopDays(hops: { name?: string | null; amount?: number | null;
   const groups = new Map<string, { day: number | null; gravity: number | null; items: string[] }>()
   for (const h of hops) {
     if (h.use !== 'dry_hop') continue
-    const label = (h.name || 'Хмель') + (h.amount ? ` ${h.amount.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} г` : '')
+    const label = (h.name || 'Хмель') + (h.amount ? ` ${ruNum(h.amount)} г` : '')
     const key = `${h.gravity ?? ''}|${h.day ?? ''}`
     const g = groups.get(key) ?? { day: h.day ?? null, gravity: h.gravity ?? null, items: [] }
     g.items.push(label)

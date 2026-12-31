@@ -1,6 +1,8 @@
 // Программа пивоварни и закладки: шаги, таймеры, закладки по минутам кипячения, мощность и ограничения пивоварни.
 // Выводятся из рецепта так же, как в сервисе (service/app/recipes/program.py); общие примеры — shared/program-cases.json.
-import type { AdditionInput, RecipeInput } from './schema'
+import { ADDITION_KINDS, unitLabel } from './additions'
+import { ruNum } from './format'
+import type { AdditionInput, Recipe, RecipeInput } from './schema'
 
 /** Ограничения пивоварни (GET /api/limits): шаги программы, закладки, температура и мощность ТЭНа. */
 export interface Limits {
@@ -13,6 +15,12 @@ export interface Limits {
   maxWatts?: number | null
   wattsStep?: number | null
 }
+
+/** Ограничения пивоварни, пока она ни разу не подключалась (и гостю): Easy Brew, пока единственная модель
+ *  (service/app/brewery/hub.py, DEFAULT_LIMITS; agent/recipe.py). Один источник для сервиса и интерфейса. */
+export const DEFAULT_LIMITS = Object.freeze({
+  maxSteps: 9, maxAdditions: 9, minTemp: 20, maxTemp: 100, boilTemp: 100.1, minWatts: 100, maxWatts: null, wattsStep: 100,
+}) satisfies Limits
 
 /** Мощность ТЭНа на шагах программы прошлой партии: по паузам, кипячению и нагреву до первой паузы. */
 export interface ProgramWatts {
@@ -39,6 +47,27 @@ export function programWatts(r: PowerSource): ProgramWatts | null {
   const boil = r.boil?.watts ?? null
   const heat = r.heat?.watts ?? null
   return mash.length || boil != null || heat != null ? { mash, boil, heat } : null
+}
+
+/** Что не так с мощностью ТЭНа для рецепта партии: watts — по одной на каждую паузу затирания, затем на кипячение;
+ *  heat — на нагреве до первой паузы, а пауз нет. null — всё в порядке (with_watts в program.py). */
+export function wattsProblem(r: Pick<RecipeInput, 'mash' | 'boil'>, watts?: number[] | null, heat?: number | null) {
+  const mash = r.mash ?? []
+  if (watts?.length && watts.length !== mash.length + (r.boil ? 1 : 0)) return 'мощность — по одной на каждую паузу и на кипячение'
+  if (heat != null && !mash.length) return 'нагрев — до первой паузы, а пауз нет'
+  return null
+}
+
+/** Рецепт партии с мощностью ТЭНа на шагах (watts, проверенная wattsProblem) и на нагреве до первой паузы (heat);
+ *  не задано — не трогать. */
+export function withWatts(r: Recipe, watts?: number[] | null, heat?: number | null): Recipe {
+  const out = { ...r }
+  if (watts?.length) {
+    out.mash = r.mash.map((s, i) => ({ ...s, watts: watts[i] ?? s.watts }))
+    if (r.boil) out.boil = { ...r.boil, watts: watts.at(-1) ?? r.boil.watts }
+  }
+  if (heat != null) out.heat = { watts: heat }
+  return out
 }
 
 /** Шаг «Нагрев» своей мощностью: после засыпи ещё минута догрева затора на ней (как HEAT_MINUTES в program.py). */
@@ -112,6 +141,21 @@ export function boilItems(r: ProgramSource): BoilItem[] {
 export function boilGroups(r: ProgramSource): AdditionGroup[] {
   const items = boilItems(r)
   return [...new Set(items.map(i => i.minutes))].map(minutes => ({ minutes, items: items.filter(i => i.minutes === minutes) }))
+}
+
+/** «Hallertau 30 г, Ирландский мох 5 г, Чиллер, Citra 50 г (вирпул 20 мин)» — подпись напоминания на кипячении
+ *  для варочного дня и уведомлений (service/app/recipes/program.py, addition_label). */
+export function additionLabel(items: BoilItem[]) {
+  return items.map((a) => {
+    const name = a.name?.trim() || ADDITION_KINDS[a.kind].label
+    const part = a.amount ? `${name} ${ruNum(a.amount)} ${unitLabel(a.unit)}` : name
+    return a.whirlpool ? `${part} (вирпул ${a.whirlpool} мин)` : part
+  }).join(', ') || 'Закладка'
+}
+
+/** Напоминания на кипячении с подписью: одна минута — одно напоминание (addition_slots). */
+export function additionSlots(r: ProgramSource) {
+  return boilGroups(r).map(g => ({ ...g, label: additionLabel(g.items) }))
 }
 
 /** Минуты, на которых пищит пивоварня: строго внутри кипячения, без повторов. */

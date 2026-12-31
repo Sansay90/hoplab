@@ -87,6 +87,14 @@ jobs:
           cache: pnpm
       # postinstall интерфейса (nuxt prepare) генерирует .nuxt: типы API из openapi.json и конфиг ESLint
       - run: pnpm install --frozen-lockfile
+      # дымовые тесты хаба api с настоящим агентом (apps/api/test/hub-python.test.ts) — агент из agent/.venv
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: agent/requirements.txt
+      - name: Агент для тестов хаба
+        run: python -m venv agent/.venv && agent/.venv/bin/pip install -r agent/requirements.txt
       - name: Линтер и границы
         run: pnpm lint
       # типы API генерирует nuxt-open-fetch из openapi.json; что он совпадает с сервисом, проверяет job «Сервис и агент»

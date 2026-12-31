@@ -32,6 +32,10 @@ export interface RecipeAccess {
   visibility: string
 }
 
+/** Кто спрашивает про своё (оборудование, партии): правам нужен только id — так же спрашивает и агент пивоварни,
+ *  у которого есть лишь владелец. */
+export type Owner = Pick<User, 'id'> | null
+
 /** Что права знают о комментарии: чей и удалён ли. */
 export interface CommentAccess {
   userId: string
@@ -86,6 +90,11 @@ export function canVoteComment(user: Actor, comment: Pick<CommentAccess, 'userId
 }
 
 /** Своё оборудование: смотреть, менять, удалять — только владелец (администратор тоже: это частные данные). */
-export function canManageEquipment(user: Actor, item: OwnedAccess) {
+export function canManageEquipment(user: Owner, item: OwnedAccess) {
   return user !== null && item.userId === user.id
+}
+
+/** Своя партия: смотреть, вести журнал, удалить — только её пивовар (администратор тоже нет: это частные данные). */
+export function canManageBrew(user: Owner, brew: OwnedAccess) {
+  return user !== null && brew.userId === user.id
 }

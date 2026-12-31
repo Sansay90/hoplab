@@ -179,7 +179,10 @@ export const agents = pgTable('agents', {
   lastSeenAt: time(),
 }, t => [index('ix_agents_user_id').on(t.userId)])
 
-/** Пивоварня пользователя; ключи и адрес — у агента, здесь — модель и ограничения (сообщает агент). */
+/** Пивоварня пользователя; ключи и адрес — у агента, здесь — модель и ограничения (сообщает агент). agentSession и
+ *  agentSeq — последняя записанная запись агента: запуск агента (hello.session) и её seq; пишутся в той же транзакции,
+ *  что и запись, — повтор после перезапуска сервиса (commit прошёл, ack не дошёл) не задваивается. У перенесённых из
+ *  старой базы — NULL и 0. */
 export const devices = pgTable('devices', {
   id: id(),
   userId: owner(),
@@ -188,6 +191,8 @@ export const devices = pgTable('devices', {
   name: text().notNull(),
   model: text(),
   limits: json(),
+  agentSession: text(),
+  agentSeq: integer().notNull().default(0),
   createdAt: createdAt(),
 }, t => [index('ix_devices_user_id').on(t.userId), index('ix_devices_agent_id').on(t.agentId)])
 

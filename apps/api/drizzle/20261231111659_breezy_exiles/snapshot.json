@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3772bc76-8364-4f3d-aeb5-d6179de7e3c2",
+  "prevIds": [
+    "801b66e1-9f42-4bb7-8d14-15cfb9ec2332"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "devices",
+        "agent_session"
+      ],
+      "writes": [
+        "s|col|public.devices.agent_session",
+        "n|col|public.devices.agent_session",
+        "e|col|public.devices.agent_session"
+      ],
+      "reads": [
+        "n|tbl|public.devices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "devices",
+        "agent_seq"
+      ],
+      "writes": [
+        "s|col|public.devices.agent_seq",
+        "n|col|public.devices.agent_seq",
+        "e|col|public.devices.agent_seq"
+      ],
+      "reads": [
+        "n|tbl|public.devices",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "devices",
+        "name": "agent_session",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "devices",
+        "name": "agent_seq",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

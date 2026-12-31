@@ -6,15 +6,13 @@ import { buildOpenApi } from '../src/openapi'
 import { PYTHON_SPEC, compareOperation, diff, operationOf, operationsOf, refsOf, shape } from './contract-lib'
 import type { Json } from './contract-lib'
 
-/** Операции Python-сервиса, которых в новом API ещё нет: партии (шаг 5) и управление пивоварней (шаг 6). Операция
+/** Операции Python-сервиса, которых в новом API ещё нет: загрузка программы партии и управление пивоварней (шаг 6). Операция
  *  появилась в новом API — тест красный, пока её не уберут отсюда: список не протухает. */
 const NOT_YET = [
   'get /api/state', 'get /api/history', 'get /api/events', 'get /api/limits',
   'post /api/power', 'post /api/manual', 'post /api/start', 'post /api/pause', 'post /api/pump', 'post /api/flow',
   'post /api/settings', 'post /api/alert/confirm', 'post /api/additions/{minutes}/ack', 'post /api/recipe/start',
-  'get /api/brews', 'post /api/brews', 'get /api/brews/{bid}', 'delete /api/brews/{bid}',
-  'get /api/brews/{bid}/readings', 'post /api/brews/{bid}/upload', 'post /api/brews/{bid}/finish',
-  'post /api/brews/{bid}/entries', 'patch /api/brews/{bid}/entries/{eid}', 'delete /api/brews/{bid}/entries/{eid}',
+  'post /api/brews/{bid}/upload',
 ]
 
 /** Операции нового API, которых нет у Python: «метод путь» → причина. */

@@ -1,6 +1,8 @@
 // Запуск: настройки → база и миграции → buildApp → listen; SIGTERM/SIGINT (docker stop) → app.close() (закрывает и базу).
 import closeWithGrace from 'close-with-grace'
 import { buildApp } from './app'
+import { deviceBrews } from './brews'
+import { createHub } from './brewery'
 import { ConfigError, loadConfigFromProcess } from './config'
 import { createDb, migrateDb } from './db'
 import { createEventBus } from './events'
@@ -25,7 +27,9 @@ try {
     error: message => logs.current ? logs.current.error(message) : console.error(message),
   })
   const events = createEventBus()
-  const deps = { config, db, mailer, limits: createAuthLimits(), events, pusher, images: createImageGate() }
+  const deps = {
+    config, db, mailer, limits: createAuthLimits(), events, pusher, images: createImageGate(), hub: createHub({ db, brews: deviceBrews }),
+  }
   // не вышло поднять приложение — пул закрываем, иначе процесс не завершится
   const app = await migrateDb(db).then(() => buildApp(deps)).catch(async (e: unknown) => {
     await db.$client.end()

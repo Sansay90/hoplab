@@ -51,6 +51,7 @@ API на Fastify (`apps/api`) с переменными Python-сервиса: `
 
 - **Тесты сервиса** поднимают настоящий сервис в потоке и работают с настоящим Postgres. База — `TEST_DATABASE_URL`, а без неё — `hoplab_test` рядом с базой из `DATABASE_URL` (создаётся сама; нужна запущенная база из `service/compose.yaml`). Её имя обязано кончаться на `_test`: перед каждым тестом таблицы очищаются. Агент в сквозных тестах настоящий (`Controller`, `Link`), пивоварня — имитация (`agent/agent/fake.py`).
 - **Тесты интерфейса** (vitest) — чистые утилиты вида `app/utils`, без Nuxt: `apps/web/test/unit`. **Тесты api и core** (vitest) — `apps/api/test` (приложение собирается через `buildApp` и опрашивается `app.inject()`, без сети и базы), `packages/core/test` (порог покрытия 90 % строк).
+- **Сквозные тесты хаба** (`apps/api/test/hub*.test.ts`) — настоящий сервис на порту и Postgres (`TEST_DATABASE_URL`); агент — быстрый TS-клиент протокола (`test/support/agent.ts`), а в дымовых тестах — настоящий агент на Python с имитацией пивоварни (`test/support/fake_agent.py`) из `agent/.venv`: `python -m venv agent/.venv && agent/.venv/bin/pip install -r agent/requirements.txt` (агенту нужен Python 3.13; путь к другому Python — `HOPLAB_AGENT_PYTHON`). Без venv дымовые тесты пропускаются.
 - **Автоисправления:** `ruff check --fix service agent`, `pnpm lint:fix`.
 
 ## Проверка образов и compose на ПК

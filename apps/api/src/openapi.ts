@@ -2,6 +2,7 @@
 // без базы и сети — схема строится только по маршрутам. Выгружает его CLI `pnpm --filter @hoplab/api openapi`.
 import { buildApp } from './app'
 import { loadConfig } from './config'
+import { createHub } from './brewery'
 import { createDb } from './db'
 import { createEventBus } from './events'
 import { createImageGate } from './photos'
@@ -9,14 +10,16 @@ import { createAuthLimits } from './throttle'
 
 /** Документ OpenAPI всех маршрутов; пул базы создаётся, но не подключается (pg открывает соединение по первому запросу). */
 export async function buildOpenApi() {
+  const db = createDb('postgresql://hoplab@127.0.0.1:1/none')
   const app = await buildApp({
     config: loadConfig({}),
-    db: createDb('postgresql://hoplab@127.0.0.1:1/none'),
+    db,
     mailer: { send: () => undefined },
     limits: createAuthLimits(),
     events: createEventBus(),
     pusher: { enabled: false, publicKey: null, notify: () => false, close: () => Promise.resolve() },
     images: createImageGate(),
+    hub: createHub({ db }),
   }, { logger: false })
   try {
     await app.ready()

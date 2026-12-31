@@ -1,17 +1,16 @@
 // Смысл раздела: кто что видит и может с рецептом, его фото, избранным и голосами (service/app/recipes/store.py,
 // discussion.py — голоса). Права — только через access.ts. NotFound — рецепта не видно (чужого личного не выдаём даже
 // существованием), Forbidden — видно, но этого нельзя.
-import { checkRecipe, programOf, recipeSchema, targetsOf, withoutWatts } from '@hoplab/core'
+import { checkRecipe, DEFAULT_LIMITS, programOf, recipeSchema, targetsOf, withoutWatts } from '@hoplab/core'
 import type { Limits, Recipe } from '@hoplab/core'
 import { PRIVATE, PUBLIC, canEdit, canModerate, canPublish, canView } from '../access'
 import { avatarUrl, nickKey } from '../auth'
 import type { Viewer } from '../auth'
-import type { Deps } from '../deps'
 import type { DbOrTx } from '../db'
+import type { Deps } from '../deps'
 import { Conflict, Forbidden, Invalid, NotFound, Unauthorized } from '../errors'
 import { parseId } from '../ids'
 import { PHOTOS_PER_RECIPE, preparePhoto } from '../photos'
-import { DEFAULT_LIMITS } from './limits'
 import * as q from './queries'
 import type { Photo, RecipeMeta, RecipeSummary, Visibility, Votes } from './schemas'
 
@@ -127,6 +126,17 @@ export async function getVisibleRecipe(deps: Context, viewer: Viewer | null, rid
   return { id: recipe.id, userId: recipe.userId, name: recipe.name, visibility: recipe.visibility as Visibility, doc: docOf(recipe) }
 }
 
+/** Рецепт, запущенный на пивоварне пользователя userId (агент присылает id рецепта программы): виден ему — свой или
+ *  опубликованный — тогда документ по схеме, иначе null (id чужого личного агент не подставит). db — и транзакция
+ *  журнала пивоварни. */
+export async function recipeForAgent(deps: { db: DbOrTx }, userId: string, rid: string) {
+  const id = parseId(rid)
+  const found = id ? await q.recipeForUser(deps.db, id, userId) : null
+  if (!found || !canView(found.user, found.recipe)) return null
+  const doc = recipeSchema.safeParse(found.recipe.doc)
+  return doc.success ? { id: found.recipe.id, doc: withoutWatts(doc.data) } : null
+}
+
 /** Рецепт для «Сварить»: тот, что виден варщику; название партии — из документа. */
 export async function recipeForBrew(deps: Context, viewer: Viewer, rid: string) {
   const { id, doc } = await getVisibleRecipe(deps, viewer, rid)
@@ -157,7 +167,7 @@ function recipeId(rid: string) {
 }
 
 /** Убрать null: в базе документ хранится без пустых полей — как сохранял прежний сервис; при чтении схема вернёт их. */
-function dropNulls(value: unknown): unknown {
+export function dropNulls(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(dropNulls)
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => [k, dropNulls(v)]))
