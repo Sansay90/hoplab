@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Шапка страницы: слева — кнопка меню на телефоне, leading (назад, свернуть меню), заголовок, trailing;
-// по центру — default (на широком экране); справа — right. Замена UDashboardNavbar с теми же слотами;
+// по центру — default (на широком экране); справа — right;
 // left заменяет всю левую часть, toggle — кнопку меню (toggle: false — без неё).
 import { WlIconButton } from 'legato-ui'
 

@@ -36,8 +36,8 @@ const data = (): uPlot.AlignedData => [props.points.map(p => p[0]), props.points
 function build() {
   if (!el.value) return
   chart?.destroy()
-  const grid = { stroke: cssColor('--ui-border', 0.7), width: 1 }
-  const axis = { stroke: cssColor('--ui-text-dimmed'), grid, ticks: { show: false }, font: '12px Inter, system-ui' }
+  const grid = { stroke: cssColor('--wl-border', 0.7), width: 1 }
+  const axis = { stroke: cssColor('--wl-text-3'), grid, ticks: { show: false }, font: '12px "Fira Sans", system-ui' }
   chart = new uPlot({
     width: el.value.clientWidth,
     height: HEIGHT,
@@ -46,7 +46,7 @@ function build() {
       x: true,
       y: false,
       drag: { x: false, y: false },
-      points: { size: 9, width: 2, fill: cssColor('--ui-bg'), stroke: cssColor('--ui-primary') },
+      points: { size: 9, width: 2, fill: cssColor('--wl-bg-raised'), stroke: cssColor('--wl-action-primary-bg') },
     },
     hooks: { setCursor: [onCursor] },
     scales: {
@@ -60,18 +60,18 @@ function build() {
     series: [
       {},
       {
-        stroke: cssColor('--ui-primary'),
+        stroke: cssColor('--wl-action-primary-bg'),
         width: 2.5,
         points: { show: false },
         fill: (u) => {
           const g = u.ctx.createLinearGradient(0, u.bbox.top, 0, u.bbox.top + u.bbox.height)
-          g.addColorStop(0, cssColor('--ui-primary', 0.28))
-          g.addColorStop(1, cssColor('--ui-primary', 0))
+          g.addColorStop(0, cssColor('--wl-action-primary-bg', 0.28))
+          g.addColorStop(1, cssColor('--wl-action-primary-bg', 0))
           return g
         },
       },
       // цель — ступенькой: меняется скачком на смене шага
-      { stroke: cssColor('--ui-text-muted', 0.8), width: 1.5, dash: [6, 6], points: { show: false }, paths: uPlot.paths.stepped!({ align: 1 }) },
+      { stroke: cssColor('--wl-text-2', 0.8), width: 1.5, dash: [6, 6], points: { show: false }, paths: uPlot.paths.stepped!({ align: 1 }) },
     ],
   }, data(), el.value)
 }

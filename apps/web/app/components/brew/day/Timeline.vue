@@ -102,7 +102,7 @@ const measureLabel = (m: EntryKind) => {
 
   <template v-if="fermented">
     <div class="mt-4 mb-1 flex items-center gap-3 text-sm font-medium tracking-wider text-dimmed uppercase">
-      Брожение<template v-if="brewing">{{ SEP }}с задачи дрожжей</template><span class="h-px flex-1 bg-border" />
+      Брожение<template v-if="brewing">{{ SEP }}с задачи дрожжей</template><span class="h-px flex-1 bg-(--wl-border)" />
     </div>
     <ol class="relative">
       <li v-for="r in rows" :key="`${r.kind}${r.i}`" :class="[ROW, r.state === 'now' && NOW]">

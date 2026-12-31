@@ -68,22 +68,22 @@ const tip = computed(() => {
     <svg v-if="model" :viewBox="`0 0 ${W} ${H}`" class="h-auto w-full" role="img" aria-label="Температурный профиль рецепта">
       <defs>
         <linearGradient id="profile-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="var(--ui-primary)" stop-opacity="0.22" />
-          <stop offset="100%" stop-color="var(--ui-primary)" stop-opacity="0" />
+          <stop offset="0%" stop-color="var(--wl-action-primary-bg)" stop-opacity="0.22" />
+          <stop offset="100%" stop-color="var(--wl-action-primary-bg)" stop-opacity="0" />
         </linearGradient>
       </defs>
 
       <ChartGrid :ticks="model.ticks" :y="model.y" :x1="PAD.left" :x2="W - PAD.right" />
 
       <path :d="model.area" fill="url(#profile-fill)" />
-      <path :d="model.line" fill="none" stroke="var(--ui-primary)" stroke-width="2.5" stroke-linejoin="round" />
+      <path :d="model.line" fill="none" stroke="var(--wl-action-primary-bg)" stroke-width="2.5" stroke-linejoin="round" />
 
       <g v-for="(s, i) in model.segs" :key="i">
-        <line v-if="s.boil" :x1="s.x1" :x2="s.x2" :y1="s.y" :y2="s.y" stroke="var(--ui-error)" stroke-width="3.5" stroke-linecap="round" />
-        <text :x="(s.x1 + s.x2) / 2" :y="s.y - 9" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ui-text-highlighted)">
+        <line v-if="s.boil" :x1="s.x1" :x2="s.x2" :y1="s.y" :y2="s.y" stroke="var(--wl-danger)" stroke-width="3.5" stroke-linecap="round" />
+        <text :x="(s.x1 + s.x2) / 2" :y="s.y - 9" text-anchor="middle" font-size="12" font-weight="600" fill="var(--wl-text)">
           {{ s.boil ? 'кип' : `${s.temp}°` }}
         </text>
-        <text :x="(s.x1 + s.x2) / 2" :y="model.baseY + 17" text-anchor="middle" font-size="11" fill="var(--ui-text-muted)">
+        <text :x="(s.x1 + s.x2) / 2" :y="model.baseY + 17" text-anchor="middle" font-size="11" fill="var(--wl-text-2)">
           {{ s.minutes }} мин
         </text>
       </g>
@@ -100,8 +100,8 @@ const tip = computed(() => {
           :cx="h.cx"
           :cy="h.cy"
           :r="active === i ? 6.5 : 5"
-          fill="var(--ui-success)"
-          stroke="var(--ui-bg)"
+          fill="var(--wl-success)"
+          stroke="var(--wl-bg-raised)"
           stroke-width="2"
           class="transition-[r] duration-150"
         />

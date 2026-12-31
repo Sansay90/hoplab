@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Полоса под шапкой страницы (фильтры, вкладки): left и right по краям или default целиком. Замена UDashboardToolbar.
+// Полоса под шапкой страницы (фильтры, вкладки): left и right по краям или default целиком.
 </script>
 
 <template>

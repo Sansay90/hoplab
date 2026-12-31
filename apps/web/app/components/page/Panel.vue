@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Страница в каркасе (AppShell): шапка (PageNavbar), прокручиваемое тело и низ. Замена UDashboardPanel с теми же
-// слотами — header, body, footer; default заменяет всё. id — для совместимости разметки, на поведение не влияет.
+// Страница в каркасе (AppShell): шапка (PageNavbar), прокручиваемое тело и низ — слотами header, body, footer;
+// default заменяет всё. id — для совместимости разметки, на поведение не влияет.
 defineProps<{ id?: string }>()
 </script>
 

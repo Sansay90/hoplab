@@ -1,4 +1,6 @@
-// иконки, имена которых собираются динамически (сканер их не видит), + служебные иконки Nuxt UI —
+import tailwindcss from '@tailwindcss/vite'
+
+// иконки, имена которых собираются динамически (сканер их не видит), и запасные —
 // всё в клиентском бандле, чтобы интерфейс работал без интернета. Иконки — Lucide через @nuxt/icon (<Icon>);
 // компоненты Legato получают их по имени i-lucide-* через WlConfig.icons (plugins/legato.ts)
 const ICONS = [
@@ -13,7 +15,7 @@ const ICONS = [
   'arrow-up-down', 'calculator', 'bookmark', 'bookmark-check', 'chevrons-up-down', 'user', 'thumbs-up', 'thumbs-down', 'message-circle', 'reply',
   'circle-user', 'log-out', 'log-in', 'mail-check', 'mail-warning', 'link-2-off', 'globe', 'lock', 'lock-keyhole',
   'eye-off', 'shield', 'users', 'camera', 'calendar', 'cooking-pot', 'star',
-  // Nuxt UI
+  // служебные: стрелки, меню, тема, загрузка
   'arrow-left', 'arrow-right', 'arrow-up-right', 'check', 'chevron-down', 'chevron-left', 'chevron-right', 'chevron-up',
   'chevrons-left', 'chevrons-right', 'circle-alert', 'circle-x', 'copy-check', 'ellipsis', 'eye', 'eye-off',
   'grip-vertical', 'loader-circle', 'menu', 'minus', 'monitor', 'moon', 'panel-left-close', 'panel-left-open',
@@ -21,9 +23,9 @@ const ICONS = [
 ].map(n => `lucide:${n}`)
 
 export default defineNuxtConfig({
-  // @nuxt/icon, @nuxt/fonts и @nuxtjs/color-mode ставил Nuxt UI — теперь явно: интерфейс переезжает на Legato UI
-  // (docs/design/legato-migration.md), а иконки, шрифты и тема нужны и без Nuxt UI
-  modules: ['@nuxt/eslint', '@nuxt/icon', '@nuxt/fonts', '@nuxtjs/color-mode', '@nuxt/ui', '@pinia/nuxt', '@vueuse/nuxt', 'nuxt-open-fetch'],
+  // интерфейс — Legato UI (plugins/legato.ts, docs/design/legato-migration.md); раскладка — Tailwind 4 (vite ниже);
+  // иконки Lucide — @nuxt/icon, шрифты — @nuxt/fonts, светлая/тёмная — @nuxtjs/color-mode
+  modules: ['@nuxt/eslint', '@nuxt/icon', '@nuxt/fonts', '@nuxtjs/color-mode', '@pinia/nuxt', '@vueuse/nuxt', 'nuxt-open-fetch'],
   // публичное — каталог и рецепт — рендерится на сервере (превью ссылок, поиск); личное — SPA (routeRules)
   ssr: true,
   devtools: { enabled: false },
@@ -38,7 +40,7 @@ export default defineNuxtConfig({
     },
   },
   css: ['~/assets/css/main.css', 'uplot/dist/uPlot.min.css'],
-  // тема: выбор хранится в localStorage (nuxt-color-mode), класс .dark — для Nuxt UI и Tailwind, data-wl-theme — для Legato
+  // тема: выбор хранится в localStorage (nuxt-color-mode), класс .dark — для варианта dark: Tailwind, data-wl-theme — для Legato
   colorMode: { classSuffix: '', disableTransition: true },
   runtimeConfig: {
     // куда сервер Nuxt проксирует /api (server/routes/api/[...].ts) — NUXT_API_SERVER
@@ -65,6 +67,8 @@ export default defineNuxtConfig({
     '/reset': { ssr: false },
   },
   compatibilityDate: '2025-07-15',
+  // Tailwind 4 — плагином Vite, как в его инструкции для Nuxt; сам CSS — assets/css/main.css
+  vite: { plugins: [tailwindcss()] },
   // модульные тесты утилит (vitest.config.ts) — тоже под nuxt typecheck
   typescript: {
     appTsConfig: { include: ['../test/unit/**/*'] },

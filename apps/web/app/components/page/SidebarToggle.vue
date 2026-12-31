@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Свернуть или развернуть боковое меню — в шапке страницы (#leading у PageNavbar). Только на компьютере:
-// на телефоне меню выезжает по кнопке меню. Замена UDashboardSidebarCollapse.
+// на телефоне меню выезжает по кнопке меню.
 import { WlIconButton } from 'legato-ui'
 
 const shell = useAppShell()

@@ -4,7 +4,9 @@
 @layer theme, base, wl, components, utilities;
 
 @import "tailwindcss";
-@import "@nuxt/ui";
+
+/* тёмная тема — класс .dark на <html> (@nuxtjs/color-mode), а не медиазапрос: вариант dark: следует переключателю */
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* Legato UI: компоненты и токены (base.css), базовые темы и бренд Hoplab поверх них (legato/*.css из *.theme.json —
    `pnpm theme`). Тема выбирается атрибутами <html data-wl-theme="legato|legato-dark" data-wl-brand="hoplab">
@@ -25,20 +27,47 @@
   --breakpoint-nav: 56.3125rem;
 }
 
-/* нейтральная шкала — тёплая, «солод»: тёмная тема — дуб и бочка, текст — пена (app.config: neutral: 'malt').
-   static: Nuxt UI берёт цвета через переменные, а не классы — без static Tailwind их выбросил бы как неиспользуемые */
-@theme static {
-  --color-malt-50: #f7f2e9;
-  --color-malt-100: #f4ead6;
-  --color-malt-200: #e4d7c2;
-  --color-malt-300: #cbbba6;
-  --color-malt-400: #a8998a;
-  --color-malt-500: #74675a;
-  --color-malt-600: #5e5248;
-  --color-malt-700: #463a31;
-  --color-malt-800: #2e241c;
-  --color-malt-900: #221a14;
-  --color-malt-950: #17110d;
+/* Цвета утилит — токены темы Legato: text-muted, bg-elevated, border-default, text-primary… в разметке берут цвета
+   текущей темы (значения --wl-* меняет data-wl-theme на <html>). inline — утилита ссылается прямо на --wl-*, без
+   промежуточной переменной. Акцент (primary) — янтарь основной кнопки, статусы — цвета сообщений Legato:
+   заливки и обводки (bg-error/10, ring-warning) — насыщенный тон, текст (text-error) — его читаемый вариант. */
+@theme inline {
+  --color-primary: var(--wl-action-primary-bg);
+  --color-success: var(--wl-success);
+  --color-warning: var(--wl-warn);
+  --color-error: var(--wl-danger);
+  --color-info: var(--wl-info-text);
+
+  --text-color-dimmed: var(--wl-text-3);
+  --text-color-muted: var(--wl-text-2);
+  --text-color-toned: color-mix(in oklab, var(--wl-text) 55%, var(--wl-text-2));
+  --text-color-default: var(--wl-text);
+  --text-color-highlighted: var(--wl-text);
+  --text-color-inverted: var(--wl-bg);
+  --text-color-success: var(--wl-ok-text);
+  --text-color-warning: var(--wl-warn-text);
+  --text-color-error: var(--wl-text-danger);
+
+  --background-color-default: var(--wl-bg);
+  --background-color-muted: var(--wl-bg-soft);
+  --background-color-elevated: var(--wl-bg-soft);
+  --background-color-accented: var(--wl-bg-hover);
+
+  --border-color-default: var(--wl-border);
+  --border-color-muted: var(--wl-border);
+  --border-color-accented: var(--wl-border-2);
+  --divide-color-default: var(--wl-border);
+  --ring-color-default: var(--wl-border);
+  --ring-offset-color-default: var(--wl-border);
+}
+
+@layer base {
+  body {
+    background-color: var(--wl-bg);
+    color: var(--wl-text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 }
 
 /* Размеры Legato под аудиторию 40+: текст 16 px, кнопки и поля выше и крупнее, поля — во всю ширину колонки
@@ -87,25 +116,6 @@
   }
 }
 
-/* Цвета Nuxt UI берутся из темы Legato: утилиты text-muted, bg-elevated, border-default… на переведённых страницах
-   совпадают с Legato, а непереведённые страницы — в той же палитре. Тёмная тема — та же привязка: значения --wl-*
-   меняет data-wl-theme. Акцент (primary) Nuxt UI остаётся своим — amber из app.config.ts.
-   Когда Nuxt UI уйдёт, утилиты (--text-color-muted и т. п.) переедут в @theme здесь же, с теми же --wl-*. */
-:root, .dark {
-  --ui-bg: var(--wl-bg);
-  --ui-bg-muted: var(--wl-bg-soft);
-  --ui-bg-elevated: var(--wl-bg-soft);
-  --ui-bg-accented: var(--wl-bg-hover);
-  --ui-text-dimmed: var(--wl-text-3);
-  --ui-text-muted: var(--wl-text-2);
-  --ui-text-toned: color-mix(in oklab, var(--wl-text) 55%, var(--wl-text-2));
-  --ui-text: var(--wl-text);
-  --ui-text-highlighted: var(--wl-text);
-  --ui-border: var(--wl-border);
-  --ui-border-muted: var(--wl-border);
-  --ui-border-accented: var(--wl-border-2);
-}
-
 /* Поправки к компонентам Legato — своим подслоем после wl.components: перебивают Legato, но не утилиты Tailwind
    (class="bg-elevated" на WlCard по-прежнему работает) */
 @layer wl.app {
@@ -122,7 +132,7 @@
   .wl-empty__title { font-size: 1.125rem; color: var(--wl-text); }
   .wl-empty__desc { font-size: 1rem; }
 
-  /* тосты — под шапкой страницы, как были тосты Nuxt UI */
+  /* тосты — под шапкой страницы, а не поверх неё */
   .wl-toast[data-position="top-right"] { top: 4.5rem; }
 
   /* боковое меню (AppSidebar) крупнее, чем у Legato по умолчанию: аудитория 40+ */
@@ -150,9 +160,9 @@ h1, h2, h3 {
 
 /* зовёт нажать: кнопка шага, который ждёт пивовара, — кольцо расходится и гаснет */
 @keyframes call-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ui-primary) 55%, transparent); }
-  70% { box-shadow: 0 0 0 12px color-mix(in oklab, var(--ui-primary) 0%, transparent); }
-  100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ui-primary) 0%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--wl-action-primary-bg) 55%, transparent); }
+  70% { box-shadow: 0 0 0 12px color-mix(in oklab, var(--wl-action-primary-bg) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--wl-action-primary-bg) 0%, transparent); }
 }
 .call-pulse { animation: call-pulse 1.8s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .call-pulse, .soft-pulse { animation: none; } }

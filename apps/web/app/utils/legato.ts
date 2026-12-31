@@ -7,7 +7,7 @@ export const LEGATO_THEMES = { light: 'legato', dark: 'legato-dark' } as const
 /** Ключ, под которым @nuxtjs/color-mode хранит выбор темы (light / dark / system) в localStorage. */
 export const COLOR_MODE_KEY = 'nuxt-color-mode'
 
-/** Цвет в духе Nuxt UI (color у UBadge, UButton, UAlert, его же отдают утилиты: batchStatus и т. п.) → tone Legato. */
+/** Цвет статуса, который отдают утилиты (batchStatus и т. п.: primary, error…), → tone Legato. */
 export const LEGATO_TONES = {
   primary: 'accent',
   secondary: 'neutral',
@@ -20,5 +20,5 @@ export const LEGATO_TONES = {
 
 export type UiColor = keyof typeof LEGATO_TONES
 
-/** tone Legato по цвету Nuxt UI: toneOf('error') → 'danger'. */
+/** tone Legato по цвету статуса: toneOf('error') → 'danger'. */
 export const toneOf = (color: UiColor) => LEGATO_TONES[color]
