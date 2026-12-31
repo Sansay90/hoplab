@@ -1,5 +1,6 @@
 // Поток SSE (/api/stream) и шина событий. Поток проверяется на настоящем сервере на случайном порту; цикл событий
 // Python (service/tests/test_streams.py — публикация из другого потока) в Node смысла не имеет: потоков нет.
+import net from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDb } from '../src/db'
 import { createEventBus } from '../src/events'
@@ -7,7 +8,7 @@ import type { BusMessage, EventBus } from '../src/events'
 import { describeDb, testDatabaseUrl, useTestDb } from './db'
 import type { Client, TestApp } from './helpers'
 import { makeApp } from './helpers'
-import { PING_MS, RETRY_MS } from '../src/streams/service'
+import { MAX_BUFFER_BYTES, PING_MS, RETRY_MS } from '../src/streams/service'
 import { people, publishedRecipe } from './recipe'
 
 it('пинг раз в 15 с, переподключение через 2 с — как у Python', () => {
@@ -225,4 +226,69 @@ describeDb('поток SSE', () => {
     await Promise.all([a.finished(), b.finished()])
     expect([a.ended, b.ended]).toEqual([true, true])
   })
+
+  /** Вкладка, которая подключилась и больше не читает: сырой сокет с приостановленным приёмом. */
+  async function stuckTab(base: string, client: Client) {
+    const { port } = new URL(base)
+    const socket = net.connect(Number(port), '127.0.0.1')
+    await new Promise<void>(resolve => socket.once('connect', resolve))
+    socket.write(`GET /api/stream HTTP/1.1\r\nHost: x\r\ncookie: ${client.cookie ?? ''}\r\n\r\n`)
+    socket.pause()
+    return socket
+  }
+
+  /** Шина, которая считает открытые подписки. */
+  function countingBus() {
+    const inner = createEventBus()
+    const state = { active: 0 }
+    const events: EventBus = {
+      publish: inner.publish,
+      close: inner.close,
+      subscribe(userId, subscriber) {
+        state.active++
+        const off = inner.subscribe(userId, subscriber)
+        return () => {
+          state.active--
+          off()
+        }
+      },
+    }
+    return { events, state, inner }
+  }
+
+  const until = async (check: () => boolean, ms = 5000) => {
+    const deadline = Date.now() + ms
+    while (!check() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+  }
+
+  it('вкладка не читает: буфер ограничен, при превышении соединение закрывается (вкладка переподключится сама)', async () => {
+    const { events, state } = countingBus()
+    const { base } = await serve({ events }, 60_000)
+    const { owner } = await people(db())
+    const socket = await stuckTab(base, owner)
+    await until(() => state.active === 1)
+    const me = (await owner.get('/auth/me')).body.id as string
+    const chunk = 'я'.repeat(200_000) // ~400 КБ в кадре
+    // сокет и ядро принимают несколько мегабайт, потом буфер растёт в процессе: 40 кадров — заведомо больше предела
+    for (let i = 0; i < 40; i++) events.publish(me, { type: 'state', data: { chunk } })
+    await until(() => state.active === 0)
+    expect(state.active).toBe(0)
+    expect(MAX_BUFFER_BYTES).toBe(1024 * 1024)
+    socket.destroy()
+  }, 20_000)
+
+  it('app.close() не ждёт вкладку, которая не читает', async () => {
+    const { events, state } = countingBus()
+    const { app, base } = await serve({ events }, 60_000)
+    const { owner } = await people(db())
+    const socket = await stuckTab(base, owner)
+    await until(() => state.active === 1)
+    const me = (await owner.get('/auth/me')).body.id as string
+    for (let i = 0; i < 6; i++) events.publish(me, { type: 'state', data: { chunk: 'я'.repeat(200_000) } })
+    const started = Date.now()
+    await app.close()
+    apps.splice(apps.indexOf(app), 1)
+    expect(Date.now() - started).toBeLessThan(3000)
+    socket.destroy()
+  }, 20_000)
 })
