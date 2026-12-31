@@ -1,6 +1,6 @@
 # web — интерфейс Hoplab
 
-Nuxt 4 + Legato UI (переезд с Nuxt UI 4 идёт по страницам — [docs/design/legato-migration.md](../../docs/design/legato-migration.md): соответствия компонентов, каркас, формы, темы), Pinia, nuxt-open-fetch; работает своим сервером Nuxt (Nitro, Node). **Гибридный рендеринг:** каталог `/recipes` и рецепт `/recipes/[id]` рендерятся на сервере — для поисковиков и превью ссылок (`useSeoMeta`), вошедшему — по его cookie; личное — варка, редактор, настройки, администрирование, `/verify`, `/reset` — приложение в браузере (`routeRules`, `ssr: false`). Что умеет интерфейс — [docs/features.md](../../docs/features.md).
+Nuxt 4 + Legato UI (компоненты `Wl*`; раскладка — Tailwind 4; как устроен интерфейс — [docs/design/legato-migration.md](../../docs/design/legato-migration.md): каркас, формы, окна, темы и токены), Pinia, nuxt-open-fetch; работает своим сервером Nuxt (Nitro, Node). **Гибридный рендеринг:** каталог `/recipes` и рецепт `/recipes/[id]` рендерятся на сервере — для поисковиков и превью ссылок (`useSeoMeta`), вошедшему — по его cookie; личное — варка, редактор, настройки, администрирование, `/verify`, `/reset` — приложение в браузере (`routeRules`, `ssr: false`). Что умеет интерфейс — [docs/features.md](../../docs/features.md).
 
 ## Запуск
 
@@ -44,10 +44,11 @@ pnpm --filter @hoplab/web dev   # http://localhost:3000; /api Nuxt прокси�
 
 ```
 app/
-  app.vue, layouts/default.vue   UApp (пока есть страницы на Nuxt UI), тосты и подтверждения Legato; каркас AppShell
+  app.vue, layouts/default.vue   тосты (WlToast), подтверждения (AppConfirm) и панель входа — до страницы; каркас AppShell
                                  (components/app/Shell.vue, AppSidebar.vue, components/page/*); закрытая страница без
                                  входа → витрина раздела
-  assets/css/main.css, legato/   Tailwind (раскладка), Legato UI (компоненты), тема Hoplab: *.theme.json → `pnpm theme`
+  assets/css/main.css, legato/   Tailwind (раскладка; цвета утилит — токены Legato), стили Legato только используемых
+                                 компонентов (legato/components.css), тема Hoplab: *.theme.json → `pnpm theme`
   error.vue                      страница ошибки: 404 и сбой сервиса, со ссылкой в каталог
   middleware/auth.global.ts      кто вошёл — до первой страницы (на сервере — по cookie); гостя с «/» — в каталог
   plugins/  api.ts               $api и useApi: адрес, cookie входа, 401 → выход

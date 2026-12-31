@@ -8,7 +8,7 @@
 
 - Документация — [docs/](docs/README.md): что умеет ([features](docs/features.md), [scenarios](docs/scenarios.md)), доступы ([access](docs/access.md)), устройство ([architecture](docs/architecture.md), [api](docs/api.md), [data](docs/data.md), [decisions](docs/decisions.md)), работа ([development](docs/development.md), [operations](docs/operations.md)), планы ([roadmap](docs/roadmap.md)).
 - Документация меняется вместе с кодом, в том же изменении: поведение функции — `features.md` и `scenarios.md`, права — `access.md`, API и формат данных — `api.md` и `data.md`, решение «почему так» — `decisions.md`.
-- Монорепа pnpm: `apps/api` — сервис на Fastify + Postgres (Drizzle): API, хаб агентов, поток SSE, фоновые задачи; `apps/web` — Nuxt 4 + Legato UI (гибридный рендеринг: каталог и рецепт — на сервере, личное — в браузере; переезд с Nuxt UI идёт по страницам — [docs/design/legato-migration.md](docs/design/legato-migration.md), новые и переводимые экраны — только на Legato); `packages/core` — расчёты и правила рецепта для браузера и сервера. Вне монорепы: `agent/` — агент у пивоварни на Python (tinytuya, websockets); `deploy/` — сервер. Прежний сервис на Python (`service/`, FastAPI) заменён `apps/api` 31.12.2026 ([план](docs/design/node-migration.md), [решение](docs/decisions.md)) — его код в истории git.
+- Монорепа pnpm: `apps/api` — сервис на Fastify + Postgres (Drizzle): API, хаб агентов, поток SSE, фоновые задачи; `apps/web` — Nuxt 4 + Legato UI, раскладка — Tailwind 4 (гибридный рендеринг: каталог и рецепт — на сервере, личное — в браузере; как устроен интерфейс, подводные камни и стили компонентов — [docs/design/legato-migration.md](docs/design/legato-migration.md)); `packages/core` — расчёты и правила рецепта для браузера и сервера. Вне монорепы: `agent/` — агент у пивоварни на Python (tinytuya, websockets); `deploy/` — сервер. Прежний сервис на Python (`service/`, FastAPI) заменён `apps/api` 31.12.2026 ([план](docs/design/node-migration.md), [решение](docs/decisions.md)) — его код в истории git.
 
 ## Команды
 
@@ -32,9 +32,9 @@ cd agent && pytest
 
 Python (агент) — из `agent/.venv`; без `VITEST_MAX_WORKERS` в окружении (файлы тестов api идут по очереди). На Windows в Git Bash heredoc ломает `\` и тройные кавычки — скрипты писать в файл.
 
-MCP-серверы проекта (`.mcp.json`): **nuxt-ui** — компоненты, пропсы и примеры Nuxt UI; **context7** — актуальная документация библиотек (Nuxt, Fastify, Drizzle, zod, tinytuya…). Перед использованием API библиотеки сверяться с ними, а не с памятью.
+MCP-серверы проекта (`.mcp.json`): **context7** — актуальная документация библиотек (Nuxt, Fastify, Drizzle, zod, tinytuya…). Перед использованием API библиотеки сверяться с ним, а не с памятью; для Legato UI — пакет в `node_modules/legato-ui` (типы `dist/*.d.ts`, `dist/manifest.json` — пропсы, слоты и события компонентов).
 
-Скилы проекта (`.claude/settings.json`, плагины ставятся при первом запуске Claude Code в `hoplab/`): **ui-ux-pro-max** (nextlevelbuilder) — стили, палитры, шрифтовые пары и UX-правила, в том числе для Nuxt UI; **example-skills** (anthropics/skills) — frontend-design, webapp-testing (проверка интерфейса через Playwright), theme-factory, canvas-design, skill-creator и др.; **academy-guide**. Для дизайна и вёрстки — сначала они. Скрипты ui-ux-pro-max, которые ходят в сеть (генерация логотипов и картинок через Gemini и др.), запускать только по просьбе пользователя.
+Скилы проекта (`.claude/settings.json`, плагины ставятся при первом запуске Claude Code в `hoplab/`): **ui-ux-pro-max** (nextlevelbuilder) — стили, палитры, шрифтовые пары и UX-правила; **example-skills** (anthropics/skills) — frontend-design, webapp-testing (проверка интерфейса через Playwright), theme-factory, canvas-design, skill-creator и др.; **academy-guide**. Для дизайна и вёрстки — сначала они. Скрипты ui-ux-pro-max, которые ходят в сеть (генерация логотипов и картинок через Gemini и др.), запускать только по просьбе пользователя.
 
 ## Правила кода
 
