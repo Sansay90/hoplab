@@ -1,5 +1,7 @@
 <script setup lang="ts">
 // Описание рецепта: абзацы — через пустую строку. Длинное свёрнуто до нескольких строк с «Читать полностью».
+import { WlButton } from 'legato-ui'
+
 const props = defineProps<{ text: string }>()
 
 const paragraphs = computed(() => props.text.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean))
@@ -23,15 +25,9 @@ watch(() => props.text, () => { open.value = false })
     >
       <p v-for="(p, i) in paragraphs" :key="i" class="whitespace-pre-line">{{ p }}</p>
     </div>
-    <UButton
-      v-if="overflowing"
-      :label="open ? 'Свернуть' : 'Читать полностью'"
-      :trailing-icon="open ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-      color="neutral"
-      variant="link"
-      size="sm"
-      class="mt-1 px-0"
-      @click="open = !open"
-    />
+    <WlButton v-if="overflowing" variant="link" icon-position="end" class="mt-1" @click="open = !open">
+      {{ open ? 'Свернуть' : 'Читать полностью' }}
+      <template #icon><Icon :name="open ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-5" /></template>
+    </WlButton>
   </div>
 </template>

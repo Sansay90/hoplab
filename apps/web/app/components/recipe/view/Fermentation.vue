@@ -22,12 +22,12 @@ const estimated = computed(() => props.items.some(s => (s.until ?? 'days') !== '
       </li>
     </ul>
     <div v-if="dryHops.length" class="mt-4 space-y-2 rounded-lg bg-elevated/50 p-4">
-      <div class="text-xs font-medium tracking-wider text-dimmed uppercase">Сухое охмеление</div>
+      <div class="text-sm font-medium tracking-wider text-muted uppercase">Сухое охмеление</div>
       <div v-for="g in dryHops" :key="`${g.gravity}|${g.day}`" class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-4">
         <span class="num w-44 shrink-0 text-sm text-muted">{{ dryHopWhen(g, prefs.gravityUnit) }}</span>
         <div class="flex flex-wrap gap-x-4 gap-y-1">
           <span v-for="(item, k) in g.items" :key="k" class="inline-flex items-center gap-1.5 text-sm">
-            <UIcon name="i-lucide-hop" class="size-4 text-success" />
+            <Icon name="i-lucide-hop" class="size-4 text-success" />
             <span class="text-highlighted">{{ item }}</span>
           </span>
         </div>

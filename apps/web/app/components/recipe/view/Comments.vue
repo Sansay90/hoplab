@@ -3,6 +3,7 @@
 // Ответ на ответ встаёт в ту же ветку — так решает и сервис. Пришли из уведомления (#c-<id>) — комментарий
 // прокручивается на виду и подсвечен.
 import type { Comment } from '~/types'
+import { WlButton, WlCard, WlTextarea } from 'legato-ui'
 
 const props = defineProps<{ recipeId: string }>()
 const auth = useAuthStore()
@@ -84,8 +85,8 @@ async function del(c: Comment) {
 </script>
 
 <template>
-  <UCard>
-    <template #header>
+  <WlCard>
+    <template #title>
       <div class="flex items-baseline gap-2">
         <h2 class="text-2xl font-semibold text-highlighted">Обсуждение</h2>
         <span v-if="count" class="text-lg text-muted">{{ count }}</span>
@@ -93,22 +94,28 @@ async function del(c: Comment) {
     </template>
 
     <form v-if="auth.user" class="space-y-2" @submit.prevent="submit">
-      <UTextarea
+      <WlTextarea
         v-model="text"
-        autoresize
+        auto-resize
         :rows="2"
-        :maxrows="12"
-        size="lg"
+        :max-rows="12"
         placeholder="Спросите автора или расскажите, как сварили"
+        aria-label="Комментарий"
         class="w-full"
       />
       <div class="flex justify-end">
-        <UButton type="submit" label="Отправить" icon="i-lucide-send" size="lg" :loading="sending && !replyTo" :disabled="!text.trim()" />
+        <WlButton type="submit" variant="primary" size="lg" :loading="sending && !replyTo" :disabled="!text.trim()">
+          <template #icon><Icon name="i-lucide-send" class="size-5" /></template>
+          Отправить
+        </WlButton>
       </div>
     </form>
     <div v-else class="flex flex-wrap items-center gap-3">
       <span class="text-base text-muted">Чтобы написать, войдите.</span>
-      <UButton label="Войти" icon="i-lucide-log-in" variant="soft" size="lg" @click="drawer.show('login')" />
+      <WlButton variant="soft" size="lg" @click="drawer.show('login')">
+        <template #icon><Icon name="i-lucide-log-in" class="size-5" /></template>
+        Войти
+      </WlButton>
     </div>
 
     <div v-if="threads.length" class="mt-6 divide-y divide-default">
@@ -133,15 +140,18 @@ async function del(c: Comment) {
             @remove="del(r)"
           />
           <form v-if="replyTo === t.comment.id" class="space-y-2" @submit.prevent="submitReply(t.comment.id)">
-            <UTextarea v-model="replyText" autoresize :rows="2" :maxrows="12" size="lg" placeholder="Ваш ответ" class="w-full" autofocus />
+            <WlTextarea v-model="replyText" auto-resize :rows="2" :max-rows="12" placeholder="Ваш ответ" aria-label="Ответ" class="w-full" autofocus />
             <div class="flex gap-2">
-              <UButton type="submit" label="Ответить" icon="i-lucide-send" :loading="sending" :disabled="!replyText.trim()" />
-              <UButton label="Отмена" color="neutral" variant="ghost" @click="replyTo = null" />
+              <WlButton type="submit" variant="primary" :loading="sending" :disabled="!replyText.trim()">
+                <template #icon><Icon name="i-lucide-send" class="size-5" /></template>
+                Ответить
+              </WlButton>
+              <WlButton variant="ghost" @click="replyTo = null">Отмена</WlButton>
             </div>
           </form>
         </div>
       </div>
     </div>
     <p v-else-if="status === 'success'" class="mt-5 text-base text-muted">Пока никто не написал.</p>
-  </UCard>
+  </WlCard>
 </template>

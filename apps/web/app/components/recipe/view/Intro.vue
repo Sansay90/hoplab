@@ -5,6 +5,7 @@
 import type { RecipeDetail } from '~/types'
 import { NuxtLink } from '#components'
 import { plural } from '@hoplab/core'
+import { WlButton, WlCard } from 'legato-ui'
 
 const props = defineProps<{ recipe: RecipeDetail; recipeId: string; ebc?: number | null }>()
 
@@ -23,7 +24,7 @@ const brewsLabel = computed(() => {
 </script>
 
 <template>
-  <UCard :ui="{ body: 'p-5 sm:p-6' }">
+  <WlCard>
     <div class="flex items-center gap-4">
       <RecipeGlass :ebc="ebc" :style-code="recipe.style?.code" class="h-20" />
       <div class="min-w-0">
@@ -36,31 +37,34 @@ const brewsLabel = computed(() => {
 
     <div class="mt-5 flex flex-wrap items-center gap-2 border-t border-default pt-4">
       <!-- за свой рецепт не голосуют — кнопки показывают счёт -->
-      <UButton
-        icon="i-lucide-thumbs-up"
-        :label="String(meta.likes)"
-        :color="meta.vote === 1 ? 'primary' : 'neutral'"
-        :variant="meta.vote === 1 ? 'soft' : 'outline'"
+      <WlButton
+        :variant="meta.vote === 1 ? 'soft' : 'secondary'"
         size="lg"
         :disabled="meta.mine"
         :aria-pressed="meta.vote === 1"
         aria-label="Нравится"
         @click="vote(recipeId, meta, 1)"
-      />
-      <UButton
-        icon="i-lucide-thumbs-down"
-        :label="String(meta.dislikes)"
-        :color="meta.vote === -1 ? 'primary' : 'neutral'"
-        :variant="meta.vote === -1 ? 'soft' : 'outline'"
+      >
+        <template #icon><Icon name="i-lucide-thumbs-up" class="size-5" /></template>
+        <span class="num">{{ meta.likes }}</span>
+      </WlButton>
+      <WlButton
+        :variant="meta.vote === -1 ? 'soft' : 'secondary'"
         size="lg"
         :disabled="meta.mine"
         :aria-pressed="meta.vote === -1"
         aria-label="Не нравится"
         @click="vote(recipeId, meta, -1)"
-      />
-      <UButton icon="i-lucide-message-circle" :label="commentsLabel" color="neutral" variant="ghost" size="lg" to="#comments" />
+      >
+        <template #icon><Icon name="i-lucide-thumbs-down" class="size-5" /></template>
+        <span class="num">{{ meta.dislikes }}</span>
+      </WlButton>
+      <WlButton variant="ghost" size="lg" to="#comments">
+        <template #icon><Icon name="i-lucide-message-circle" class="size-5" /></template>
+        {{ commentsLabel }}
+      </WlButton>
       <span class="flex items-center gap-1.5 px-2 text-base text-muted">
-        <UIcon name="i-lucide-beer" class="size-5" />{{ brewsLabel }}
+        <Icon name="i-lucide-beer" class="size-5" />{{ brewsLabel }}
       </span>
       <component
         :is="meta.author.name ? NuxtLink : 'div'"
@@ -73,5 +77,5 @@ const brewsLabel = computed(() => {
         <span class="truncate">автор <span class="font-medium text-highlighted">{{ brewerName(meta.author) }}</span></span>
       </component>
     </div>
-  </UCard>
+  </WlCard>
 </template>

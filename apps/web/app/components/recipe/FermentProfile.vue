@@ -117,7 +117,7 @@ const tip = computed(() => {
     <ChartTip v-if="tip" :place="tip">
       <div class="num mb-1.5 text-muted">{{ tip.when }}</div>
       <div v-for="(item, k) in tip.items" :key="k" class="flex items-center gap-2 py-0.5">
-        <UIcon name="i-lucide-hop" class="size-4 shrink-0 text-success" />
+        <Icon name="i-lucide-hop" class="size-4 shrink-0 text-success" />
         <span class="font-medium text-highlighted">{{ item }}</span>
       </div>
     </ChartTip>

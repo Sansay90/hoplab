@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { calcRecipe, waterVolumes } from '@hoplab/core'
+import { WlCard, WlIconButton, WlSpinner } from 'legato-ui'
 // Рецепт: свой или опубликованный. Рендерится на сервере — для превью ссылок и поисковиков; вошедшему — по его cookie.
 // Разделы — components/recipe/view/, действия в шапке — view/Actions.vue.
 const route = useRoute()
@@ -36,21 +37,21 @@ useSeoMeta({
 </script>
 
 <template>
-  <UDashboardPanel id="recipe">
+  <PagePanel id="recipe">
     <template #header>
-      <UDashboardNavbar :title="recipe?.name ?? 'Рецепт'">
+      <PageNavbar :title="recipe?.name ?? 'Рецепт'">
         <template #leading>
-          <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" to="/recipes" aria-label="К рецептам" />
+          <WlIconButton icon="i-lucide-arrow-left" to="/recipes" aria-label="К рецептам" />
         </template>
         <template v-if="recipe" #right>
           <RecipeViewActions :recipe="recipe" :recipe-id="id" />
         </template>
-      </UDashboardNavbar>
+      </PageNavbar>
     </template>
 
     <template #body>
       <div v-if="!recipe" class="m-auto">
-        <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-muted" />
+        <WlSpinner size="lg" />
       </div>
 
       <div v-else class="mx-auto grid w-full max-w-7xl gap-6 pb-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -68,15 +69,15 @@ useSeoMeta({
         </div>
 
         <aside class="space-y-4 xl:sticky xl:top-0 xl:self-start">
-          <UCard :ui="{ body: 'p-5 sm:p-5' }">
-            <div class="mb-4 text-xs font-medium uppercase tracking-wider text-dimmed">Стиль</div>
+          <WlCard>
+            <template #title><span class="text-sm font-medium tracking-wider text-muted uppercase">Стиль</span></template>
             <RecipeStyleRanges :bjcp="style" :custom="!!recipe.style && !recipe.style.code" :og="calc?.og" :fg="calc?.fg" :abv="calc?.abv" :ibu="calc?.ibu" :ebc="calc?.ebc" />
-          </UCard>
+          </WlCard>
           <RecipeViewBatch :recipe="recipe" />
           <!-- свои варки по рецепту — каждому вошедшему: и автору, и тому, кто варит по чужому -->
           <RecipeViewBrews v-if="auth.user" :recipe-id="id" :recipe="recipe" />
         </aside>
       </div>
     </template>
-  </UDashboardPanel>
+  </PagePanel>
 </template>

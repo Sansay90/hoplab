@@ -35,7 +35,7 @@ const ratio = (p: Ions | null) => {
             {{ a.agent === 'other' ? a.name || 'Другое' : WATER_AGENTS[a.agent].label }}
             <span v-if="WATER_AGENTS[a.agent].formula" class="text-sm text-muted">{{ WATER_AGENTS[a.agent].formula }}</span>
           </div>
-          <div class="text-xs text-muted">{{ TARGET[a.target ?? 'mash'] }}<template v-if="additionEffect(water, volumes, i)">{{ SEP }}{{ additionEffect(water, volumes, i) }}</template></div>
+          <div class="text-sm text-muted">{{ TARGET[a.target ?? 'mash'] }}<template v-if="additionEffect(water, volumes, i)">{{ SEP }}{{ additionEffect(water, volumes, i) }}</template></div>
         </div>
         <span class="num text-right text-highlighted">{{ waterAmount(a.agent, a.amount) ?? '' }}</span>
       </li>
@@ -43,7 +43,7 @@ const ratio = (p: Ions | null) => {
 
     <table v-if="rows.length" class="num w-full text-sm" :class="{ 'mt-4': water.additions?.length }">
       <thead>
-        <tr class="text-xs text-dimmed">
+        <tr class="text-sm text-muted">
           <th class="pb-1 text-left font-normal">мг/л</th>
           <th v-for="ion in IONS" :key="ion" class="pb-1 text-right font-normal">{{ ION_LABELS[ion] }}</th>
           <th class="pb-1 text-right font-normal">Cl : SO₄</th>
