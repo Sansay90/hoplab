@@ -8,7 +8,8 @@ const use = defineModel<U>('use', { required: true })
 const minutes = defineModel<number | null>('minutes', { default: null })
 const day = defineModel<number | null>('day', { default: null })
 const gravity = defineModel<number | null | undefined>('gravity', { default: null })
-const props = defineProps<{ items: { label: string; value: U }[] }>()
+// selectClass — ширина выбора в строке таблицы: фиксированная, чтобы свободное место уходило названию
+const props = defineProps<{ items: { label: string; value: U }[]; selectClass?: string }>()
 // WlSelect не выводит тип значения из обобщённого U — работаем со строками
 const options = computed(() => props.items as { label: string; value: string }[])
 
@@ -24,7 +25,7 @@ function setUse(v: string | null) {
 
 <template>
   <div class="flex min-w-0 gap-1.5">
-    <WlSelect :model-value="use as string" :options="options" option-label="label" option-value="value" size="sm" class="min-w-0 flex-1" aria-label="Когда" @update:model-value="setUse" />
+    <WlSelect :model-value="use as string" :options="options" option-label="label" option-value="value" size="sm" class="min-w-0 flex-1" :class="selectClass" aria-label="Когда" @update:model-value="setUse" />
     <AppNumberInput
       v-if="use === 'boil' || use === 'whirlpool'"
       v-model="minutes"
