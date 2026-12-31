@@ -3,7 +3,8 @@
    порядок — как в base.css (правила одного слоя wl.components перебивают друг друга по порядку), без повторов.
    Используются: button, card, field, field-group, icon-button, tag, input, password-input, textarea, select, alert,
    empty, menu, switch, radio-group, segmented, slider, dialog, confirm-dialog, drawer, popover, tooltip, toast,
-   spinner, skeleton, progress, divider, sidebar, nav-item, navigation-menu, link, icon.
+   spinner, skeleton, progress, divider, sidebar, nav-item, link, icon. Из вложенных убраны стили компонентов, которых
+   в интерфейсе нет и чьи правила ничего, кроме них, не задевают: stat-card (тянет card), date-picker (тянет select).
    Взяли новый компонент — добавьте строки его styles/components/<имя>.css сюда, на их место по base.css
    (иначе он придёт без стилей); docs/design/legato-migration.md, «Стили». */
 @import "legato-ui/styles/components/core/button.css";
@@ -36,8 +37,6 @@
 @import "legato-ui/styles/components/core/password-input.css";
 @import "legato-ui/styles/components/core/slider.css";
 @import "legato-ui/styles/components/core/field.css";
-@import "legato-ui/styles/components/core/stat-card.css";
-@import "legato-ui/styles/components/core/date-picker.css";
 @import "legato-ui/styles/components/core/sidebar.css";
 @import "legato-ui/styles/components/core/scroll-regions.css";
 @import "legato-ui/styles/components/core/overlay-motion.css";
@@ -58,4 +57,3 @@
 @import "legato-ui/styles/tokens.css";
 @import "legato-ui/styles/components/listbox-virtual.css";
 @import "legato-ui/styles/components/field-group.css";
-@import "legato-ui/styles/components/core/navigation-menu.css";
