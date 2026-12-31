@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { fmtMinutes, SEP } from '@hoplab/core'
+import { WlCard, WlProgress, WlTag } from 'legato-ui'
 
 const brewery = useBreweryStore()
 
@@ -48,16 +49,12 @@ const stats = computed(() => {
 </script>
 
 <template>
-  <UCard :ui="{ body: 'p-5 sm:p-6' }">
+  <WlCard class="min-w-0" :pt="{ content: { class: 'sm:p-6' } }">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <UBadge
-        :color="brewery.status.tone"
-        variant="subtle"
-        size="lg"
-        :icon="brewery.status.icon"
-        :label="brewery.status.label"
-        :ui="{ leadingIcon: brewery.status.live ? 'soft-pulse' : '' }"
-      />
+      <WlTag :tone="toneOf(brewery.status.tone)" size="lg" class="text-sm">
+        <template #icon><Icon :name="brewery.status.icon" class="size-5" :class="brewery.status.live && 'soft-pulse'" /></template>
+        {{ brewery.status.label }}
+      </WlTag>
       <span class="truncate text-sm font-medium text-muted">{{ stepLabel }}</span>
     </div>
 
@@ -70,25 +67,26 @@ const stats = computed(() => {
       </div>
       <div v-if="brewery.snapshot && !brewery.online" class="pb-2 text-sm text-muted">последнее значение</div>
       <div v-else-if="brewery.snapshot?.stepTarget != null" class="num flex items-center gap-2 pb-2 text-2xl text-muted">
-        <UIcon name="i-lucide-arrow-right" class="size-6" />
+        <Icon name="i-lucide-arrow-right" class="size-6" />
         {{ fmtTemp(brewery.snapshot.stepTarget) }} °C
       </div>
     </div>
 
-    <UProgress
+    <WlProgress
       v-if="brewery.progress != null"
-      :model-value="Math.round(brewery.progress * 100)"
-      :color="brewery.phase.heating ? 'primary' : 'success'"
-      size="md"
-      class="mt-6"
+      :value="Math.round(brewery.progress * 100)"
+      :tone="brewery.phase.heating ? 'accent' : 'success'"
+      aria-label="Ход шага"
+      class="mt-6 max-w-none"
     />
 
     <div class="mt-6 grid grid-cols-2 gap-4 border-t border-default pt-5 sm:grid-cols-4">
-      <div v-for="s in stats" :key="s.label" class="min-w-0">
-        <div class="text-xs font-medium uppercase tracking-wider text-dimmed">{{ s.label }}</div>
+      <!-- подпись в две строки не сдвигает значения соседей: строки ячеек — общей сеткой (subgrid) -->
+      <div v-for="s in stats" :key="s.label" class="row-span-3 grid min-w-0 grid-rows-subgrid gap-0">
+        <div class="self-end text-sm leading-tight font-medium text-muted">{{ s.label }}</div>
         <div class="num mt-1 truncate text-2xl font-semibold text-highlighted">{{ s.value }}</div>
-        <div class="truncate text-xs text-muted">{{ s.hint }}&nbsp;</div>
+        <div class="text-sm leading-tight text-muted">{{ s.hint }}&nbsp;</div>
       </div>
     </div>
-  </UCard>
+  </WlCard>
 </template>

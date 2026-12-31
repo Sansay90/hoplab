@@ -3,6 +3,7 @@
 // при наведении — время, температура, цель.
 import uPlot from 'uplot'
 import type { HistoryPoint } from '~/types'
+import { WlCard } from 'legato-ui'
 
 const props = defineProps<{ points: HistoryPoint[] }>()
 const colorMode = useColorMode()
@@ -83,10 +84,10 @@ watch(() => colorMode.value, () => nextTick(build))
 </script>
 
 <template>
-  <UCard :ui="{ body: 'p-5 sm:p-6' }">
+  <WlCard class="min-w-0" :pt="{ content: { class: 'sm:p-6' } }">
     <div class="flex flex-wrap items-center gap-2">
-      <div class="text-xs font-medium uppercase tracking-wider text-dimmed">Температура</div>
-      <span class="flex items-center gap-1.5 text-xs text-muted">
+      <div class="text-sm font-medium uppercase tracking-wider text-muted">Температура</div>
+      <span class="flex items-center gap-1.5 text-sm text-muted">
         <span class="inline-block h-0.5 w-4 rounded bg-primary" /> факт
         <span class="ml-2 inline-block w-4 border-t border-dashed border-muted" /> цель
       </span>
@@ -95,7 +96,7 @@ watch(() => colorMode.value, () => nextTick(build))
       <div ref="plot" class="w-full" />
       <div
         v-show="tip.show"
-        class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+12px)] whitespace-nowrap rounded-lg bg-elevated px-3 py-2 text-xs shadow-lg ring ring-default"
+        class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+12px)] whitespace-nowrap rounded-lg bg-elevated px-3 py-2 text-sm shadow-lg ring ring-default"
         :style="{ left: `${tip.left}px`, top: `${tip.top}px` }"
       >
         <div class="num text-base font-semibold text-highlighted">{{ tip.temp }}</div>
@@ -103,5 +104,5 @@ watch(() => colorMode.value, () => nextTick(build))
         <div v-if="tip.target" class="num text-dimmed">{{ tip.target }}</div>
       </div>
     </div>
-  </UCard>
+  </WlCard>
 </template>

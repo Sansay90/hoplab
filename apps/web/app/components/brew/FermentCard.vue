@@ -10,6 +10,7 @@
 // её нет — от дня варки. Нет ни плана, ни замеров — карточки нет.
 import type { BrewDetail } from '~/types'
 import { fermentAdvice, fermentCalm, fermentFinal, fermentPlan, fmtGravity, fmtNumber, lastMeasures, plural } from '@hoplab/core'
+import { WlAlert, WlButton, WlCard, WlProgress } from 'legato-ui'
 
 const props = defineProps<{ brew: BrewDetail }>()
 const emit = defineEmits<{ changed: []; stage: [index: number] }>()
@@ -80,15 +81,15 @@ const stuckText = computed(() => {
 </script>
 
 <template>
-  <UCard v-if="shown" :ui="{ body: 'p-5 sm:p-6' }">
-    <template #header>
+  <WlCard v-if="shown" class="min-w-0" :pt="{ caption: { class: 'sm:px-6 sm:pt-6' }, content: { class: 'sm:px-6 sm:pb-6' } }">
+    <template #title>
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 class="text-xl font-semibold text-highlighted">Брожение</h2>
-        <span class="num text-base text-toned">{{ headline }}</span>
+        <span class="num text-base font-normal text-toned">{{ headline }}</span>
       </div>
     </template>
 
-    <UProgress v-if="progress != null && plan.stages.length" :model-value="progress" size="sm" class="mb-5" />
+    <WlProgress v-if="progress != null && plan.stages.length" :value="progress" thin aria-label="Брожение по плану" class="mb-5 max-w-none" />
 
     <div v-if="!plan.closed" class="mb-5 flex flex-wrap items-end gap-x-6 gap-y-3">
       <span class="pb-2.5 text-sm font-medium text-highlighted">Сегодня</span>
@@ -97,35 +98,26 @@ const stuckText = computed(() => {
       <BrewDayMeasureInput v-if="final" :brew-id="brew.id" kind="fg" :last="measures.get('fg')" fresh @saved="emit('changed')" />
     </div>
 
-    <UAlert
-      v-if="stuck"
-      icon="i-lucide-triangle-alert"
-      color="warning"
-      variant="subtle"
-      title="Похоже, брожение застряло"
-      :description="stuckText"
-      class="mb-5"
-    />
-    <UAlert
-      v-else-if="adviceView"
-      icon="i-lucide-bell-ring"
-      color="primary"
-      variant="subtle"
-      :title="adviceView.title"
-      :description="adviceView.text"
-      :actions="adviceNext ? [{ label: `Начать «${adviceNext.name}»`, icon: 'i-lucide-arrow-right', onClick: () => emit('stage', advice!.stage + 1) }] : []"
-      class="mb-5"
-    />
-    <UAlert
-      v-else-if="calm"
-      icon="i-lucide-circle-check"
-      color="success"
-      variant="subtle"
-      title="Похоже, брожение закончилось"
-      :description="`Плотность ${fmtGravity(calm.value, prefs.gravityUnit)} не меняется ${calmDays} ${plural(calmDays, 'сутки', 'суток', 'суток')}.${nextStage ? '' : ' Можно разливать.'}`"
-      :actions="nextStage ? [{ label: `Начать «${nextStage.name}»`, icon: 'i-lucide-arrow-right', onClick: () => emit('stage', plan.next!) }] : []"
-      class="mb-5"
-    />
+    <!-- кнопка в подсказке переносит длинное название этапа: на телефоне иначе вылезает за край -->
+    <WlAlert v-if="stuck" tone="warning" title="Похоже, брожение застряло" class="mb-5">{{ stuckText }}</WlAlert>
+    <WlAlert v-else-if="adviceView" tone="accent" :title="adviceView.title" class="mb-5">
+      {{ adviceView.text }}
+      <template v-if="adviceNext" #action>
+        <WlButton variant="primary" class="h-auto min-h-11 max-w-full py-2 text-left whitespace-normal" @click="emit('stage', advice!.stage + 1)">
+          <template #icon><Icon name="i-lucide-arrow-right" class="size-5" /></template>
+          Начать «{{ adviceNext.name }}»
+        </WlButton>
+      </template>
+    </WlAlert>
+    <WlAlert v-else-if="calm" tone="success" title="Похоже, брожение закончилось" class="mb-5">
+      Плотность {{ fmtGravity(calm.value, prefs.gravityUnit) }} не меняется {{ calmDays }} {{ plural(calmDays, 'сутки', 'суток', 'суток') }}.{{ nextStage ? '' : ' Можно разливать.' }}
+      <template v-if="nextStage" #action>
+        <WlButton variant="primary" tone="success" class="h-auto min-h-11 max-w-full py-2 text-left whitespace-normal" @click="emit('stage', plan.next!)">
+          <template #icon><Icon name="i-lucide-arrow-right" class="size-5" /></template>
+          Начать «{{ nextStage.name }}»
+        </WlButton>
+      </template>
+    </WlAlert>
 
     <BrewFermentGraph
       :entries="brew.entries"
@@ -139,5 +131,5 @@ const stuckText = computed(() => {
       :dumped-at="brew.dumpedAt"
       class="mt-2"
     />
-  </UCard>
+  </WlCard>
 </template>

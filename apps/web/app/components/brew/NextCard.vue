@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { ButtonProps } from '@nuxt/ui'
+import type { WlButtonVariant, WlTone } from 'legato-ui'
 import type { NextActionId, Tone } from '~/utils/brew'
+import { WlButton, WlCard, WlTooltip } from 'legato-ui'
 
 // brewId — карточка на странице партии: «Запустить рецепт» запускает программу именно этой партии
 const props = defineProps<{ brewId?: string }>()
@@ -44,24 +45,37 @@ async function startRecipe() {
   if (ok) await exec(() => brewery.startRecipe(props.brewId), 'Рецепт запущен')
 }
 
+interface Action {
+  label: string
+  icon: string
+  variant?: WlButtonVariant
+  tone?: WlTone
+  size?: 'md' | 'lg'
+  to?: string
+  onClick?: () => void
+  tooltip?: string
+}
+
 /** Как выглядит и что делает каждое действие, которое может предложить «Дальше». */
-const ACTIONS: Record<NextActionId, ButtonProps & { onClick?: () => void; tooltip?: string }> = {
-  startRecipe: { label: 'Запустить рецепт', icon: 'i-lucide-play', size: 'xl', onClick: startRecipe },
-  resume: { label: 'Продолжить', icon: 'i-lucide-play', size: 'xl', onClick: () => exec(brewery.start) },
-  chooseRecipe: { label: 'Выбрать рецепт', icon: 'i-lucide-book-open', size: 'lg', to: '/recipes' },
-  pause: { label: 'Пауза', icon: 'i-lucide-pause', color: 'neutral', variant: 'outline', onClick: () => exec(brewery.pause) },
+const ACTIONS: Record<NextActionId, Action> = {
+  startRecipe: { label: 'Запустить рецепт', icon: 'i-lucide-play', variant: 'primary', size: 'lg', onClick: startRecipe },
+  resume: { label: 'Продолжить', icon: 'i-lucide-play', variant: 'primary', size: 'lg', onClick: () => exec(brewery.start) },
+  chooseRecipe: { label: 'Выбрать рецепт', icon: 'i-lucide-book-open', variant: 'primary', size: 'lg', to: '/recipes' },
+  pause: { label: 'Пауза', icon: 'i-lucide-pause', variant: 'secondary', onClick: () => exec(brewery.pause) },
   ackAddition: {
     label: 'Заложил',
     icon: 'i-lucide-check',
-    color: 'warning',
-    size: 'xl',
+    variant: 'primary',
+    tone: 'warning',
+    size: 'lg',
     onClick: () => (a.value.addition != null ? exec(() => brewery.ackAddition(a.value.addition!)) : undefined),
   },
   confirmAlert: {
     label: 'Подтвердить',
     icon: 'i-lucide-check',
-    color: 'warning',
-    size: 'xl',
+    variant: 'primary',
+    tone: 'warning',
+    size: 'lg',
     onClick: () => exec(brewery.confirmAlert, 'Подтверждено'),
   },
 }
@@ -73,16 +87,16 @@ const buttons = computed(() => a.value.actions.map((id) => {
 </script>
 
 <template>
-  <UCard
-    class="h-full"
+  <WlCard
+    class="flex h-full min-w-0 flex-col"
     :class="a.attention ? 'ring-2 ring-warning' : ''"
-    :ui="{ body: 'p-5 sm:p-6 flex h-full flex-col' }"
+    :pt="{ body: { class: 'flex flex-1 flex-col' }, content: { class: 'flex flex-1 flex-col sm:p-6' } }"
   >
-    <div class="text-xs font-medium uppercase tracking-wider text-dimmed">Дальше</div>
+    <div class="text-sm font-medium uppercase tracking-wider text-muted">Дальше</div>
 
     <div class="mt-4 flex items-start gap-4">
       <div class="grid size-14 shrink-0 place-items-center rounded-2xl" :class="toneBox[a.tone]">
-        <UIcon :name="a.icon" class="size-7" :class="{ 'soft-pulse': a.attention, 'animate-spin': a.kind === 'wait' }" />
+        <Icon :name="a.icon" class="size-7" :class="{ 'soft-pulse': a.attention, 'animate-spin': a.kind === 'wait' }" />
       </div>
       <div class="min-w-0">
         <div class="text-xl font-semibold leading-snug text-highlighted">{{ a.title }}</div>
@@ -100,11 +114,27 @@ const buttons = computed(() => a.value.actions.map((id) => {
     </div>
 
     <div v-if="buttons.length" class="mt-auto flex flex-wrap items-center gap-2 pt-6">
-      <template v-for="{ id, tooltip, ...b } in buttons" :key="id">
-        <UTooltip :text="tooltip" :disabled="!tooltip">
-          <UButton v-bind="b" :loading="pending && pressed === id" :disabled="!brewery.online && id !== 'chooseRecipe'" />
-        </UTooltip>
+      <template v-for="b in buttons" :key="b.id">
+        <WlTooltip :content="b.tooltip" :disabled="!b.tooltip">
+          <!-- ссылка («Выбрать рецепт») и действие — разные кнопки: у ссылки нет click и loading -->
+          <WlButton v-if="b.to" :to="b.to" :variant="b.variant" :tone="b.tone" :size="b.size">
+            <template #icon><Icon :name="b.icon" class="size-5" /></template>
+            {{ b.label }}
+          </WlButton>
+          <WlButton
+            v-else
+            :variant="b.variant"
+            :tone="b.tone"
+            :size="b.size"
+            :loading="pending && pressed === b.id"
+            :disabled="!brewery.online"
+            @click="b.onClick?.()"
+          >
+            <template #icon><Icon :name="b.icon" class="size-5" /></template>
+            {{ b.label }}
+          </WlButton>
+        </WlTooltip>
       </template>
     </div>
-  </UCard>
+  </WlCard>
 </template>
