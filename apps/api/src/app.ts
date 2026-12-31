@@ -14,6 +14,7 @@ import {
 import type { ZodTypeProvider } from 'fastify-type-provider-zod'
 import type { Config } from './config'
 import type { Deps } from './deps'
+import { adminRoutes, authRoutes, brewerRoutes, installSession } from './auth'
 import { AppError } from './errors'
 import { healthRoutes } from './health'
 
@@ -78,6 +79,8 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
     const json = jsonProblem(error)
     if (json) return reply.code(422).send({ detail: json })
     const status = error.statusCode ?? 500
+    // встроенный отказ Fastify по размеру тела — английский текст; разделы с лимитом ставят свой (AppError)
+    if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send({ detail: 'тело запроса слишком большое' })
     if (status < 500) return reply.code(status).send({ detail: error.message })
     // как у FastAPI: тело — простой текст, без detail (интерфейс покажет «Сервис ответил ошибкой 500»)
     request.log.error(error)
@@ -100,6 +103,9 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
     return reply.code(403).send({ detail: FOREIGN_SITE })
   })
 
+  // кто спрашивает: cookie входа → request.viewer (после проверки источника запроса)
+  await installSession(app, deps)
+
   // OpenAPI и страница документации — по тем же адресам, что у FastAPI: /docs и /openapi.json
   await app.register(swagger, {
     openapi: { info: { title: 'Hoplab', version: '0.4' } },
@@ -110,6 +116,9 @@ export async function buildApp(deps: Deps, options: BuildOptions = {}) {
 
   // разделы
   await app.register(healthRoutes, { prefix: '/api' })
+  await app.register(authRoutes, { prefix: '/api' })
+  await app.register(adminRoutes, { prefix: '/api' })
+  await app.register(brewerRoutes, { prefix: '/api' })
 
   return app
 }
