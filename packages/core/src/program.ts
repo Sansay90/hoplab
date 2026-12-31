@@ -16,6 +16,12 @@ export interface Limits {
   wattsStep?: number | null
 }
 
+/** Ограничения пивоварни, пока она ни разу не подключалась (и гостю): Easy Brew, пока единственная модель
+ *  (service/app/brewery/hub.py, DEFAULT_LIMITS; agent/recipe.py). Один источник для сервиса и интерфейса. */
+export const DEFAULT_LIMITS = Object.freeze({
+  maxSteps: 9, maxAdditions: 9, minTemp: 20, maxTemp: 100, boilTemp: 100.1, minWatts: 100, maxWatts: null, wattsStep: 100,
+}) satisfies Limits
+
 /** Мощность ТЭНа на шагах программы прошлой партии: по паузам, кипячению и нагреву до первой паузы. */
 export interface ProgramWatts {
   mash: number[]

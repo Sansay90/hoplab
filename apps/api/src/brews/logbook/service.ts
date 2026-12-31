@@ -18,10 +18,11 @@ import type { Deps } from '../../deps'
 import { controlledDevice, mainEquipment, ownEquipment } from '../../equipment'
 import { Conflict, Invalid, NotFound } from '../../errors'
 import { parseId } from '../../ids'
-import { DEFAULT_LIMITS, dropNulls, recipeForBrew } from '../../recipes'
+import { limitsOf } from '../../brewery'
+import { dropNulls, recipeForBrew } from '../../recipes'
 import * as q from './queries'
 import type { BrewPatch, BrewRow, BrewSummaryRow, EntryRow } from './queries'
-import { brewPlanSchema, deviceRecipeSchema, storedLimitsSchema } from './schemas'
+import { brewPlanSchema, deviceRecipeSchema } from './schemas'
 import type { BrewDetail, BrewIn, BrewPlanView, BrewSummary, EntryEdit, EntryIn, EntryOut, ListQuery } from './schemas'
 
 type Store = Pick<Deps, 'db'>
@@ -160,9 +161,7 @@ export async function brewReadings(deps: Store, viewer: Viewer, bid: string): Pr
 
 /** Ограничения пивоварни пользователя: сохранённые у устройства, которым управляет сайт; нет — по умолчанию. */
 async function brewLimits(deps: Store, userId: string): Promise<Limits> {
-  const device = await controlledDevice(deps, userId)
-  const stored = storedLimitsSchema.safeParse(device ? await q.deviceLimits(deps.db, device) : null)
-  return stored.success ? { ...DEFAULT_LIMITS, ...stored.data } : DEFAULT_LIMITS
+  return limitsOf(deps, await controlledDevice(deps, userId))
 }
 
 /** «Сварить»: новая партия по рецепту, который виден, на указанном своём или основном оборудовании — только на

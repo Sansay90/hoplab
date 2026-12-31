@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { buildApp } from '../src/app'
+import { createHub } from '../src/brewery'
 import { loadConfig } from '../src/config'
 import { createDb } from '../src/db'
 import { createAuthLimits } from '../src/throttle'
@@ -34,10 +35,10 @@ export type TestApp = Awaited<ReturnType<typeof makeApp>>
 export async function makeApp(
   env: Record<string, string> = {},
   db = createDb('postgresql://hoplab@127.0.0.1:1/none'),
-  extra: Partial<Pick<Deps, 'mailer' | 'limits'>> = {},
+  extra: Partial<Pick<Deps, 'mailer' | 'limits' | 'hub'>> = {},
 ) {
   const app = await buildApp({
-    config: testConfig(env), db, mailer: createOutbox().mailer, limits: createAuthLimits(), ...extra,
+    config: testConfig(env), db, mailer: createOutbox().mailer, limits: createAuthLimits(), hub: createHub({ db }), ...extra,
   }, { logger: false })
   app.post('/api/echo', {
     schema: { body: z.object({ name: z.string().min(2), count: z.number().int().optional() }) },

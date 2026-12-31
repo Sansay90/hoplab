@@ -2,7 +2,7 @@
 // Прав и HTTP здесь нет. Запись в журнал меняет и партию (конец или возврат варочного дня) — это одна транзакция с
 // замком на строку партии; что поменять у партии, решает сервис (функция-решение без ввода-вывода).
 import { and, asc, count, desc, eq, exists, gte, inArray, isNull, lte, min, ne, not, or, sql } from 'drizzle-orm'
-import { brewEntries, brews, devices, equipment, events, readings } from '../../db/schema'
+import { brewEntries, brews, equipment, events, readings } from '../../db/schema'
 import type { Db, Tx } from '../../db'
 
 export type BrewRow = typeof brews.$inferSelect
@@ -110,12 +110,6 @@ export async function readingsOf(db: Db, b: Pick<BrewRow, 'id' | 'startedAt' | '
   }
   return db.select({ at: readings.at, temp: readings.temp, target: readings.target }).from(readings).where(mine)
     .orderBy(asc(readings.at), asc(readings.id))
-}
-
-/** Ограничения пивоварни device, как их сохранил агент; нет — null. */
-export async function deviceLimits(db: Db, device: string) {
-  const [row] = await db.select({ limits: devices.limits }).from(devices).where(eq(devices.id, device))
-  return row?.limits ?? null
 }
 
 export async function createBrew(db: Db, values: NewBrew) {

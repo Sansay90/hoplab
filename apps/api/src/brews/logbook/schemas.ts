@@ -153,9 +153,6 @@ export const listQuery = z.object({
 /** Точки графика температуры: [unix-время, °C, цель °C]. */
 export const readingsSchema = z.array(z.tuple([z.number(), z.number(), z.number().nullable()]))
 
-/** Ограничения пивоварни, сохранённые у устройства (сообщает агент): партиям нужна память программы. */
-export const storedLimitsSchema = z.looseObject({ maxSteps: z.int().min(1) })
-
 export const brewParams = z.object({ bid: z.string() })
 export const entryParams = z.object({ bid: z.string(), eid: z.string() })
 

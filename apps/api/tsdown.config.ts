@@ -2,8 +2,9 @@
 import { defineConfig } from 'tsdown'
 
 export default defineConfig({
-  // сервис и команда переноса данных (node dist/cli/import-legacy.mjs); общий код — в общих файлах dist
-  entry: { 'main': 'src/main.ts', 'cli/import-legacy': 'src/cli/import-legacy.ts' },
+  // сервис и команды: перенос данных (node dist/cli/import-legacy.mjs), агенты (node dist/cli/agents.mjs);
+  // общий код — в общих файлах dist
+  entry: { 'main': 'src/main.ts', 'cli/import-legacy': 'src/cli/import-legacy.ts', 'cli/agents': 'src/cli/agents.ts' },
   format: 'esm',
   platform: 'node',
   target: 'node24',

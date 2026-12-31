@@ -13,6 +13,9 @@
     "src/equipment/index.ts": ["exports", "types"],
     // шов раздела партий для хаба (шаг 6) и планировщика (шаг 5, вторая часть): типы, которые возьмёт хаб, пока никто не импортирует
     "src/brews/index.ts": ["types"],
-    "src/brews/device/index.ts": ["types"]
+    "src/brews/device/index.ts": ["types"],
+    // шов «журнал пивоварни ↔ партии» (BrewChange, DeviceRef — типы для реализации BrewJournal в разделе партий);
+    // маршруты и партии — при достройке шага 6, тогда исключение убрать
+    "src/brewery/index.ts": ["types"]
   }
 }

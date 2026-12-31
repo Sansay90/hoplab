@@ -2,7 +2,7 @@
 // записи (замеры, вехи, заметки) и итог по ним, день варки и фаза, удаление; «сварили N раз» — от пивовара не больше
 // одной варки в день (service/tests/test_logbook.py, test_equipment.py::test_brew_on_equipment, часть
 // test_brewery.py::test_batch_power без пивоварни).
-import { ENTRY_KINDS } from '@hoplab/core'
+import { DEFAULT_LIMITS, ENTRY_KINDS } from '@hoplab/core'
 import { eq } from 'drizzle-orm'
 import { expect, it } from 'vitest'
 import type { Viewer } from '../src/auth'
@@ -154,7 +154,7 @@ describeDb('журнал варок', () => {
 
     // ограничения — сохранённые у пивоварни пользователя (их сообщает агент), а не по умолчанию
     const me = (await ok(brewer, 'GET', '/auth/me')).id
-    const [device] = await db().insert(devices).values({ userId: me, tuyaId: 'tuya-1', name: 'Easy Brew', limits: { maxSteps: 4 } }).returning()
+    const [device] = await db().insert(devices).values({ userId: me, tuyaId: 'tuya-1', name: 'Easy Brew', limits: { ...DEFAULT_LIMITS, maxSteps: 4 } }).returning()
     await db().update(equipment).set({ deviceId: device!.id }).where(eq(equipment.id, eb.id))
     const small = await brewer.post('/brews', { recipeId: rid, watts: [1500, 1500, 2000, 2400], heatWatts: 2500 })
     expect(small.body.detail).toContain('пивоварня помнит 4')

@@ -1,7 +1,7 @@
 // Смысл раздела: кто что видит и может с рецептом, его фото, избранным и голосами (service/app/recipes/store.py,
 // discussion.py — голоса). Права — только через access.ts. NotFound — рецепта не видно (чужого личного не выдаём даже
 // существованием), Forbidden — видно, но этого нельзя.
-import { checkRecipe, programOf, recipeSchema, targetsOf, withoutWatts } from '@hoplab/core'
+import { checkRecipe, DEFAULT_LIMITS, programOf, recipeSchema, targetsOf, withoutWatts } from '@hoplab/core'
 import type { Limits, Recipe } from '@hoplab/core'
 import { PRIVATE, PUBLIC, canEdit, canModerate, canPublish, canView } from '../access'
 import { avatarUrl, nickKey } from '../auth'
@@ -10,7 +10,6 @@ import type { Deps } from '../deps'
 import { Conflict, Forbidden, Invalid, NotFound, Unauthorized } from '../errors'
 import { parseId } from '../ids'
 import { PHOTOS_PER_RECIPE, preparePhoto } from '../photos'
-import { DEFAULT_LIMITS } from './limits'
 import * as q from './queries'
 import type { Photo, RecipeMeta, RecipeSummary, Visibility, Votes } from './schemas'
 
