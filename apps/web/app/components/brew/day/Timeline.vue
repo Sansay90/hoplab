@@ -8,6 +8,7 @@
 import type { BrewDetail } from '~/types'
 import type { BrewDayView, EntryKind, StepState } from '@hoplab/core'
 import { COLD, fermentPlan, fmtNumber, lastMeasures, SEP } from '@hoplab/core'
+import { WlButton } from 'legato-ui'
 
 const props = defineProps<{ brew: BrewDetail; view: BrewDayView; now: number }>()
 const emit = defineEmits<{ measure: [kind: EntryKind]; stage: [index: number]; entry: [kind: 'dry_hop' | 'package', text?: string] }>()
@@ -65,7 +66,7 @@ const measureLabel = (m: EntryKind) => {
   <ol class="relative">
     <li v-for="s in view.steps" :key="s.key" :class="[ROW, s.state === 'now' && NOW]">
       <span class="relative z-10 grid size-9 place-items-center rounded-full ring-2" :class="NODE[s.state]">
-        <UIcon :name="s.state === 'done' ? 'i-lucide-check' : ICONS[s.kind] ?? 'i-lucide-circle'" class="size-4" />
+        <Icon :name="s.state === 'done' ? 'i-lucide-check' : ICONS[s.kind] ?? 'i-lucide-circle'" class="size-4" />
       </span>
       <div class="min-w-0">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
@@ -83,29 +84,30 @@ const measureLabel = (m: EntryKind) => {
           </li>
         </ol>
         <div v-if="s.measures.length" class="mt-2 flex flex-wrap gap-2">
-          <UButton
+          <WlButton
             v-for="m in s.measures"
             :key="m"
-            :icon="ENTRY_KINDS[m].icon"
-            :label="measureLabel(m)"
-            :color="measures.get(m) ? 'primary' : 'neutral'"
-            :variant="measures.get(m) ? 'soft' : 'outline'"
+            :variant="measures.get(m) ? 'soft' : 'secondary'"
+            :tone="measures.get(m) ? 'accent' : undefined"
             size="sm"
             @click="emit('measure', m)"
-          />
+          >
+            <template #icon><Icon :name="ENTRY_KINDS[m].icon" class="size-4" /></template>
+            {{ measureLabel(m) }}
+          </WlButton>
         </div>
       </div>
     </li>
   </ol>
 
   <template v-if="fermented">
-    <div class="mt-4 mb-1 flex items-center gap-3 text-xs font-medium tracking-wider text-dimmed uppercase">
+    <div class="mt-4 mb-1 flex items-center gap-3 text-sm font-medium tracking-wider text-dimmed uppercase">
       Брожение<template v-if="brewing">{{ SEP }}с задачи дрожжей</template><span class="h-px flex-1 bg-border" />
     </div>
     <ol class="relative">
       <li v-for="r in rows" :key="`${r.kind}${r.i}`" :class="[ROW, r.state === 'now' && NOW]">
         <span class="relative z-10 grid size-9 place-items-center rounded-full ring-2" :class="NODE[r.state]">
-          <UIcon
+          <Icon
             :name="r.state === 'done' ? 'i-lucide-check' : r.kind === 'dry' ? 'i-lucide-hop' : r.st.temp <= COLD ? 'i-lucide-snowflake' : 'i-lucide-flask-conical'"
             class="size-4"
           />
@@ -117,16 +119,15 @@ const measureLabel = (m: EntryKind) => {
             <span v-if="!brewing" class="num text-sm text-dimmed">{{ fmtDay(r.st.from) }} – {{ r.st.until !== 'days' && r.st.state !== 'done' ? '~' : '' }}{{ fmtDay(r.st.to) }}<template v-if="r.st.manual">{{ SEP }}начат по факту</template></span>
           </div>
           <!-- следующий этап можно начать раньше плана; первый начинается с задачи дрожжей -->
-          <UButton
+          <WlButton
             v-if="r.i >= 1 && r.i === ferment.next && !brewing && !ferment.closed"
-            :label="`Начать «${r.st.name}» сейчас`"
-            icon="i-lucide-arrow-right"
-            color="neutral"
-            variant="outline"
             size="sm"
             class="mt-2"
             @click="emit('stage', r.i)"
-          />
+          >
+            <template #icon><Icon name="i-lucide-arrow-right" class="size-4" /></template>
+            Начать «{{ r.st.name }}» сейчас
+          </WlButton>
         </div>
         <div v-else class="min-w-0">
           <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
@@ -136,36 +137,36 @@ const measureLabel = (m: EntryKind) => {
               {{ dryHopWhen(r.d, prefs.gravityUnit) }}<template v-if="r.doneAt != null">{{ SEP }}{{ fmtDay(r.doneAt) }}</template><template v-else-if="r.d.at != null && !r.d.estimated && !brewing">{{ SEP }}{{ fmtDay(r.d.at) }}</template>
             </span>
           </div>
-          <UButton
+          <WlButton
             v-if="r.state !== 'done' && !brewing && !ferment.closed"
-            label="Заложил"
-            icon="i-lucide-check"
-            :color="r.state === 'now' ? 'primary' : 'neutral'"
-            :variant="r.state === 'now' ? 'solid' : 'outline'"
+            :variant="r.state === 'now' ? 'primary' : 'secondary'"
             size="sm"
             class="mt-2"
             @click="emit('entry', 'dry_hop', dryLabel(r.d.items))"
-          />
+          >
+            <template #icon><Icon name="i-lucide-check" class="size-4" /></template>
+            Заложил
+          </WlButton>
         </div>
       </li>
       <li v-if="!brew.dumpedAt || brew.packagedAt" :class="ROW">
         <span class="relative z-10 grid size-9 place-items-center rounded-full ring-2" :class="NODE[brew.packagedAt ? 'done' : ended ? 'now' : 'next']">
-          <UIcon :name="brew.packagedAt ? 'i-lucide-check' : 'i-lucide-beer'" class="size-4" />
+          <Icon :name="brew.packagedAt ? 'i-lucide-check' : 'i-lucide-beer'" class="size-4" />
         </span>
         <div class="flex min-w-0 flex-wrap items-center gap-3">
           <span class="text-lg font-semibold" :class="brew.packagedAt || ended ? 'text-highlighted' : 'text-muted'">Розлив</span>
           <span class="num text-sm text-dimmed">
             <template v-if="brew.packagedAt">{{ fmtDay(brew.packagedAt) }}</template><template v-else-if="!brewing && ferment.stages.length">{{ ferment.estimated ? '~' : '' }}{{ fmtDay(ferment.end) }}</template>
           </span>
-          <UButton
+          <WlButton
             v-if="!brew.packagedAt && !brewing"
-            label="Разлито"
-            icon="i-lucide-beer"
-            :color="ended ? 'primary' : 'neutral'"
-            :variant="ended ? 'solid' : 'outline'"
+            :variant="ended ? 'primary' : 'secondary'"
             size="sm"
             @click="emit('entry', 'package')"
-          />
+          >
+            <template #icon><Icon name="i-lucide-beer" class="size-4" /></template>
+            Разлито
+          </WlButton>
         </div>
       </li>
     </ol>
@@ -173,7 +174,7 @@ const measureLabel = (m: EntryKind) => {
   <ol v-if="brew.dumpedAt" class="relative">
     <li :class="ROW">
       <span class="relative z-10 grid size-9 place-items-center rounded-full ring-2" :class="DUMPED">
-        <UIcon name="i-lucide-circle-x" class="size-4" />
+        <Icon name="i-lucide-circle-x" class="size-4" />
       </span>
       <div class="min-w-0">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">

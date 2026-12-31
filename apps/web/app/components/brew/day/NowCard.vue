@@ -12,6 +12,7 @@
 import type { BrewDetail, BrewEntry } from '~/types'
 import type { BrewDayView, EntryKind } from '@hoplab/core'
 import { fmtMinutes, lastMeasures, measureHint, SEP, stepRemaining } from '@hoplab/core'
+import { WlButton, WlCard, WlProgress, WlTag, WlTooltip } from 'legato-ui'
 
 // controlled — партия на пивоварне, которой управляет сайт: её снимок в сторе — это она
 const props = defineProps<{ brew: BrewDetail; view: BrewDayView; connected: boolean; controlled?: boolean }>()
@@ -119,7 +120,7 @@ async function upload() {
     <!-- замеры шага пивоварни — в «Дальше», под таймером: места там хватает -->
     <BrewNextCard :brew-id="brew.id">
       <template v-if="step.measures.length" #default>
-        <div class="text-xs font-medium tracking-wider text-dimmed uppercase">Замеры{{ SEP }}{{ step.name }}</div>
+        <div class="text-sm font-medium tracking-wider text-dimmed uppercase">Замеры{{ SEP }}{{ step.name }}</div>
         <ul v-if="step.details.length" class="mt-2 space-y-1 text-base text-toned">
           <li v-for="d in step.details" :key="d">{{ d }}</li>
         </ul>
@@ -132,12 +133,12 @@ async function upload() {
 
   <!-- две карточки, как «Варка» и «Журнал» ниже: слева шаг, справа таймер или замеры -->
   <div v-else class="grid gap-4 sm:gap-6" :class="aside && 'xl:grid-cols-[minmax(0,1fr)_24rem]'">
-    <UCard :ui="{ body: 'p-5 sm:p-6' }" class="ring-1 ring-primary/40">
-      <template #header>
+    <WlCard class="ring-1 ring-primary/40">
+      <template #title>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-xl font-semibold text-highlighted">Сейчас</h2>
           <div class="flex flex-wrap items-center gap-2 text-sm text-muted">
-            <UBadge :label="`шаг ${view.current + 1} из ${view.steps.length}`" color="primary" variant="subtle" />
+            <WlTag tone="accent">шаг {{ view.current + 1 }} из {{ view.steps.length }}</WlTag>
             <span v-if="step.at != null">начат в {{ fmtTime(step.at) }}</span>
           </div>
         </div>
@@ -164,50 +165,55 @@ async function upload() {
 
       <!-- пивоварня: программу надо загрузить — пока она в простое, шаги до старта проходим рукой -->
       <div v-if="breweryIdle && !loaded" class="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-elevated/60 px-4 py-3">
-        <UIcon name="i-lucide-plug" class="size-5 text-primary" />
+        <Icon name="i-lucide-plug" class="size-5 text-primary" />
         <span class="min-w-0 flex-1 text-base text-toned">Программа партии ещё не в пивоварне</span>
-        <UBadge :color="brewery.status.tone" variant="soft" :label="brewery.status.label" />
-        <UTooltip :text="uploadHint">
-          <UButton label="Загрузить" icon="i-lucide-upload" size="lg" :loading="pending" :disabled="!brewery.online || programActive" @click="upload" />
-        </UTooltip>
+        <WlTag :tone="toneOf(brewery.status.tone)">{{ brewery.status.label }}</WlTag>
+        <WlTooltip :content="uploadHint">
+          <WlButton variant="primary" size="lg" :loading="pending" :disabled="!brewery.online || programActive" @click="upload">
+            <template #icon><Icon name="i-lucide-upload" class="size-5" /></template>
+            Загрузить
+          </WlButton>
+        </WlTooltip>
       </div>
 
-      <UButton
-        :label="step.kind === 'pitch' ? 'Дрожжи заданы' : next ? `Дальше: ${next.name}` : 'Готово'"
-        :icon="step.kind === 'pitch' ? 'i-lucide-microscope' : 'i-lucide-check'"
-        size="xl"
+      <WlButton
+        variant="primary"
+        size="lg"
         class="mt-5"
         :class="(!step.minutes || over) && 'call-pulse'"
         :loading="pending || advancing"
         @click="advance"
-      />
-    </UCard>
+      >
+        <template #icon><Icon :name="step.kind === 'pitch' ? 'i-lucide-microscope' : 'i-lucide-check'" class="size-5" /></template>
+        {{ step.kind === 'pitch' ? 'Дрожжи заданы' : next ? `Дальше: ${next.name}` : 'Готово' }}
+      </WlButton>
+    </WlCard>
 
     <div v-if="step.minutes || step.measures.length" class="flex flex-col gap-4 sm:gap-6">
-      <UCard v-if="step.minutes" :ui="{ body: 'p-5 sm:p-6' }" :class="!step.measures.length && 'flex-1'">
-        <template #header>
+      <WlCard v-if="step.minutes" :class="!step.measures.length && 'flex-1'">
+        <template #title>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-xl font-semibold text-highlighted">Таймер</h2>
-            <span class="flex items-center gap-1.5 text-sm text-muted"><UIcon name="i-lucide-bell" class="size-4" />{{ over ? 'время вышло' : 'напомним' }}</span>
+            <span class="flex items-center gap-1.5 text-sm text-muted"><Icon name="i-lucide-bell" class="size-4" />{{ over ? 'время вышло' : 'напомним' }}</span>
           </div>
         </template>
         <div class="num text-6xl font-semibold tracking-tight" :class="over ? 'text-warning' : 'text-highlighted'">
           {{ remaining != null ? (over ? '+' : '') + fmtDuration(Math.abs(remaining)) : fmtMinutes(step.minutes) }}
         </div>
-        <UProgress v-if="progress != null" :model-value="Math.round(progress)" size="sm" :color="over ? 'warning' : 'primary'" class="mt-3" />
+        <WlProgress v-if="progress != null" :value="Math.round(progress)" thin :tone="over ? 'warning' : 'accent'" aria-label="Время шага" class="mt-3" />
         <div v-if="step.at != null && step.ends != null" class="num mt-2 text-sm text-muted">
           {{ fmtTime(step.at) }} → {{ fmtTime(step.ends) }}
         </div>
-      </UCard>
+      </WlCard>
       <!-- замеры шага — и под таймером паузы (pH на первой паузе) -->
-      <UCard v-if="step.measures.length" :ui="{ body: 'p-5 sm:p-6' }" class="flex-1">
-        <template #header>
+      <WlCard v-if="step.measures.length" class="flex-1">
+        <template #title>
           <h2 class="text-xl font-semibold text-highlighted">Замеры</h2>
         </template>
         <div class="flex flex-col gap-3">
           <BrewDayMeasureInput v-for="m in step.measures" :key="m" :brew-id="brew.id" :kind="m" :last="measures.get(m)" :hint="hintOf(m)" @saved="measured" />
         </div>
-      </UCard>
+      </WlCard>
     </div>
     <BrewNextCard v-else-if="breweryIdle && loaded" :brew-id="brew.id" class="h-full" />
   </div>
