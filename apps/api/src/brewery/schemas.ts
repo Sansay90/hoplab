@@ -29,7 +29,7 @@ export const snapshotSchema = z.object({
   online: z.boolean(),
   brewId: z.string().nullish().describe('идущая варка пивоварни — её партия'),
   power: z.boolean(),
-  running: z.boolean(),
+  running: z.boolean().describe('DP 2 «старт» как есть: пивоварня не снимает его ни в конце программы, ни при выключении — идёт ли программа, смотреть по status'),
   status: z.union([z.enum(['idle', 'paused', 'running']), z.int()]).nullish(),
   mode: z.union([z.enum(['manual', 'recipe']), z.int()]).nullish(),
   temp: z.number().nullish(),
@@ -46,7 +46,8 @@ export const snapshotSchema = z.object({
   settings: settingsSchema,
   deviceRecipe: deviceRecipeSchema.nullish(),
   additions: z.array(additionSlotSchema),
-  additionsPending: z.array(additionSlotSchema).describe('закладки, о которых напомнили, — ждут «Заложил»'),
+  additionsPending: z.array(additionSlotSchema)
+    .describe('закладки, о которых напомнили, — ждут «Заложил»; после конца программы остаются (и «в конце кипячения» — по её концу), пока не заложили или не загрузили и не запустили новую'),
   energy: energySchema,
 }).meta({ id: 'Snapshot' })
 
