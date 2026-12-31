@@ -4,7 +4,7 @@ import { validatorCompiler } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 
 /** Тело 422: HTTPValidationError из контракта FastAPI. Подключается к маршрутам с запросом сама (declareValidationResponse). */
-export const validationErrorSchema = z.object({
+const validationErrorSchema = z.object({
   detail: z.array(z.object({
     type: z.string(),
     loc: z.array(z.union([z.string(), z.number()])),
