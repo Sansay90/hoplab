@@ -74,7 +74,7 @@ export const BELL_IDLE: Bell = { offset: null, window: null, waiting: [], rings:
 export type BellInput
   = | { type: 'event'; kind: string; key: WaitKey | null; at: number; now: number }
     | { type: 'clock'; at: number; now: number }
-    | { type: 'open' }
+    | { type: 'open'; now: number }
     | { type: 'waiting'; keys: WaitKey[]; now: number }
     | { type: 'tick'; now: number }
     | { type: 'visible'; now: number }

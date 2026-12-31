@@ -103,7 +103,7 @@ describe('звук событий варки', () => {
     const fixed = clocks(0)
     const before = run(snaps(300, 0, 200))
     const { played } = run([
-      { type: 'open' }, fixed.snap(260), fixed.ev('end', 0.2, 261), fixed.ev('end', FRESH_S + 5, 262),
+      { type: 'open', now: 259 }, fixed.snap(260), fixed.ev('end', 0.2, 261), fixed.ev('end', FRESH_S + 5, 262),
     ], before.bell)
     expect(played).toEqual([[261, 'end']])
   })
