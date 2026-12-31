@@ -89,7 +89,7 @@ const brewDayStepSchema = z.object({
   at: z.number().nullable().describe('когда начат по факту (последний переход к нему), unix-время'),
 }).describe('Шаг варочного дня из рецепта партии.')
 
-export const brewEventSchema = z.object({
+const brewEventSchema = z.object({
   kind: z.enum(EVENT_KINDS),
   text: z.string(),
   at: z.number(),

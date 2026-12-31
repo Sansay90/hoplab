@@ -10,6 +10,9 @@
     // публичный вход раздела рецептов: getVisibleRecipe / recipeForBrew и RecipeRecord используют обсуждение, уведомления и партии — с шага 4 (вторая часть) и 5 плана
     "src/recipes/index.ts": ["exports", "types"],
     // публичный вход раздела: ownEquipment, mainEquipment, attachDevice, controlledDevice берут партии и хаб — с шагов 5 и 6 плана
-    "src/equipment/index.ts": ["exports", "types"]
+    "src/equipment/index.ts": ["exports", "types"],
+    // шов раздела партий для хаба (шаг 6) и планировщика (шаг 5, вторая часть): типы, которые возьмёт хаб, пока никто не импортирует
+    "src/brews/index.ts": ["types"],
+    "src/brews/device/index.ts": ["types"]
   }
 }
