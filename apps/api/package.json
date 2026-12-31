@@ -19,7 +19,8 @@
     "vapid": "tsx src/cli/vapid.ts",
     "openapi": "tsx src/cli/openapi.ts",
     "new:module": "tsx scripts/new-module.ts",
-    "agents": "tsx src/cli/agents.ts"
+    "agents": "tsx src/cli/agents.ts",
+    "owner": "tsx src/cli/owner.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.6",

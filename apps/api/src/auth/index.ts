@@ -2,5 +2,5 @@
 export { adminRoutes, authRoutes, brewerRoutes } from './routes'
 export { installSession, requireAdmin, requireUser, viewerOf } from './session'
 export { nickKey } from './nick'
-export { avatarUrl, purgeExpiredSessions } from './service'
+export { assignOwner, avatarUrl, OwnerError, purgeExpiredSessions } from './service'
 export type { Account as Viewer } from './queries'
