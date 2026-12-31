@@ -147,6 +147,11 @@
   .wl-empty__title { font-size: 1.125rem; color: var(--wl-text); }
   .wl-empty__desc { font-size: 1rem; }
 
+  /* окно, открытое поверх другого окна, — сверху. Legato помечает нижние окна inert (фокус и клики — у верхнего), но
+     слои масок у всех одного z-index, и выше рисуется то, что позже в DOM: панель входа (AuthDrawer, её телепорт
+     заведён при старте) иначе оказалась бы под открытым WlDialog, хотя нажималась бы она */
+  .wl-mask[inert] { z-index: calc(var(--wl-mask-z) - 1); }
+
   /* тосты — под шапкой страницы, а не поверх неё */
   .wl-toast[data-position="top-right"] { top: 4.5rem; }
 
