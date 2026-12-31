@@ -3,5 +3,9 @@
   "entry": ["test/**/*.test.ts"],
   "project": ["src/**/*.ts", "test/**/*.ts"],
   // tsc и knip стоят в корне монорепо
-  "ignoreBinaries": ["tsc", "knip"]
+  "ignoreBinaries": ["tsc", "knip"],
+  "ignoreIssues": {
+    // публичный вход раздела: requireUser / requireAdmin и тип Viewer используют рецепты, партии и хаб — с шага 4 плана
+    "src/auth/index.ts": ["exports", "types"]
+  }
 }
