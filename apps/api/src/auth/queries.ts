@@ -250,14 +250,40 @@ async function useLinkToken(tx: Pick<Db, 'update'>, tokenHash: string, kind: Lin
   return row?.userId ?? null
 }
 
-/** Подтвердить почту по ссылке → пользователь или null (ссылка не годится). */
-export async function confirmEmail(db: Db, tokenHash: string, now: Date) {
-  const userId = await db.transaction(async (tx) => {
+/** Что отозвать при подтверждении почты (решает сервис): все сессии, кроме keepSession (хэш токена; null — все), и
+ *  пароль — тогда войти можно только через «Забыли пароль». */
+export interface VerifyRevoke { keepSession: string | null; dropPassword: boolean }
+
+/**
+ * Подтвердить почту по ссылке одной транзакцией: почта подтверждена, и то, что велел revoke(пользователь под замком,
+ * до подтверждения), отозвано. Порядок блокировок — строка пользователя, потом ссылка (как у сброса пароля), поэтому
+ * вход по старому паролю либо успел до подтверждения (и его сессия отозвана), либо видит уже другой хэш. Пароль
+ * отзывается так: хэша нет (NULL, как у владельца данных до входа) — проверка идёт по хэшу-пустышке, вход —
+ * «неверная почта или пароль». → пользователь и что отозвано, или null (ссылка не годится).
+ */
+export async function confirmEmail(db: Db, tokenHash: string, now: Date, revoke: (user: Initiator) => VerifyRevoke | null) {
+  const done = await db.transaction(async (tx) => {
+    const [link] = await tx.select({ userId: authTokens.userId }).from(authTokens)
+      .where(and(eq(authTokens.tokenHash, tokenHash), eq(authTokens.kind, 'verify')))
+    if (!link) return null
+    const [user] = await tx.select({ id: users.id, role: users.role, emailVerifiedAt: users.emailVerifiedAt })
+      .from(users).where(eq(users.id, link.userId)).for('update')
     const id = await useLinkToken(tx, tokenHash, 'verify', now)
-    if (id) await tx.update(users).set({ emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, ${now.toISOString()}::timestamptz)` }).where(eq(users.id, id))
-    return id
+    if (!id || !user) return null
+    const plan = revoke(user)
+    await tx.update(users).set({
+      emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, ${now.toISOString()}::timestamptz)`,
+      ...(plan?.dropPassword ? { passwordHash: null } : {}),
+    }).where(eq(users.id, id))
+    if (plan) {
+      await tx.delete(sessions).where(plan.keepSession === null
+        ? eq(sessions.userId, id)
+        : and(eq(sessions.userId, id), ne(sessions.tokenHash, plan.keepSession)))
+    }
+    return { id, revoked: plan }
   })
-  return userId ? accountById(db, userId) : null
+  const user = done ? await accountById(db, done.id) : null
+  return done && user ? { user, revoked: done.revoked } : null
 }
 
 /** Живая ли ссылка: есть, не использована, не просрочена. Дешёвая проверка до хэширования пароля; погашает ссылку resetPassword. */

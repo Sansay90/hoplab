@@ -3358,6 +3358,52 @@
           "type"
         ]
       },
+      "Verified": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "description": "ник — его видят все; нет — «Неизвестный пивовар»",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatar": {
+            "description": "адрес аватара; нет — интерфейс рисует бокал",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          },
+          "passwordReset": {
+            "type": "boolean",
+            "description": "пароль и входы отозваны — задать пароль заново через «Забыли пароль»"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "emailVerified",
+          "role",
+          "passwordReset"
+        ]
+      },
       "VisibilityIn": {
         "type": "object",
         "properties": {
@@ -3832,7 +3878,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Me"
+                  "$ref": "#/components/schemas/Verified"
                 }
               }
             }

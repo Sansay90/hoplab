@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // Ссылка из письма: подтвердить почту. Открывается и без входа.
-import type { Me } from '~/types'
+import type { Verified } from '~/types'
 
 const auth = useAuthStore()
 const drawer = useAuthDrawer()
 const route = useRoute()
 const toast = useToast()
 const token = typeof route.query.token === 'string' ? route.query.token : ''
-const verified = ref<Me | null>(null)
+const verified = ref<Verified | null>(null)
 const { pending, error, run } = useAuthForm()
 const resend = useAuthForm()
 
@@ -46,7 +46,12 @@ async function sendAgain() {
           </div>
           <h1 class="mt-6 text-2xl font-semibold text-highlighted">Почта подтверждена</h1>
           <p class="mt-2 text-muted">{{ verified.email }}</p>
-          <UButton v-if="auth.user" to="/recipes" label="К рецептам" size="lg" block class="mt-8" />
+          <!-- права администратора включились не с входа этой учётки: прежние пароль и входы отозваны -->
+          <template v-if="verified.passwordReset">
+            <p class="mt-4 text-toned">Задайте пароль заново — «Забыли пароль» на странице входа.</p>
+            <UButton label="Задать пароль" size="lg" block class="mt-8" @click="drawer.show('forgot')" />
+          </template>
+          <UButton v-else-if="auth.user" to="/recipes" label="К рецептам" size="lg" block class="mt-8" />
           <UButton v-else label="Войти" size="lg" block class="mt-8" @click="drawer.show('login', '/recipes')" />
         </template>
 

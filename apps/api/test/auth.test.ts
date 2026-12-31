@@ -97,11 +97,48 @@ describeDb('вход по почте', () => {
     expect((await again.post('/auth/login', { email: 'boss@test.local', password: 'password123' })).body.role).toBe('user')
     expect((await again.get('/admin/users')).status).toBe(403)
 
-    await boss.post('/auth/verify', { token })
+    // подтвердили с сессии этой же учётки: пароль знает и ящиком владеет — остаётся эта сессия, остальные закрыты
+    expect((await boss.post('/auth/verify', { token })).body).toMatchObject({ role: 'admin', emailVerified: true, passwordReset: false })
     expect((await boss.get('/auth/me')).body).toMatchObject({ role: 'admin', emailVerified: true })
     expect((await boss.get('/admin/users')).status).toBe(200)
-    expect((await again.get('/admin/users')).status).toBe(200)
+    expect((await again.get('/admin/users')).status).toBe(401)
     expect((await boss.delete(`/recipes/${rid}`)).status).toBe(200)
+    expect((await client().post('/auth/login', { email: 'boss@test.local', password: 'password123' })).status).toBe(200)
+  })
+
+  it('ADMIN_EMAILS: чужой зарегистрировался на адрес, владелец подтвердил из письма — пароль и входы чужого отозваны', async () => {
+    const { client, outbox } = await setup({ ADMIN_EMAILS: 'boss@test.local', APP_URL: 'https://brew.example' })
+    const stranger = client()
+    await stranger.signup('boss@test.local', 'strangerpass1')
+    const token = outbox.link('verify')
+    const owner = client()                                   // владелец ящика открыл ссылку у себя, без входа
+    const res = await owner.post('/auth/verify', { token })
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ email: 'boss@test.local', emailVerified: true, role: 'admin', passwordReset: true })
+    expect(res.headers['set-cookie']).toBeUndefined()
+    expect((await stranger.get('/auth/me')).status).toBe(401)
+    expect((await stranger.get('/admin/users')).status).toBe(401)
+    expect(await db().select().from(sessions)).toHaveLength(0)
+    const login = await client().post('/auth/login', { email: 'boss@test.local', password: 'strangerpass1' })
+    expect([login.status, login.body.detail]).toEqual([401, 'неверная почта или пароль'])
+    // пароль заново — через «Забыли пароль»: письмо идёт владельцу ящика
+    await owner.post('/auth/forgot', { email: 'boss@test.local' })
+    const reset = await owner.post('/auth/reset', { token: outbox.link('reset'), password: 'ownerpass123' })
+    expect(reset.body).toMatchObject({ role: 'admin', emailVerified: true })
+    expect((await owner.get('/admin/users')).status).toBe(200)
+  })
+
+  it('подтверждение обычной учётки ничего не отзывает — и с чужого браузера', async () => {
+    const { client, outbox } = await setup({ ADMIN_EMAILS: 'boss@test.local', APP_URL: 'https://brew.example' })
+    const user = client()
+    await user.signup('plain@test.local')
+    const second = client()
+    await second.post('/auth/login', { email: 'plain@test.local', password: 'password123' })
+    const res = await client().post('/auth/verify', { token: outbox.link('verify') })
+    expect(res.body).toMatchObject({ role: 'user', emailVerified: true, passwordReset: false })
+    expect((await user.get('/auth/me')).status).toBe(200)
+    expect((await second.get('/auth/me')).status).toBe(200)
+    expect((await client().post('/auth/login', { email: 'plain@test.local', password: 'password123' })).status).toBe(200)
   })
 
   it('ADMIN_EMAILS: остальные данные до входа не забирают', async () => {

@@ -8,7 +8,7 @@ import { okSchema } from '../schemas'
 import { AVATAR_MAX_BYTES } from './avatar'
 import {
   adminUserSchema, brewerSchema, credentialsSchema, emailSchema, meSchema, nameSchema, nickParams, registerSchema,
-  resetSchema, roleBodySchema, tokenSchema, uidParams,
+  resetSchema, roleBodySchema, tokenSchema, uidParams, verifiedSchema,
 } from './schemas'
 import * as service from './service'
 import { SESSION_COOKIE, clearSessionCookie, requireAdmin, requireUser, setSessionCookie, viewerOf } from './session'
@@ -97,8 +97,12 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
   })
 
   app.post('/auth/verify', {
-    schema: { tags: ['вход'], summary: 'Подтвердить почту по ссылке из письма', body: tokenSchema, response: { 200: meSchema } },
-  }, async request => service.toMe(await service.verifyEmail(deps, request.body.token)))
+    schema: { tags: ['вход'], summary: 'Подтвердить почту по ссылке из письма', body: tokenSchema, response: { 200: verifiedSchema } },
+  }, async (request) => {
+    const token = request.cookies[SESSION_COOKIE]
+    const current = request.viewer && token ? { userId: request.viewer.id, sessionToken: token } : null
+    return service.verifyEmail(deps, request.body.token, current)
+  })
 
   app.post('/auth/verify/resend', {
     onRequest: requireUser,

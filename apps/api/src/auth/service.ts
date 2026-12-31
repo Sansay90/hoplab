@@ -5,7 +5,7 @@
 // Регистрация даёт роль, права администратора — только с подтверждённой почтой (isAdmin в access.ts).
 // Данные, заведённые до входа, принадлежат пользователю без почты: его забирает регистрация администратора (без
 // ADMIN_EMAILS — первая), если других пользователей нет, — так владелец не теряет рецепты и пивоварню.
-import { ADMIN, USER, effectiveRole, isAdmin } from '../access'
+import { ADMIN, USER, effectiveRole, isAdmin, verifyActivatesAdmin } from '../access'
 import type { Actor, Role } from '../access'
 import type { Deps } from '../deps'
 import { AppError, Conflict, Forbidden, Invalid, NotFound, TooMany, Unauthorized } from '../errors'
@@ -216,10 +216,21 @@ export async function login(deps: Auth, input: { email: string; password: string
   return { user, token: session.token }
 }
 
-export async function verifyEmail(deps: Pick<Deps, 'db'>, token: string) {
-  const user = await q.confirmEmail(deps.db, hashToken(token), new Date())
-  if (!user) throw new Invalid(STALE_LINK)
-  return user
+/**
+ * Подтвердить почту по ссылке. current — сессия, с которой пришёл запрос (или null). Если подтверждение включает права
+ * администратора (verifyActivatesAdmin), то пришёл запрос с сессии этой же учётки — человек знает пароль и владеет
+ * ящиком: отзываются только её остальные сессии; иначе — все сессии и пароль (passwordReset: задать заново через
+ * «Забыли пароль»). Обычной учётке — ничего не отзывается.
+ */
+export async function verifyEmail(deps: Pick<Deps, 'db'>, token: string, current: { userId: string; sessionToken: string } | null) {
+  const done = await q.confirmEmail(deps.db, hashToken(token), new Date(), (user) => {
+    if (!verifyActivatesAdmin(user)) return null
+    return current?.userId === user.id
+      ? { keepSession: hashToken(current.sessionToken), dropPassword: false }
+      : { keepSession: null, dropPassword: true }
+  })
+  if (!done) throw new Invalid(STALE_LINK)
+  return { ...toMe(done.user), passwordReset: done.revoked?.dropPassword ?? false }
 }
 
 export async function resendVerify(deps: Auth, user: Account, source: Source) {

@@ -28,6 +28,12 @@ export const meSchema = z.object({
   role: roleSchema,
 }).meta({ id: 'Me' })
 
+/** Ответ подтверждения почты: passwordReset — подтверждение включило права администратора, а пришло не с сессии
+ *  этой учётки: прежние пароль и входы отозваны, пароль задают заново через «Забыли пароль». */
+export const verifiedSchema = meSchema.extend({
+  passwordReset: z.boolean().describe('пароль и входы отозваны — задать пароль заново через «Забыли пароль»'),
+}).meta({ id: 'Verified' })
+
 export const brewerSchema = z.object({
   id: z.string().describe('по нему интерфейс рисует бокал, если аватара нет'),
   name: z.string(),

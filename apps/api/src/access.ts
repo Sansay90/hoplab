@@ -55,6 +55,12 @@ export function isAdmin(user: Actor) {
   return user !== null && user.role === ADMIN && user.emailVerifiedAt !== null
 }
 
+/** Подтверждение почты включает права администратора (роль admin, почта ещё не подтверждена): пароль и сессии,
+ *  выданные до него, могли достаться тому, кто зарегистрировался на чужой адрес из списка, — их отзывают. */
+export function verifyActivatesAdmin(user: Exclude<Actor, null>) {
+  return user.role === ADMIN && user.emailVerifiedAt === null
+}
+
 /** Роль, которую видит сам человек (`/auth/me`): admin — только с правами администратора. */
 export const effectiveRole = (user: Actor): Role => (isAdmin(user) ? ADMIN : USER)
 
