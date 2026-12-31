@@ -10,10 +10,9 @@ const props = defineProps<{ error: NuxtError }>()
 const status = computed(() => props.error.status ?? props.error.statusCode ?? 500)
 const view = computed(() => {
   if (status.value === 404) {
-    return { icon: 'i-lucide-search-x', title: 'Такой страницы нет', text: 'Рецепт удалили или сняли с публикации — или в ссылке опечатка.' }
+    return { title: 'Такой страницы нет', text: 'Рецепт удалили или сняли с публикации — или в ссылке опечатка.' }
   }
   return {
-    icon: 'i-lucide-triangle-alert',
     title: 'Не получилось открыть страницу',
     text: status.value >= 500 ? 'Сервис не отвечает — попробуйте чуть позже.' : props.error.message,
   }
@@ -27,16 +26,19 @@ const toCatalog = () => clearError({ redirect: '/recipes' })
 
 <template>
   <main class="grid min-h-dvh place-items-center bg-default p-6">
-    <div class="flex flex-col items-center gap-2 text-center">
-      <p class="num text-6xl font-semibold text-dimmed" aria-hidden="true">{{ status }}</p>
-      <WlEmpty :icon="view.icon" :title="view.title" :description="view.text">
-        <template #action>
-          <WlButton variant="primary" size="lg" @click="toCatalog">
-            <template #icon><Icon name="i-lucide-book-open" class="size-5" /></template>
-            В каталог рецептов
-          </WlButton>
-        </template>
-      </WlEmpty>
-    </div>
+    <!-- код ошибки — на месте значка, заголовок страницы — крупно в описании (у WlEmpty заголовок — подзаголовочный) -->
+    <WlEmpty class="[--wl-empty-description-max-width:40rem]">
+      <template #icon>
+        <span class="num text-lg font-semibold text-(--wl-text-accent)">{{ status }}</span>
+      </template>
+      <h1 class="text-4xl font-bold text-highlighted sm:text-5xl">{{ view.title }}</h1>
+      <p class="mt-3 text-lg text-muted">{{ view.text }}</p>
+      <template #action>
+        <WlButton variant="primary" size="lg" @click="toCatalog">
+          <template #icon><Icon name="i-lucide-book-open" class="size-5" /></template>
+          В каталог рецептов
+        </WlButton>
+      </template>
+    </WlEmpty>
   </main>
 </template>
