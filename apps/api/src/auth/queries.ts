@@ -156,8 +156,14 @@ export async function sessionByHash(db: Db, tokenHash: string) {
   return row ?? null
 }
 
-export async function touchSession(db: Db, id: string, now: Date, expiresAt: Date) {
-  await db.update(sessions).set({ lastSeenAt: now, expiresAt }).where(eq(sessions.id, id))
+/**
+ * Продлить сессию, если её не продлевали с момента `staleBefore`. Условие — в самом UPDATE: из двух одновременных
+ * запросов продлит один (второй после ожидания видит новое lastSeenAt). true — продлили этим вызовом.
+ */
+export async function touchSession(db: Db, id: string, now: Date, staleBefore: Date, expiresAt: Date) {
+  const [row] = await db.update(sessions).set({ lastSeenAt: now, expiresAt })
+    .where(and(eq(sessions.id, id), lt(sessions.lastSeenAt, staleBefore))).returning({ id: sessions.id })
+  return row !== undefined
 }
 
 export async function deleteSession(db: Db, tokenHash: string) {

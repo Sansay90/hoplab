@@ -101,8 +101,10 @@ export async function lookupSession(deps: Pick<Deps, 'db'>, token: string | unde
   const row = await q.sessionByHash(deps.db, hashToken(token))
   const now = new Date()
   if (!row || row.session.expiresAt <= now) return { user: null, renewed: false }
-  const renewed = (now.getTime() - row.session.lastSeenAt.getTime()) / 1000 > SESSION_TOUCH_S
-  if (renewed) await q.touchSession(deps.db, row.session.id, now, new Date(now.getTime() + SESSION_DAYS * DAY_MS))
+  const staleBefore = new Date(now.getTime() - SESSION_TOUCH_S * 1000)
+  // дешёвая проверка по уже прочитанной строке; решает условный UPDATE — при двух запросах сразу продлит один
+  const renewed = row.session.lastSeenAt < staleBefore
+    && await q.touchSession(deps.db, row.session.id, now, staleBefore, new Date(now.getTime() + SESSION_DAYS * DAY_MS))
   return { user: row.user, renewed }
 }
 

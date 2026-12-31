@@ -13,6 +13,13 @@ import { DAY_MS, SESSION_DAYS } from './tokens'
 export const SESSION_COOKIE = 'hoplab_session'
 
 declare module 'fastify' {
+  interface FastifyContextConfig {
+    /**
+     * `config: { session: false }` у маршрута — «маршрут без сессии»: cookie не читается, сессия не продлевается,
+     * Set-Cookie не ставится, viewer всегда null. Для публичных картинок, которые кеширует браузер и общий кеш.
+     */
+    session?: boolean
+  }
   interface FastifyRequest {
     /** Вошедший пользователь или null — гость. */
     viewer: Account | null
@@ -39,7 +46,7 @@ export async function installSession(app: FastifyInstance, deps: Pick<Deps, 'db'
   app.decorateRequest('viewer', null)
   app.addHook('onRequest', async (request, reply) => {
     const token = request.cookies[SESSION_COOKIE]
-    if (!token || request.method === 'OPTIONS') return
+    if (!token || request.method === 'OPTIONS' || request.routeOptions.config.session === false) return
     const { user, renewed } = await lookupSession(deps, token)
     request.viewer = user
     if (renewed) setSessionCookie(request, reply, token)

@@ -133,6 +133,16 @@ describeDb('вход по почте', () => {
     expect((await c.get('/auth/me')).headers['set-cookie']).toBeUndefined() // раз в час
   })
 
+  it('два одновременных запроса продлевают сессию один раз: Set-Cookie ровно у одного', async () => {
+    const { client } = await setup()
+    const c = client()
+    await c.signup('twice@test.local')
+    await db().execute(sql`update sessions set last_seen_at = now() - interval '2 hours', expires_at = now() + interval '1 day'`)
+    const results = await Promise.all([...Array<unknown>(4)].map(() => c.get('/auth/me')))
+    expect(results.every(r => r.status === 200)).toBe(true)
+    expect(results.filter(r => r.headers['set-cookie'] !== undefined)).toHaveLength(1)
+  })
+
   it('истёкшая сессия — гость', async () => {
     const { client } = await setup()
     const c = client()
