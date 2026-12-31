@@ -6,6 +6,8 @@
   "ignoreBinaries": ["tsc", "knip"],
   "ignoreIssues": {
     // публичный вход раздела: requireUser / requireAdmin и тип Viewer используют рецепты, партии и хаб — с шага 4 плана
-    "src/auth/index.ts": ["exports", "types"]
+    "src/auth/index.ts": ["exports", "types"],
+    // публичный вход раздела: ownEquipment, mainEquipment, attachDevice, controlledDevice берут партии и хаб — с шагов 5 и 6 плана
+    "src/equipment/index.ts": ["exports", "types"]
   }
 }

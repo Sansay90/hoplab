@@ -1,4 +1,4 @@
-// /docs и /openapi.json показывают эндпоинты входа с тегами и описаниями, как у Python-сервиса.
+// /docs и /openapi.json показывают эндпоинты входа и оборудования с тегами и описаниями, как у Python-сервиса.
 import { describe, expect, it } from 'vitest'
 import { makeApp } from './helpers'
 
@@ -18,6 +18,12 @@ const EXPECTED: [method: string, path: string, tag: string, summary: string][] =
   ['put', '/api/admin/users/{uid}/role', 'администрирование', 'Сменить роль'],
   ['get', '/api/brewers/{nick}', 'пивовары', 'Пивовар по нику'],
   ['get', '/api/avatars/{uid}', 'пивовары', 'Аватар — сама картинка'],
+  ['get', '/api/equipment/kinds', 'оборудование', 'Каталог оборудования: группы, виды и их параметры'],
+  ['get', '/api/equipment', 'оборудование', 'Оборудование'],
+  ['post', '/api/equipment', 'оборудование', 'Добавить оборудование'],
+  ['put', '/api/equipment/{eid}', 'оборудование', 'Изменить оборудование'],
+  ['put', '/api/equipment/{eid}/main', 'оборудование', 'Сделать основным'],
+  ['delete', '/api/equipment/{eid}', 'оборудование', 'Удалить оборудование'],
 ]
 
 describe('документация API', () => {
