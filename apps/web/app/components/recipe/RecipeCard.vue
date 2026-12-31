@@ -7,6 +7,7 @@
 // Свой опубликованный — со значком глобуса.
 import type { RecipeSummary } from '~/types'
 import { abvOf, gravityIn } from '@hoplab/core'
+import { WlCard, WlIconButton, WlTag } from 'legato-ui'
 
 const props = defineProps<{ recipe: RecipeSummary; inDevice?: boolean }>()
 const prefs = usePreferencesStore()
@@ -65,32 +66,33 @@ async function openPhoto(i: number) {
 </script>
 
 <template>
-  <div
-    class="group relative flex min-w-0 gap-4 rounded-xl bg-default p-4 ring ring-default transition hover:ring-accented has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-primary"
+  <!-- карточка Legato (рамка, фон, скругление, отсвет при наведении — из темы); содержимое — во всю высоту ряда сетки -->
+  <WlCard
+    hoverable
+    class="group relative min-w-0 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-primary"
     :style="glow"
+    :pt="{ body: { class: 'h-full' }, content: { class: 'flex h-full min-w-0 gap-4 p-4' } }"
   >
     <RecipeGlass :ebc="t.ebc" :style-code="recipe.style?.code" class="h-24 transition-transform duration-300 group-hover:-translate-y-1 group-hover:-rotate-3" />
 
     <div class="@container flex min-w-0 flex-1 flex-col">
       <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
-          <NuxtLink :to="`/recipes/${recipe.id}`" class="block truncate font-display text-lg leading-snug font-semibold text-highlighted outline-none after:absolute after:inset-0 after:rounded-xl">
+          <NuxtLink :to="`/recipes/${recipe.id}`" class="block truncate font-display text-lg leading-snug font-semibold text-highlighted outline-none after:absolute after:inset-0 after:rounded-(--wl-card-radius)">
             {{ recipe.name }}
           </NuxtLink>
           <div class="flex items-center gap-1 text-sm text-muted">
-            <UIcon v-if="recipe.mine && recipe.visibility === 'public'" name="i-lucide-globe" class="size-3.5 shrink-0" aria-label="Опубликован" />
+            <Icon v-if="recipe.mine && recipe.visibility === 'public'" name="i-lucide-globe" class="size-4 shrink-0" aria-label="Опубликован" />
             <span class="truncate">{{ styleLabel(recipe.style) }}</span>
           </div>
         </div>
-        <UBadge v-if="inDevice" color="success" variant="subtle" size="sm" label="в пивоварне" class="shrink-0" />
+        <WlTag v-if="inDevice" tone="success" size="sm" class="shrink-0">в пивоварне</WlTag>
         <!-- кнопка поверх ссылки-карточки (z-10): отметить, не открывая рецепт -->
-        <UButton
+        <WlIconButton
           v-if="auth.user"
           :icon="recipe.favorite ? 'i-lucide-bookmark-check' : 'i-lucide-bookmark'"
-          :color="recipe.favorite ? 'primary' : 'neutral'"
-          variant="ghost"
+          :tone="recipe.favorite ? 'accent' : undefined"
           size="sm"
-          square
           class="relative z-10 -me-1.5 -mt-1 shrink-0"
           :class="!recipe.favorite && 'text-dimmed'"
           :aria-label="recipe.favorite ? 'Убрать из избранного' : 'В избранное'"
@@ -109,7 +111,7 @@ async function openPhoto(i: number) {
         <span v-if="!stats.length" class="text-dimmed">Только программа пивоварни</span>
       </div>
 
-      <p class="truncate text-xs text-muted">
+      <p class="truncate text-sm text-muted">
         Автор:
         <!-- поверх ссылки-карточки (z-10): ведёт на страницу автора -->
         <NuxtLink v-if="recipe.author.name" :to="brewerPath(recipe.author.name)" class="relative z-10 text-toned hover:text-highlighted hover:underline">{{ recipe.author.name }}</NuxtLink>
@@ -120,7 +122,7 @@ async function openPhoto(i: number) {
         <!-- отклик пивоваров: нравится, не нравится, комментарии, сколько раз сварили все -->
         <div class="flex items-center gap-3 pb-1 text-sm text-muted tabular-nums @max-xs:gap-2">
           <span v-for="c in counts" :key="c.label" class="flex items-center gap-1" :title="c.label">
-            <UIcon :name="c.icon" class="size-4 shrink-0" />{{ c.value }}<span class="sr-only">{{ c.label }}</span>
+            <Icon :name="c.icon" class="size-4 shrink-0" />{{ c.value }}<span class="sr-only">{{ c.label }}</span>
           </span>
         </div>
         <div v-if="thumbs.length" class="relative z-10 hidden shrink-0 -space-x-2.5 @sm:flex">
@@ -128,7 +130,7 @@ async function openPhoto(i: number) {
             v-for="(pid, i) in thumbs"
             :key="pid"
             type="button"
-            class="relative size-10 overflow-hidden rounded-md ring-2 ring-(--ui-bg) transition hover:z-10 hover:-translate-y-0.5 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
+            class="relative size-10 overflow-hidden rounded-md ring-2 ring-(--wl-bg-raised) transition hover:z-10 hover:-translate-y-0.5 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
             :aria-label="`Фото ${i + 1}`"
             @click="openPhoto(i)"
           >
@@ -137,7 +139,7 @@ async function openPhoto(i: number) {
           <button
             v-if="more > 0"
             type="button"
-            class="relative grid size-10 place-items-center rounded-md bg-elevated text-xs text-muted ring-2 ring-(--ui-bg) transition hover:text-highlighted focus-visible:outline-2 focus-visible:outline-primary"
+            class="relative grid size-10 place-items-center rounded-md bg-elevated text-sm text-muted ring-2 ring-(--wl-bg-raised) transition hover:text-highlighted focus-visible:outline-2 focus-visible:outline-primary"
             :aria-label="`Ещё ${more} фото`"
             @click="openPhoto(MAX_THUMBS)"
           >
@@ -147,12 +149,12 @@ async function openPhoto(i: number) {
         <button
           v-if="thumbs.length"
           type="button"
-          class="relative z-10 size-10 shrink-0 rounded-md ring-2 ring-(--ui-bg) transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-primary @sm:hidden"
+          class="relative z-10 size-10 shrink-0 rounded-md ring-2 ring-(--wl-bg-raised) transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-primary @sm:hidden"
           :aria-label="`Фото пива: ${recipe.photos.length}`"
           @click="openPhoto(0)"
         >
           <img :src="photoUrl(thumbs[0]!, true)" alt="" loading="lazy" class="size-full rounded-md object-cover">
-          <span v-if="recipe.photos.length > 1" class="absolute -end-2 -top-2 rounded-full bg-elevated px-1.5 text-xs leading-5 text-highlighted ring-2 ring-(--ui-bg)">
+          <span v-if="recipe.photos.length > 1" class="absolute -end-2 -top-2 rounded-full bg-elevated px-1.5 text-sm leading-5 text-highlighted ring-2 ring-(--wl-bg-raised)">
             +{{ recipe.photos.length - 1 }}
           </span>
         </button>
@@ -160,5 +162,5 @@ async function openPhoto(i: number) {
     </div>
 
     <RecipePhotoViewer v-model:index="viewing" :photos="viewer" :title="recipe.name" :to="`/recipes/${recipe.id}`" />
-  </div>
+  </WlCard>
 </template>

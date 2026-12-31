@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { plural } from '@hoplab/core'
+import { WlButton, WlEmpty } from 'legato-ui'
 // Страница пивовара: аватар, ник, с какого времени на сайте и его опубликованные рецепты (свои — все).
 // Рендерится на сервере — для поисковиков и превью ссылок. Почты здесь нет: её сервис никому не отдаёт.
 const route = useRoute()
@@ -40,16 +41,19 @@ useSeoMeta({
 </script>
 
 <template>
-  <UDashboardPanel id="brewer">
+  <PagePanel id="brewer">
     <template #header>
-      <UDashboardNavbar :title="brewer?.name ?? nick">
+      <PageNavbar :title="brewer?.name ?? nick">
         <template #leading>
-          <UDashboardSidebarCollapse />
+          <PageSidebarToggle />
         </template>
         <template v-if="isMe" #right>
-          <UButton label="Изменить профиль" icon="i-lucide-pencil" color="neutral" variant="outline" to="/settings" />
+          <WlButton to="/settings">
+            <template #icon><Icon name="i-lucide-pencil" class="size-5" /></template>
+            Изменить профиль
+          </WlButton>
         </template>
-      </UDashboardNavbar>
+      </PageNavbar>
     </template>
 
     <template #body>
@@ -65,13 +69,12 @@ useSeoMeta({
         <div v-if="recipes.length" class="grid auto-rows-fr gap-4 md:grid-cols-2 2xl:grid-cols-3">
           <RecipeCard v-for="r in recipes" :key="r.id" :recipe="r" :in-device="r.id === brewery.snapshot?.deviceRecipe?.id" />
         </div>
-        <UEmpty
+        <WlEmpty
           v-else-if="loaded"
           icon="i-lucide-book-open"
           :title="isMe ? 'У вас пока нет рецептов' : 'Опубликованных рецептов пока нет'"
-          variant="naked"
         />
       </div>
     </template>
-  </UDashboardPanel>
+  </PagePanel>
 </template>
